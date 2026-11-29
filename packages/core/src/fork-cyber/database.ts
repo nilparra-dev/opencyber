@@ -103,7 +103,7 @@ export const runAuthTest = Effect.fn(function* (input: Parameters<typeof ForkCyb
     limitations: [
       "One authentication attempt per call, with the declared label only.",
       "not_required means the service accepted the request without a credential. It is not a finding by itself.",
-      "Each label is paced to one attempt per target each minute. Lockout thresholds of the target are not modelled.",
+      "Each label is paced to one attempt per target each minute and capped at three attempts in thirty minutes; lockout thresholds of the target are not modelled.",
     ],
   }
 })
