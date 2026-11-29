@@ -10,7 +10,7 @@ test("the cyber build uses its own database, TUI state and configuration", () =>
   configure(env, "cyber", home)
   expect(env.OPENCODE_DISABLE_CHANNEL_DB).toBe("0")
   expect(env.OPENCODE_TUI_CHANNEL).toBe("cyber")
-  expect(env.OPENCODE_CONFIG_DIR).toBe(path.join(home, ".config", "opencyber"))
+  expect(env.OPENCODE_CONFIG_DIR).toBe(path.resolve(home, ".config", "opencyber"))
 })
 
 test("XDG_CONFIG_HOME roots the configuration and explicit values win", () => {
