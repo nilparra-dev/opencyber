@@ -50,7 +50,7 @@ The checks run in this order, against the approved revision of the engagement. T
 5. **Registered.** The operator registered the label (`not_configured`, with the `add` command as recovery). Revoked (`revoked`) and expired (`expired`) labels are `refused_by_policy`.
 6. **Opens.** The key file can be read and the row decrypts with it. Otherwise `tool_failure`, reasons `key_unavailable` or `unreadable`.
 
-Every outcome, granted or refused, is written to `cyber_credential_lease` and to `cyber_decision` before the result returns. A refused lease carries no value. R2 grants are paced: one granted lease per label and target in any 60-second window, refused as `budget_exceeded` otherwise, so repeated attempts cannot outpace an account lockout. A granted lease returns a Buffer, and the caller releases it when the execution ends, which zeroes the buffer.
+Every outcome, granted or refused, is written to `cyber_credential_lease` and to `cyber_decision` before the result returns. A refused lease carries no value. R2 grants are paced: one granted lease per label and target in any 60-second window, refused as `budget_exceeded` otherwise, so repeated attempts cannot outpace an account lockout. The same label and target are also capped at three granted attempts in any 30-minute window (`attempt_limit`), whether each attempt succeeded or failed. A granted lease returns a Buffer, and the caller releases it when the execution ends, which zeroes the buffer.
 
 ## Delivery
 
