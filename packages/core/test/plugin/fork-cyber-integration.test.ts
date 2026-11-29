@@ -482,7 +482,9 @@ it.live("native web planning accepts only completed evidence and retains blocked
         input: {},
       })
       const action = { features: ["storage", "csp"], evidence: [input[0]!.id] }
-      expect(yield* call(env.root.id, "cyber_web_plan", action).pipe(Effect.isFailure)).toBe(true)
+      expect(
+        yield* call(env.root.id, "cyber_web_test", { action: "plan", ...action }).pipe(Effect.isFailure),
+      ).toBe(true)
       const output = yield* store.finish(env.root.id, execution, "completed", { features: action.features })
       const parse = Schema.decodeUnknownSync(
         Schema.fromJsonString(
@@ -493,7 +495,13 @@ it.live("native web planning accepts only completed evidence and retains blocked
           }),
         ),
       )
-      const plan = parse(yield* call(env.root.id, "cyber_web_plan", { ...action, evidence: [output[0]!.id] }))
+      const plan = parse(
+        yield* call(env.root.id, "cyber_web_test", {
+          action: "plan",
+          ...action,
+          evidence: [output[0]!.id],
+        }),
+      )
       expect(plan.dimensions).toHaveLength(2)
       expect(plan.dimensions.every((dimension) => dimension.state === "blocked" && !dimension.runtime_verified)).toBe(
         true,
@@ -501,7 +509,7 @@ it.live("native web planning accepts only completed evidence and retains blocked
       expect(plan.completion_evidence).toHaveLength(1)
       expect((yield* store.readArtifact(env.root.id, plan.completion_evidence[0]!)).execution).toBe(plan.execution)
       const report = yield* call(env.root.id, "cyber_report", {})
-      expect(report).toContain('"tool":"cyber_web_plan"')
+      expect(report).toContain('"tool":"cyber_web_test"')
       expect(report).toContain('"operation_class":"preparation"')
       expect(report).toContain('"state":"blocked"')
       expect(report).toContain('"runtime_verified":false')
