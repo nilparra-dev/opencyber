@@ -7,7 +7,7 @@ import path from "node:path"
 // Explicit environment values win.
 export function configure(env: NodeJS.ProcessEnv, channel: string, home: string) {
   if (channel !== "cyber") return
-  const config = env.XDG_CONFIG_HOME ?? path.join(home, ".config")
+  const config = path.resolve(env.XDG_CONFIG_HOME ?? path.join(home, ".config"))
   env.OPENCODE_CONFIG_DIR ??= path.join(config, "opencyber")
   env.OPENCODE_TUI_CHANNEL ??= "cyber"
   env.OPENCODE_DISABLE_CHANNEL_DB ??= "0"
