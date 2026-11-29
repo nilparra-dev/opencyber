@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 31 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 30 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -35,8 +35,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `http_discover`  | R1                                                       | Checks a fixed list of read-only paths, one GET each, and suppresses soft 404s.                      | [http](http.md)                     |
 | `finding_retest` | R1                                                       | Replays up to three requests from a finding's evidence to check whether a fix holds.                 | [plan](plan.md)                     |
 | `cyber_browser`  | R1                                                       | Isolated Chromium identity. Its HTTP traffic goes through the same scope and capture as HTTP tools.  | [browser](browser.md)               |
-| `cyber_web_plan` | R0                                                       | Builds a pending test plan from observed web features. It plans, it does not test.                   | [harness](harness.md)               |
-| `cyber_web_test` | `openapi`, `jwt`, `plan` R0. `graphql` R1. `validate` R2 | OpenAPI and JWT analysis, one GraphQL introspection query, and per-class validation oracles.         | [web validation](web-validation.md) |
+| `cyber_web_test` | `openapi`, `jwt`, `plan` R0. `graphql` R1. `validate` R2 | OpenAPI and JWT analysis, one GraphQL introspection query, a pending feature test plan, and per-class validation oracles. | [web validation](web-validation.md) |
 
 ## Network, hosts and directories
 

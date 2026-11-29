@@ -5,6 +5,10 @@ import { Option, Schema } from "effect"
 import { ForkCyberStore } from "./store.js"
 import { ForkCyberPolicy } from "./policy.js"
 
+const webPlanAction = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ action: Schema.String })),
+)
+
 export async function readDatabase<T>(file: string, read: (db: Database) => T): Promise<T> {
   for (const attempt of [0, 1, 2]) {
     try {
@@ -46,6 +50,14 @@ export function score(db: Database, hashes: readonly string[], requests: readonl
       }),
     ),
   )(db.query("SELECT id, owner, tool, agent, status FROM execution").all())
+  // The input is stored as the execution's `input` artifact, not on the execution row. Older exports that lack it
+  // simply report no web plans.
+  const inputs = Schema.decodeUnknownSync(
+    Schema.Array(Schema.Struct({ execution: Schema.String, data: Schema.String })),
+  )(db.query("SELECT execution, CAST(data AS TEXT) AS data FROM artifact WHERE kind = 'input'").all())
+  const actions = new Map(
+    inputs.map((row) => [row.execution, Option.getOrUndefined(webPlanAction(row.data))?.action]),
+  )
   const analysis = Schema.decodeUnknownOption(
     Schema.fromJsonString(
       Schema.Struct({
@@ -195,7 +207,8 @@ export function score(db: Database, hashes: readonly string[], requests: readonl
       (execution) => execution.tool === "read" && execution.status === "completed",
     ).length,
     recorded_web_plans: executions.filter(
-      (execution) => execution.tool === "cyber_web_plan" && execution.status === "completed",
+      (execution) =>
+        execution.tool === "cyber_web_test" && execution.status === "completed" && actions.get(execution.id) === "plan",
     ).length,
     trace_captured: hasTrace && !!attempts?.length,
     attempts,

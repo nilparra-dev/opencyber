@@ -31,7 +31,6 @@ const administrative = new Set([
   "cyber_discover",
   "cyber_report",
   "cyber_credentials",
-  "cyber_web_plan",
   "cyber_local_validation",
 ])
 
