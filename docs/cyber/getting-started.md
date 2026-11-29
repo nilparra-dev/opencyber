@@ -128,6 +128,8 @@ Code review, offline artifact analysis and the HTTP tools work without Docker.
 
 Start the TUI in your profile and describe the work in plain language. The primary agent reads the engagement, plans tasks with `cyber_tasks`, and delegates to phase agents. Delegation is manual by default: you approve each subagent call, or switch with `/subagents automatic`.
 
+You can also start with `/audit <target>`. The command checks the approved engagement before anything runs. If the engagement covers the target, it starts the exhaustive assessment runbook. If it does not, the agent records a scope proposal and stops before sending traffic; approve the proposal with `fork-cyber-authorize.ts` and run `/audit` again. `/audit` without a target resumes work against the current engagement. Intrusive R2 actions still require their own operator approval.
+
 Every tool call is checked against mode, role, risk and scope before it runs, and the decision is logged. Evidence lands in the profile's `evidence.sqlite`. A finding can only be confirmed after a `cyber-validate` task reproduces it. `cyber_report` gives the counts and pending coverage for the final report.
 
 ## Export and clean up

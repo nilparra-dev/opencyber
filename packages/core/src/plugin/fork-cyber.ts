@@ -10,6 +10,7 @@ import path from "path"
 import { ForkCyberAdapters } from "../fork-cyber/adapters.js"
 import { ForkCyberAgents } from "../fork-cyber/agents.js"
 import { ForkCyberBrowser } from "../fork-cyber/browser.js"
+import { ForkCyberCommands } from "../fork-cyber/commands.js"
 import { ForkCyberDecision } from "../fork-cyber/decision.js"
 import { ForkCyberDelegation } from "../fork-cyber/delegation.js"
 import { ForkCyberLanguage } from "../fork-cyber/language.js"
@@ -42,6 +43,7 @@ export const Plugin = define({
     const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite")).pipe(Effect.orDie)
     const browser = yield* ForkCyberBrowser.make(store)
     const runtime = ForkCyberToolRuntime.create({ context: ctx, global, permission, store, browser, cyberMode })
+    yield* ForkCyberCommands.register(ctx, runtime)
     yield* ctx.command.transform((editor) => {
       editor.add({
         name: "subagents",

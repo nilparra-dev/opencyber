@@ -146,6 +146,51 @@ it.live("stores the chosen delegation mode and applies it to context, compaction
   }),
 )
 
+it.live("audit command refuses to treat the requested target as authorization without approved scope", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      yield* sessions.command({ sessionID: env.root.id, command: "audit", text: "https://outside.example.test" })
+      const [audit] = (yield* sessions.inbox(env.root.id)).filter(
+        (item) => item.type === "synthetic" && item.payload.metadata?.source === "audit",
+      )
+      expect(audit?.type).toBe("synthetic")
+      if (audit?.type !== "synthetic") return
+      expect(audit.payload.description).toBe("Audit: https://outside.example.test")
+      expect(audit.payload.text).toContain("No engagement is recorded")
+      expect(audit.payload.text).toContain("Do not send target traffic")
+      expect(audit.payload.text).toContain("https://outside.example.test")
+      expect(audit.payload.text).toContain("Never infer authorization")
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("audit command starts the exhaustive runbook with the approved scope", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+    yield* store.approveManifest(env.root.id, manifest, 0)
+    yield* Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      yield* sessions.command({ sessionID: env.root.id, command: "audit", text: "https://app.example.test/login" })
+      const [audit] = (yield* sessions.inbox(env.root.id)).filter(
+        (item) => item.type === "synthetic" && item.payload.metadata?.source === "audit",
+      )
+      expect(audit?.type).toBe("synthetic")
+      if (audit?.type !== "synthetic") return
+      expect(audit.payload.description).toBe("Audit: https://app.example.test/login")
+      expect(audit.payload.text).toContain("exhaustive security assessment")
+      expect(audit.payload.text).toContain("local-lab")
+      expect(audit.payload.text).toContain("app.example.test")
+      expect(audit.payload.text).toContain("https://app.example.test/login")
+      expect(audit.payload.text).toContain("Do not stop after reconnaissance")
+      expect(audit.payload.text).toContain("Exhaustive checklist")
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("interrupted native subagent calls close evidence without attributing failure to the provider", () =>
   Effect.gen(function* () {
     const env = yield* project
