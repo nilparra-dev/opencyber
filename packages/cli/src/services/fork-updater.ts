@@ -29,7 +29,7 @@ const make = Effect.gen(function* () {
     Effect.succeed<Updater.Method | undefined>(path.resolve(process.execPath) === binary ? "curl" : undefined)
 
   // The TUI offers the new release through its `/update` notice, so the default matches upstream's
-  // `notify`; the shared config can still ask for `auto` (install on start) or `disable`.
+  // `notify`; the configuration can still ask for `auto` (install on start) or `disable`.
   const readPolicy = Effect.fnUntraced(function* () {
     const values = yield* Effect.forEach(["config.json", "opencode.json", "opencode.jsonc"], (name) =>
       fs.readFileString(path.join(global.config, name)).pipe(

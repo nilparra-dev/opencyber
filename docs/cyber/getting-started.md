@@ -27,7 +27,7 @@ The script installs `opencyber` into `~/.opencyber/bin` and adds it to `PATH`. S
 
 ## Pick a profile and a mode
 
-By default `opencyber` shares the official `opencode` install's sessions, logins and configuration, and starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
+By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration and `cyber` TUI state. It starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
 
 ```powershell
 bun script/fork-cyber-profile.ts --assessment C:/labs/acme -- opencyber
@@ -45,7 +45,20 @@ The profile directory must be absolute. The launcher gives the process its own d
 | `review`      | Source and evidence inspection and code review (R0). Target extensions and instructions are data            |
 | `assessment`  | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
 
-A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI). If you use Anthropic with a subscription, choose "Claude Pro/Max".
+A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
+
+## Move sessions from opencode
+
+`opencyber` does not read the official `opencode.db` (F-004). Sessions, configuration and credentials are separate. Export the sessions you want from the source install and import them one at a time:
+
+```powershell
+opencode session export <session-id> > session.json
+opencyber session import session.json
+```
+
+The import keeps the transcript and its export metadata; it does not copy credentials, provider configuration or TUI state. Sign in again for every provider you use. The default export profile is `redacted`; choose `private` explicitly only on a private machine.
+
+If you already used an older `opencyber` build that shared `opencode.db`, export its sessions before upgrading, or export them afterwards with the official `opencode` binary, which still sees that database. Stop the old background service before replacing the binary if it is not managed by the updater.
 
 ## Check the setup
 
