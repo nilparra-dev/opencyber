@@ -3,6 +3,7 @@ export * as ForkCyberToolHooks from "./hooks.js"
 import { Tool } from "@opencode/schema/tool"
 import { Effect, Schema } from "effect"
 import { ForkCyberDecision } from "../decision.js"
+import { ForkCyberDelegation } from "../delegation.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberRedaction } from "../redaction.js"
 import { ForkCyberRoles } from "../roles.js"
@@ -57,6 +58,41 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         input: event.input,
         declared,
       })
+      // fork: bounded automatic delegation (ADR-03). Manual calls stay per-invocation and a follow-up
+      // targets an existing child, so neither is counted against the cap.
+      if (verdict.decision !== "deny" && event.tool === "subagent" && !followUp(event.input)) {
+        const parent = yield* ctx.session.get({ sessionID: event.sessionID })
+        if (ForkCyberDelegation.mode(parent.metadata) === "automatic") {
+          const caps = ForkCyberDelegation.caps(
+            current.status === "ready" ? current.value.rules_of_engagement.delegation : undefined,
+          )
+          const children = yield* ctx.session.list({ parentID: event.sessionID, limit: caps.session + 1 })
+          const limit = ForkCyberDelegation.exceeded({
+            caps,
+            children: children.data.length,
+            active: children.data.filter((child) => ForkCyberDelegation.draining(child.time)).length,
+          })
+          if (limit !== undefined) {
+            yield* store.decision({
+              owner,
+              session: event.sessionID,
+              agent: event.agent,
+              tool: event.tool,
+              mode: cyberMode,
+              risk: verdict.risk,
+              decision: "deny",
+              reason: "delegation_limit",
+            })
+            return yield* Effect.fail(
+              ForkCyberToolRuntime.refusal(event, "delegation_limit", {
+                cap: limit.cap,
+                limit: limit.limit,
+                used: limit.used,
+              }),
+            )
+          }
+        }
+      }
       const outcome =
         verdict.decision === "ask"
           ? yield* approveValidation({ ...event, owner })
@@ -182,3 +218,13 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     }).pipe(Effect.orDie),
   )
 })
+
+function followUp(input: unknown) {
+  return (
+    typeof input === "object" &&
+    input !== null &&
+    "sessionID" in input &&
+    typeof input.sessionID === "string" &&
+    input.sessionID.length > 0
+  )
+}

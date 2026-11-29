@@ -20,6 +20,8 @@ This delivery implements the reproduced defects from the September 30 harness au
 
 `development` retains ordinary OpenCode access and project discovery. `review` permits source/evidence inspection and code review. `assessment` also permits scoped HTTP, browser, Kali and surface tools, plus delegation under the same policy. Role restrictions and ordinary permissions remain additional constraints.
 
+Automatic delegation in every mode is capped at four concurrent children and sixteen per delegating session. An approved engagement may lower either value; it cannot raise it.
+
 Launch a dedicated profile before importing application modules. From the repository root on Windows:
 
 ```powershell

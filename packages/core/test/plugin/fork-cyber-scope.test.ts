@@ -60,8 +60,25 @@ describe("typed targets", () => {
     expect(Option.isNone(Schema.decodeUnknownOption(ForkCyberScope.Manifest)(input))).toBe(true)
   })
 
-  test("manifest records a digest-pinned container image as its registry service", () => {
-    const input = manifest({ ...empty, targets: [{ type: "container_image", value: digest }] })
+  test("manifest accepts delegation caps within the hard limits and refuses higher values", () => {
+    const decode = (delegation: unknown) =>
+      Schema.decodeUnknownOption(ForkCyberScope.Manifest)({
+        ...manifest(empty),
+        rules_of_engagement: { ...rules, delegation },
+      })
+    expect(Option.isSome(decode({ concurrent: 2, session: 8 }))).toBe(true)
+    expect(Option.isSome(decode({}))).toBe(true)
+    for (const delegation of [
+      { concurrent: 5 },
+      { concurrent: 0 },
+      { concurrent: 1.5 },
+      { session: 17 },
+      { session: 0 },
+    ])
+      expect(Option.isNone(decode(delegation))).toBe(true)
+  })
+
+  test("manifest records a digest-pinned container image as its registry service", () => {    const input = manifest({ ...empty, targets: [{ type: "container_image", value: digest }] })
     const decoded = Schema.decodeUnknownSync(ForkCyberScope.Manifest)(input)
     expect(decoded.scope.services).toEqual([{ target: "registry.example.test", protocol: "tcp", ports: [443] }])
   })
