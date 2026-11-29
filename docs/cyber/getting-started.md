@@ -45,7 +45,7 @@ The profile directory must be absolute. The launcher gives the process its own d
 | `review`      | Source and evidence inspection and code review (R0). Target extensions and instructions are data            |
 | `assessment`  | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
 
-A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
+A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI, or `opencyber auth login opencode` from the CLI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
 
 ## Move sessions from opencode
 
