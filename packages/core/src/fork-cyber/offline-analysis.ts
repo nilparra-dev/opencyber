@@ -6,7 +6,7 @@ import { ForkCyberStore } from "./store.js"
 type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
 export type Actor = { owner: string; session: string; agent: string }
 
-// Offline analysis is recorded like cyber_web_plan: one execution with an output artifact, and no network.
+// Offline analysis is recorded like the cyber_web_test plan action: one execution with an output artifact, and no network.
 // The stored input is the caller's responsibility, so callers redact any credential before passing it.
 export const record = Effect.fn(function* (store: Store, actor: Actor, tool: string, input: unknown, output: object) {
   const execution = crypto.randomUUID()

@@ -530,7 +530,6 @@ describe("LocationServiceMap", () => {
               "cyber_credentials",
               "cyber_discover",
               "cyber_report",
-              "cyber_web_plan",
               "cyber_web_test",
               "cyber_cloud",
               "finding_retest",
