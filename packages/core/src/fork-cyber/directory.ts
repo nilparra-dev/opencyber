@@ -26,6 +26,8 @@ const Connection = {
   // A registered label whose value is the password. Its bind DN is the declared account, so only the approved revision can name it. Only the label is model-visible.
   credential: Schema.optional(Label),
   timeout_ms: Schema.optional(integer(1000, 30000)),
+  // Verify the StartTLS certificate against the system trust store. Laboratories may opt out for self-signed certificates.
+  tls_verify: Schema.optional(Schema.Boolean),
 }
 
 export const Action = Schema.Union([
@@ -58,7 +60,7 @@ export const procedures = {
   procedures: [
     "Start with ldap_enum without a credential: it reads the rootDSE, attempts an anonymous bind and reports what an anonymous session can see.",
     "A credential is a registered label. Declare it in rules_of_engagement.credentials with read_only true, the host as target and the action cyber_directory.<action>, then register it with script/fork-cyber-credential.ts. Its value is the bind DN, a line feed and the password.",
-    "A credential is sent only after StartTLS succeeds. A server that does not offer StartTLS is not sent the credential, and its report says so.",
+    "A credential is sent only after StartTLS succeeds and the server certificate verifies against the system trust store. A certificate that does not verify is reported as unverified and the credential is not sent; tls_verify false is an explicit laboratory opt-out for self-signed certificates.",
     "password_policy and collect read under base_dn. collect requests only an allowlisted attribute set; credential attributes are never requested.",
     "kerberos_config and adcs_templates review an exported JSON array offline (R0). Export the attributes named in the action's limits; findings are candidates for the directory owner to confirm.",
   ],
@@ -138,7 +140,7 @@ export const Report = Schema.Struct({
   anonymous: Schema.NullOr(Schema.Struct({ bind: Bind, search: Search })),
   credential: Schema.NullOr(
     Schema.Struct({
-      tls: Schema.Literals(["starttls", "unavailable", "refused"]),
+      tls: Schema.Literals(["starttls", "unavailable", "refused", "unverified"]),
       bind: Schema.NullOr(Bind),
       search: Search,
     }),
@@ -262,9 +264,14 @@ def credential(contexts,starttls):
         _,body=receive(sock)
         if value(body)!=0: return {'tls':'refused','bind':None,'search':None}
         context=ssl.create_default_context()
-        context.check_hostname=False
-        context.verify_mode=ssl.CERT_NONE
-        with context.wrap_socket(sock,server_hostname=args['host']) as tls:
+        if not args.get('tls_verify',True):
+            context.check_hostname=False
+            context.verify_mode=ssl.CERT_NONE
+        try:
+            tls=context.wrap_socket(sock,server_hostname=args['host'])
+        except ssl.SSLCertVerificationError:
+            return {'tls':'unverified','bind':None,'search':None}
+        with tls:
             code=bind(tls,name,password)
             found=scoped(tls,contexts) if code==0 else None
             unbind(tls)
@@ -415,6 +422,7 @@ export function probeArguments(input: {
     credential: input.credential ?? null,
     account: input.account ?? null,
     search: searchOf(input.request),
+    tls_verify: input.request.tls_verify !== false,
   }
 }
 
@@ -664,7 +672,7 @@ function adcs(templates: readonly (typeof Template.Type)[], artifact: string, of
 }
 
 const common = [
-  "Credentials are never returned. A credential bind runs only after StartTLS; the server certificate is not verified, so a credential bind does not establish the server's identity.",
+  "Credentials are never returned. A credential bind runs only after StartTLS and certificate verification against the system trust store; when tls_verify is false for a laboratory, a bind does not establish the server's identity.",
   "Findings are configuration candidates. Confirm each one with the directory owner before reporting it as a finding.",
 ]
 function limitations(action: Action["action"]) {
