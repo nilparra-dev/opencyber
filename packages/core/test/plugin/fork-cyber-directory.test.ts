@@ -381,8 +381,12 @@ labTest(
           const accepted = yield* probe(tmp.path, request, { port: exposed, credential: right, account: aliceDn })
           const rejected = yield* probe(tmp.path, request, { port: exposed, credential: wrong, account: aliceDn })
           // The laboratory's certificate is self-signed: verification fails and no bind is sent.
-          expect(unverified.report.credential).toMatchObject({ tls: "unverified", bind: null })
-          expect(accepted.report.credential).toMatchObject({ tls: "starttls", bind: { state: "accepted" } })
+          expect(unverified.report.credential).toMatchObject({ tls: "unverified", verified: false, bind: null })
+          expect(accepted.report.credential).toMatchObject({
+            tls: "starttls",
+            verified: false,
+            bind: { state: "accepted" },
+          })
           expect(rejected.report.credential).toMatchObject({ tls: "starttls", bind: { state: "rejected" } })
           expect(rejected.report.credential?.search).toBeNull()
           for (const result of [unverified, accepted, rejected]) {

@@ -32,13 +32,13 @@ uid=reader,ou=people,dc=lab,dc=example,dc=test
 <password>
 ```
 
-The job receives the value as a 0600 file under `/work`, never in argv. The module releases the lease when the execution ends. The model sees the label and the outcome (`accepted`, `rejected`, `refused`, `unavailable`); it never sees the DN or the password. The probe output contains no secret, and a test asserts the password is absent from the output.
+The job receives the value as a 0600 file under `/work`, never in argv. The module releases the lease when the execution ends. The model sees the label and the outcome (`accepted`, `rejected`, `refused`, `unavailable`, `unverified`) with a `verified` flag; it never sees the DN or the password. The probe output contains no secret, and a test asserts the password is absent from the output.
 
-The server certificate is verified against the system trust store for the StartTLS bind, including the hostname. A server whose certificate is untrusted or does not match the requested host is reported as `unverified`, and no credential is sent; the output and limits say so. `tls_verify: false` disables verification for a laboratory with a self-signed certificate and is recorded in the exported input; a bind then proves the account works, but not that the server is the intended one.
+The server certificate is verified against the system trust store for the StartTLS bind, including the hostname. A server whose certificate is untrusted or does not match the requested host is reported as `unverified`, and no credential is sent; the output and limits say so. `tls_verify: false` disables verification for a laboratory with a self-signed certificate. The credential report sets `verified: false` in that case and the exported input records the opt-out; a bind then proves the account works, but not that the server is the intended one.
 
 ## Output
 
-Every live result carries `format` (`opencyber-directory-v1`), `action`, `target`, `probe_state`, `identities`, `summary`, `findings` (`id`, `state`, `dn` where relevant), `fields`, `report_artifact` and `limitations`. Findings are candidates for review. Transport failures are categorized `target_unreachable`; scope, lease and claim refusals keep their own categories. The offline actions paginate their rows with `offset` and `next_offset`.
+Every live result carries `format` (`opencyber-directory-v1`), `action`, `target`, `probe_state`, `identities` (including `credential_verified`), `summary`, `findings` (`id`, `state`, `dn` where relevant), `fields`, `report_artifact` and `limitations`. Findings are candidates for review. Transport failures are categorized `target_unreachable`; scope, lease and claim refusals keep their own categories. The offline actions paginate their rows with `offset` and `next_offset`.
 
 ## Laboratory
 
