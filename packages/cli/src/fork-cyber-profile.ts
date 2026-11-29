@@ -7,7 +7,7 @@ export function cyberProfile(
   mode?: "development" | "review" | "assessment",
 ) {
   if (!path.isAbsolute(root)) throw new Error("The cyber profile directory must be absolute")
-  const selectedMode = mode ?? inherited.OPENCYBER_MODE ?? "development"
+  const selectedMode = mode ?? inherited.OPENCYBER_MODE ?? "assessment"
   if (!["development", "review", "assessment"].includes(selectedMode)) throw new Error("Invalid cyber process mode")
   const env = { ...inherited }
   delete env.OPENCODE_CONFIG

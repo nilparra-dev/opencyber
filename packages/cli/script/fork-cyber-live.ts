@@ -98,7 +98,8 @@ const child = Bun.spawn(
   {
     cwd: project,
     env: {
-      ...cyberProfile(root, process.env),
+      // fork: the fixture records a project scope; the hardened default reads the approved profile manifest instead.
+      ...cyberProfile(root, process.env, "development"),
       OPENCODE_TEST_HOME: root,
       OPENCODE_DISABLE_AUTOUPDATE: "1",
       FIREWORKS_API_KEY: credential.key,
