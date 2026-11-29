@@ -53,9 +53,24 @@ export type ValidationRequest = {
 }
 
 // Refusals name their cause, so the model knows whether the engagement, the operator or its plan has to change.
-export function refusal(event: Pick<ValidationRequest, "agent" | "tool" | "input">, reason: string) {
+export function refusal(
+  event: Pick<ValidationRequest, "agent" | "tool" | "input">,
+  reason: string,
+  details?: Record<string, string | number>,
+) {
   const action = ForkCyberDecision.actionID(event.tool, event.input)
   const target = ForkCyberDecision.approvalTarget(event.input)
+  if (reason === "delegation_limit")
+    return new ForkCyberDiagnostics.Failure({
+      category: "budget",
+      operation: event.tool,
+      message: `Automatic delegation reached the engagement's ${details?.cap ?? "configured"} cap of ${details?.limit ?? "?"}`,
+      target_started: false,
+      effects: "not_started",
+      recovery:
+        "Continue the work with the primary agent, or wait for a running child to finish. The operator may lower the engagement's delegation caps; manual delegation remains available per invocation.",
+      details: { registered_agent: event.agent, action, ...details },
+    })
   if (reason === "binary_not_allowlisted")
     return new ForkCyberDiagnostics.Failure({
       category: "capability",
