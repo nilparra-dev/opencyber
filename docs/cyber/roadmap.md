@@ -85,7 +85,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 
 - Filter exposed cyber tools dynamically based on declared engagement scope targets so irrelevant surfaces (AD, cloud, OT, binary, database) do not enter the prompt on web or network engagements.
 - Narrow specialist agent tool lists in `packages/core/src/fork-cyber/roles.ts` (remove `...observe` spillover from `cyber-exploit-web` and `cyber-exploit-net`) so each specialist sees 6 to 10 tools.
-- Remove duplicate `cyber_web_plan` tool (already covered by `cyber_web_test.plan`).
+- Remove duplicate `cyber_web_plan` tool (already covered by `cyber_web_test.plan`). Done: the `cyber_web_test` `plan` action is the only registration, and its execution is recorded under `cyber_web_test`.
 - Automate task execution and artifact linking in `execute.after` so subagents stop spending model turns copying task revisions and artifact UUIDs.
 - Split the monolithic `OPERATOR` prompt into a short core prompt plus surface-specific modules loaded only when relevant.
 - Exit criteria: active tool catalog drops from 31 to ~10 to 14 tools per focused engagement, subagent tests confirm automatic artifact linkage, and token overhead per turn measurably drops.

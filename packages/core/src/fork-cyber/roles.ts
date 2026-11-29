@@ -44,7 +44,6 @@ const observe = [
   "cyber_binary",
   "cyber_discover",
   "cyber_directory",
-  "cyber_web_plan",
   "cyber_web_test",
   "cyber_cloud",
   "cyber_container",
