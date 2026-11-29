@@ -43,7 +43,7 @@ Every open or `Partial` item from `toolset.md` has a clear disposition before ne
 | `OC-205` | Active | Track 4 | Adopt one pinned offline advisory source (OSV snapshot) for SCA and expand curated Semgrep rules |
 | `OC-206` | Grouped with `OC-205` | Track 4 | Reuse the same pinned offline advisory snapshot for `image_scan` |
 | `OC-302` | Grouped with `OC-205` | Track 4 | Reuse the same pinned offline advisory snapshot for Linux `patch_inventory` |
-| `OC-303` | Fix TLS / Freeze AD lab | Track 4 | Add certificate verification for StartTLS credential binds. Freeze Windows AD laboratory |
+| `OC-303` | Active (partial) / Closed | Track 4 | StartTLS credential binds verify the server certificate against the system trust store; `tls_verify: false` is an explicit laboratory opt-out. Private CA installation and the Windows AD laboratory remain frozen |
 | `OC-404` | Active (partial) / Closed | Track 4 | Cumulative anti-lockout budget is enforced by the shared credential lease and documented. The real Elasticsearch container laboratory remains frozen |
 | `OC-301` | Frozen | None | Linux host lab (`fork-lab/linux-host/`) stays active. Windows VM tier is frozen |
 | `OC-304` | Frozen | None | Live cloud account laboratory is frozen. Local fixture tests remain active |
@@ -91,7 +91,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 ### Track 4: Surface depth and upstream contributions
 
 - Web: authenticated multi-role web identities (`OC-307`), stronger budgeted discovery/fuzzing, and systematic multi-account access-control comparison.
-- Network and services: anonymous FTP decision and probe (`OC-204`), StartTLS certificate verification (`OC-303`).
+- Network and services: anonymous FTP decision and probe (`OC-204`).
 - Offline advisories: adopt pinned OSV snapshot to finish `OC-205` (SCA), `OC-206` (`image_scan`), and `OC-302` (`patch_inventory`) together, plus broader curated Semgrep rules.
 - Upstream: open PRs to `anomalyco/opencode` for the six generic fixes already marked `Yes` in `FORK.md` section 7 (`F-020`, `F-024`, `F-025`, `F-026`, `F-028`, `F-029`), starting with `F-025` and `F-026`.
 - Exit criteria: every active triage item closed with positive and negative lab tests, and upstream PRs opened for generic patches.
