@@ -27,7 +27,7 @@ The script installs `opencyber` into `~/.opencyber/bin` and adds it to `PATH`. S
 
 ## Pick a profile and a mode
 
-By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration and `cyber` TUI state. It starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
+By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration, `cyber` TUI state and its own data/cache/state/temporary roots. It starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
 
 ```powershell
 bun script/fork-cyber-profile.ts --assessment C:/labs/acme -- opencyber
@@ -49,7 +49,18 @@ A new profile has no logins. Authenticate inside it the first time (`/connect` i
 
 ## Move sessions from opencode
 
-`opencyber` does not read the official `opencode.db` (F-004). Sessions, configuration and credentials are separate. Export the sessions you want from the source install and import them one at a time:
+`opencyber` does not read the official `opencode.db` (F-004). Sessions, configuration and credentials are separate. The first start after this split also moves the fork-owned database, evidence, credential key, service registration and `cyber` TUI state from the old shared roots. Official files are never moved. If a move is refused because the old background service still holds a file, stop it and start `opencyber` again.
+
+| Data                | Default location                                             |
+| ------------------- | ------------------------------------------------------------ |
+| Sessions database   | `~/.local/share/opencyber/opencode-cyber.db`                 |
+| Evidence            | `~/.local/share/opencyber/opencyber/evidence.sqlite`         |
+| Configuration       | `~/.config/opencyber`                                        |
+| State, service, key | `~/.local/state/opencyber`                                   |
+| Cache               | `~/.cache/opencyber`                                         |
+| Temporary           | `$TMP/opencyber` (for example `%TEMP%\opencyber` on Windows) |
+
+Sessions from the shared era (or from the official install) are exported and imported one at a time:
 
 ```powershell
 opencode session export <session-id> > session.json
