@@ -104,6 +104,36 @@ test("relocation keeps newer destination files and leaves isolated profiles alon
   }
 })
 
+test("relocation waits while the old service is running", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "opencyber-relocate-"))
+  try {
+    const legacyData = path.join(root, "data", "opencode")
+    const legacyState = path.join(root, "state", "opencode")
+    await mkdir(legacyData, { recursive: true })
+    await mkdir(legacyState, { recursive: true })
+    await writeFile(path.join(legacyData, "opencode-cyber.db"), "legacy")
+    await writeFile(path.join(legacyState, "service-cyber.json"), JSON.stringify({ pid: process.pid }))
+    const env: NodeJS.ProcessEnv = { XDG_DATA_HOME: path.join(root, "data"), XDG_STATE_HOME: path.join(root, "state") }
+    configure(env, "cyber", root)
+    const write = process.stderr.write
+    const warning: string[] = []
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      warning.push(String(chunk))
+      return true
+    }) as typeof process.stderr.write
+    try {
+      relocate(env, "cyber", root)
+    } finally {
+      process.stderr.write = write
+    }
+    expect(warning.join("")).toContain("still running")
+    expect(await readFile(path.join(legacyData, "opencode-cyber.db"), "utf8")).toBe("legacy")
+    expect(await Bun.file(path.join(root, "data", "opencyber", "opencode-cyber.db")).exists()).toBe(false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("a cyber process resolves the independent roots and database", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "opencyber-app-state-"))
   try {

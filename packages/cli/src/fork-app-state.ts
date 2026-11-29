@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs"
 import path from "node:path"
 
 // opencyber is independent from the official opencode install (FORK.md F-004): it keeps its own data,
@@ -27,6 +27,14 @@ export function relocate(env: NodeJS.ProcessEnv, channel: string, home: string) 
   const legacyState = path.join(state, "opencode")
   const newData = path.join(data, "opencyber")
   const newState = path.join(state, "opencyber")
+  // A live old service keeps its database and registration open. Moving them would let the new client
+  // adopt the old service or corrupt its journals, so wait until the operator stops it.
+  if (running(path.join(legacyState, "service-cyber.json"))) {
+    process.stderr.write(
+      "opencyber: the previous background service is still running; stop it (`opencyber service stop`) and start opencyber again to finish the move\n",
+    )
+    return
+  }
   for (const file of ["opencode-cyber.db-wal", "opencode-cyber.db-shm", "opencode-cyber.db"])
     move(path.join(legacyData, file), path.join(newData, file))
   move(path.join(legacyData, "opencyber"), path.join(newData, "opencyber"))
@@ -34,6 +42,18 @@ export function relocate(env: NodeJS.ProcessEnv, channel: string, home: string) 
   for (const file of ["service-cyber.json", "service-cyber.json.pty-handoff"])
     move(path.join(legacyState, file), path.join(newState, file))
   move(path.join(legacyState, "cyber"), path.join(newState, "cyber"))
+}
+
+function running(file: string) {
+  if (!existsSync(file)) return false
+  try {
+    const info = JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown }
+    if (typeof info.pid !== "number") return false
+    process.kill(info.pid, 0)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // A running service keeps its database and registration open, so the move is best effort. The warning
