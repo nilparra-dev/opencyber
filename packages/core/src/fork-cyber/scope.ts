@@ -4,6 +4,7 @@ import { Schema, SchemaGetter } from "effect"
 import { BlockList, isIP } from "node:net"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberCredentials } from "./credentials.js"
+import { ForkCyberDelegation } from "./delegation.js"
 
 export const Host = Schema.String.check(
   Schema.makeFilter<string>(
@@ -207,6 +208,13 @@ export const Manifest = Schema.Struct({
     contact: Text,
     network: Schema.optional(NetworkBudget),
     validation: Schema.optional(Validation),
+    // Automatic delegation caps. Values may lower the hard caps; the schema rejects higher ones.
+    delegation: Schema.optional(
+      Schema.Struct({
+        concurrent: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4 }))),
+        session: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 16 }))),
+      }),
+    ),
     // Third-party lookups (certificate transparency) reveal interest in the target (R-9), so they need this declaration.
     passive_osint: Schema.optional(Schema.Boolean),
     credentials: Schema.optional(Credentials),
@@ -242,6 +250,7 @@ export function render(manifest: Manifest) {
         ]
       : []),
     `Passive OSINT declared as permitted: ${manifest.rules_of_engagement.passive_osint === true ? "yes" : "no"}. Only yes permits third-party certificate transparency lookups.`,
+    `Automatic delegation is capped at ${ForkCyberDelegation.caps(manifest.rules_of_engagement.delegation).concurrent} concurrent children and ${ForkCyberDelegation.caps(manifest.rules_of_engagement.delegation).session} per delegating session. Manual delegation stays per invocation.`,
     ...(manifest.rules_of_engagement.network
       ? [
           `Kali network budgets: ${JSON.stringify(manifest.rules_of_engagement.network)}. Each job reserves bytes_per_job against bytes_total before access; reservations are not refunded.`,
