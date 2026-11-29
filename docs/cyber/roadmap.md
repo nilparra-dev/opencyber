@@ -10,7 +10,7 @@ Baseline: `origin/custom` on upstream `v2.4.1` (31 registered cyber tools, 74 mo
 
 `opencyber` starts hardened by default (`assessment` mode) and never loads `.opencode/`, plugins, MCP servers, or `AGENTS.md` from the working directory. Opening the binary inside a client repository or target folder cannot execute untrusted project configuration.
 
-Operators who want coding-agent behavior pass `--dev` (or set `OPENCYBER_MODE=development`), or use the official `opencode` binary that already shares sessions and logins through `F-004`.
+Operators who want coding-agent behavior pass `--dev` (or set `OPENCYBER_MODE=development`), or use the official `opencode` binary for ordinary coding-agent behavior.
 
 Implemented: the published `cyber` channel selects `assessment` before application modules load, and `--dev` strips itself and runs a private `development` server so a shared service started in another mode cannot decide the session policy. The profile launcher defaults to `assessment`; `--development` restores the ordinary profile.
 
@@ -32,6 +32,10 @@ Implemented: automatic calls are counted against the delegating session and fail
 Keep captured artifact payloads inside `evidence.sqlite` for now. Move large payloads to content-addressed files keyed by `sha256` only if real engagements push `evidence.sqlite` past ~200 MB or cause measurable WAL lock contention.
 
 In Track 1, the hand-rolled migration blocks in `packages/core/src/fork-cyber/store.ts` moved to a single migration array runner, and the rigid SQLite `CHECK (kind IN (...))` constraint on `engagement_credential` was replaced by `length(kind) > 0` (validation stays at the Effect Schema boundary in `credentials.ts`) so new credential kinds no longer force table drop-and-rebuild migrations.
+
+### ADR-05: Independent install state, shared account models
+
+`opencyber` keeps its own `opencode-cyber.db`, `~/.config/opencyber` configuration and `cyber` TUI state. It no longer reads the official install's database or shares rotating OAuth credentials, which coupled sessions, configuration and refresh-token races to the official app. The built-in OpenCode provider and integration remain, so signing in with an OpenCode account inside `opencyber` keeps the Go subscription models without sharing a token. Sessions from the shared era move with the existing session export/import; credentials are recreated by signing in. Explicit `OPENCODE_DB`, `OPENCODE_CONFIG_DIR` and `OPENCODE_TUI_CHANNEL` values still override the defaults, and the isolated profile launcher keeps its per-profile paths.
 
 ## Triage of prior W0 to W3 items
 
@@ -69,6 +73,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 - Decouple `packages/core/src/fork-cyber/policy.ts` from `ForkCyberRoles.tools("cyber-validate")` with explicit per-mode tool lists, and remove duplicate tool entries in `packages/core/src/fork-cyber/roles.ts` (also removing the stale `OC-401` comment). Landed in #137.
 - Harden Windows credential key storage in `packages/core/src/fork-cyber/credentials.ts` with a user-only ACL. Landed in #137; the profile launcher still relies on the profile directory's ACL.
 - Shrink the upstream diff of `F-023` by moving analysis/profile export logic out of `packages/core/src/session/transfer.ts` into `packages/core/src/fork-cyber/transfer.ts`, and delegating where practical in `packages/tui/src/ui/dialog-export-options.tsx`. The export move landed in #138; the TUI dialog now keeps both upstream layouts and delegates its profile cycle to `packages/tui/src/fork-cyber-export-options.ts`, shrinking the file's diff from 440 to under 70 changed lines and restoring the skipped upstream focus test.
+- Make the install independent from the official `opencode` database, configuration and TUI state (ADR-05), keeping the OpenCode Go models through a separate account login and moving sessions with export/import.
 - Split `packages/core/src/plugin/fork-cyber.ts` (was 1,692 lines) into domain tool registration modules (`packages/core/src/fork-cyber/tools/*.ts`) and a thin plugin entrypoint. Landed in #140.
 - Refactor `packages/core/src/fork-cyber/store.ts` (was 1,215 lines) into a migration runner plus focused repositories receiving `sql` (matching `coordination.ts`), and relax the `CHECK` constraint on `engagement_credential.kind`. Landed in #139.
 - Add three automated fitness functions (see below). Landed in #137 and #140.

@@ -2,7 +2,7 @@
 
 OpenCyber is a fork of OpenCode V2 with a security assessment layer on top. OpenCode provides the engine: sessions, the runner, permissions, compaction, providers and the TUI. The fork adds explicit scope, a risk policy, controlled execution backends, durable evidence and phase agents. The unit of work is an assessment session, not a code project.
 
-It is not an operating system sandbox, it does not prove that a scope is real, and it does not replace human review of a report. It also shares the OpenCode process, server and, by default, session database.
+It is not an operating system sandbox, it does not prove that a scope is real, and it does not replace human review of a report. It runs on the OpenCode engine and its own background service, database, configuration and TUI state; the built-in OpenCode provider keeps the Go subscription models available after signing in.
 
 This page describes how the pieces fit. [`FORK.md`](../../FORK.md) covers how the fork follows upstream, and the [guides](README.md#guides) cover each module.
 
@@ -16,7 +16,7 @@ flowchart LR
   server --> plugin[ForkCyberPlugin]
   plugin --> backends[HTTP, Kali, Chromium,<br/>cloud and local backends]
   backends --> targets[(In-scope targets)]
-  server --> opencodedb[(opencode.db)]
+  server --> opencodedb[(opencode-cyber.db)]
   plugin --> evidencedb[(evidence.sqlite)]
 ```
 
@@ -24,7 +24,7 @@ The `opencyber` binary is the client. The engine runs in a local background serv
 
 ## Runtime
 
-A normal OpenCode session goes prompt, server, `Session.prompt`, inbox, runner. The model receives the base context, `AGENTS.md`, skills and project instructions, then calls tools through the upstream permission system. Everything lands in `opencode.db` and the TUI follows it over SSE.
+A normal OpenCode session goes prompt, server, `Session.prompt`, inbox, runner. The model receives the base context, `AGENTS.md`, skills and project instructions, then calls tools through the upstream permission system. Everything lands in `opencode-cyber.db` and the TUI follows it over SSE.
 
 A cyber session adds this on top:
 
@@ -38,11 +38,11 @@ A cyber session adds this on top:
 
 | Layer             | Upstream OpenCode V2                                                       | What the fork adds or changes                                                                                                           |
 | ----------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI and TUI       | `packages/cli`, `packages/tui`: entry point, commands, Solid TUI, client   | Wordmark, ` (Cyber)` version, own updater, shared state (F-004), assessment profile launcher, export profiles                           |
+| CLI and TUI       | `packages/cli`, `packages/tui`: entry point, commands, Solid TUI, client   | Wordmark, ` (Cyber)` version, own updater, independent state (F-004), assessment profile launcher, export profiles                      |
 | Server            | `packages/server`: HttpApi, auth, SSE, Location middleware                 | Session export handler and transfer contract. The rest is untouched                                                                     |
 | Core              | Session runner, agents, tools, permissions, plugins, compaction, MCP       | `ForkCyberPlugin`, process policy, hardened file access, attempt tracing, tool input repair, manual delegation                          |
 | Providers         | `packages/ai` protocols and providers                                      | Claude Pro/Max OAuth plugin (F-002)                                                                                                     |
-| Data              | `opencode.db`: sessions, messages, credentials, projects, permissions      | Separate `evidence.sqlite`. `opencode.db` is shared with the official install by default                                                |
+| Data              | `opencode.db`: sessions, messages, credentials, projects, permissions      | `opencode-cyber.db` for OpenCyber, plus a separate `evidence.sqlite`; the official install's database is not read                   |
 | Clients           | Web app, desktop, session UI, SDK                                          | Auto-approval and permission model adjustments in `app`. Desktop untouched                                                              |
 | Build and release | Bun build, `latest` and `beta` channels, npm                               | `cyber` channel build, GitHub Releases, Windows verification, own installer and updater                                                 |
 | CI                | Upstream workflows on hosted and Blacksmith runners (disabled in the fork) | `fork-*` workflows on `ubuntu-latest`: typecheck, tests, Kali, Chromium, code review and surface labs, ledger, release, runner recovery |
@@ -153,7 +153,7 @@ The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the risk table
 
 There are two databases with different owners and lifecycles.
 
-**`opencode.db`** belongs to OpenCode. It holds sessions, messages, events, credentials, projects, permissions and schedules. By default OpenCyber shares it with the official `opencode` install (F-004), so it contains the full transcript of an assessment, including targets and results. Upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
+**`opencode-cyber.db`** is OpenCyber's own OpenCode database. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
 
 **`evidence.sqlite`** belongs to the harness and lives in `Global.data/opencyber`. It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 12. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
 
@@ -161,10 +161,10 @@ There are two databases with different owners and lifecycles.
 
 | Resource               | Default `opencyber`                                          | Isolated profile (`script/fork-cyber-profile.ts`)   |
 | ---------------------- | ------------------------------------------------------------ | --------------------------------------------------- |
-| Sessions and logins    | `opencode.db` shared with the official install               | The profile's own database                          |
+| Sessions and logins    | `opencode-cyber.db`, independent of the official install     | The profile's own database                          |
 | Evidence               | `Global.data/opencyber/evidence.sqlite`                      | `<profile>/data/opencode/opencyber/evidence.sqlite` |
-| Configuration          | `~/.config/opencode`                                         | `<profile>/config/opencode`                         |
-| TUI state              | `latest` channel, shared                                     | The profile's own channel                           |
+| Configuration          | `~/.config/opencyber`                                        | `<profile>/config/opencode`                         |
+| TUI state              | `cyber` channel                                              | The profile's own channel                           |
 | Engagement credentials | Sealed in `evidence.sqlite`, key in `Global.state/opencyber` | Key and database inside the profile                 |
 | Recommended for        | Assessments; `--dev` for labs and everyday coding             | Assessments with client data and isolated state     |
 

@@ -100,7 +100,7 @@ Each guide states its verified limits. Some workflows are local and bounded: liv
 
 ## Relationship to opencode
 
-OpenCyber is a fork of [opencode](https://github.com/anomalyco/opencode) that follows its V2 releases. Upstream supplies the session engine, permissions, compaction and provider integrations; every fork change is recorded in [FORK.md](FORK.md). OpenCyber shares configuration and the session database with an official opencode install by default, while running its own background service.
+OpenCyber is a fork of [opencode](https://github.com/anomalyco/opencode) that follows its V2 releases. Upstream supplies the session engine, permissions, compaction and provider integrations; every fork change is recorded in [FORK.md](FORK.md). OpenCyber runs as an independent service with its own sessions, configuration and TUI state. Its built-in OpenCode provider keeps working, so signing in with an OpenCode account keeps the OpenCode Go subscription models.
 
 ## Contributing
 

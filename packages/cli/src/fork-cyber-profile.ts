@@ -25,7 +25,6 @@ export function cyberProfile(
     OPENCODE_CONFIG_DIR: path.join(root, "config", "opencode"),
     OPENCODE_DB: path.join(root, "data", "opencode", "opencode.db"),
     OPENCODE_TUI_CHANNEL: "cyber",
-    OPENCODE_DISABLE_CHANNEL_DB: "1",
     OPENCYBER_MODE: selectedMode,
   }
 }
