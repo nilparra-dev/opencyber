@@ -25,6 +25,8 @@ Auditors need custom one-off scripts (PoCs, decoders, parsers, targeted checks) 
 
 Small, fast models (currently DeepSeek V4.1 Flash) perform better when fanning out narrow parallel workers than when running a long single-agent session. Assessment profiles can enable automatic delegation in configuration with hard caps (default: 4 concurrent subagents, 16 per session). `manual` delegation remains available per session.
 
+Implemented: automatic calls are counted against the delegating session and fail with `delegation_limit` before a child is created or prompted. An approved engagement may lower either cap in `rules_of_engagement.delegation`; the manifest schema rejects values above the hard caps. Manual calls remain one approval per invocation and are not counted.
+
 ### ADR-04: Evidence storage and schema migrations
 
 Keep captured artifact payloads inside `evidence.sqlite` for now. Move large payloads to content-addressed files keyed by `sha256` only if real engagements push `evidence.sqlite` past ~200 MB or cause measurable WAL lock contention.
@@ -76,7 +78,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 
 - Implement ADR-01: hardened default mode (`assessment`) with explicit `--dev` opt-in. Landed: `packages/cli/src/fork-cyber-mode.ts` selects the mode before startup, `--dev` runs a private development server, and the profile launcher defaults to `assessment`.
 - Implement ADR-02: operator-approved ad-hoc script execution in Kali (`scoped` or `none` network) and on host (explicit warning that host traffic bypasses Kali's egress firewall), with script and output captured as evidence artifacts.
-- Implement ADR-03: bounded automatic delegation configurable in the assessment profile (concurrent and per-session caps).
+- Implement ADR-03: bounded automatic delegation configurable in the assessment profile (concurrent and per-session caps). Landed: the fork hook denies a call past either cap, and the approved engagement can lower them.
 - Exit criteria: opening `opencyber` in a test repo with `.opencode/` plugins or `AGENTS.md` executes nothing from the target, both script backends require approval and record artifacts, and bounded auto-delegation enforces its caps in tests.
 
 ### Track 3: Model ergonomics (catalog, context, bookkeeping)

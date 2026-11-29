@@ -25,6 +25,7 @@ import { Tool } from "@opencode/core/tool"
 import { ForkCyberPolicy } from "@opencode/core/fork-cyber/policy"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { Model } from "@opencode/schema/model"
+import { Delegation } from "@opencode/schema/delegation"
 import { Provider } from "@opencode/schema/provider"
 import { SessionMessage } from "@opencode/schema/session-message"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -257,6 +258,54 @@ it.live("review rejects source reads from a session working directory in another
       )
       expect(error).toBeInstanceOf(Tool.Error)
       expect(String(error)).toContain('"category":"outside_scope"')
+    }).pipe(Effect.provide(locations.get(root.location)))
+  }),
+)
+
+it.live("automatic delegation stops before creating a child past the engagement's session cap", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const target = path.join(tmp.path, "assessment")
+    yield* Effect.promise(() => Bun.write(path.join(target, "fixture.txt"), "local"))
+    const sessions = yield* Session.Service
+    const root = yield* sessions.create({
+      location: { directory: AbsolutePath.make(target) },
+      metadata: { [Delegation.MetadataKey]: "automatic" },
+    })
+    const child = yield* sessions.create({ parentID: root.id, title: "existing child" })
+    const global = yield* Global.Service
+    const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+    const manifest = {
+      engagement: "delegation-cap",
+      authorized_by: "operator",
+      authorization_ref: "delegation-cap-plan",
+      scope: { domains: [], cidrs: [], excluded: [] },
+      rules_of_engagement: {
+        no_dos: true,
+        max_rps: 10,
+        window: "fixture",
+        contact: "operator",
+        delegation: { session: 1 },
+      },
+    }
+    yield* store.saveManifest(root.id, manifest, 0)
+    yield* store.approveManifest(root.id, manifest, 1)
+    const locations = yield* LocationServiceMap.Service
+    yield* Effect.gen(function* () {
+      const failure = yield* call(root.id, "subagent", {
+        agent: "cyber-enum",
+        description: "extra",
+        prompt: "run a second child",
+      }).pipe(Effect.flip)
+      expect(String(failure)).toContain("Automatic delegation reached")
+      expect(String(failure)).toContain("session")
+      const children = yield* sessions.list({ parentID: root.id })
+      expect(children.data.map((item) => item.id)).toEqual([child.id])
+      expect((yield* store.decisions(root.id)).at(-1)).toMatchObject({
+        tool: "subagent",
+        decision: "deny",
+        reason: "delegation_limit",
+      })
     }).pipe(Effect.provide(locations.get(root.location)))
   }),
 )
