@@ -1,3 +1,4 @@
+import { chmod, mkdir } from "node:fs/promises"
 import path from "node:path"
 
 // Called by the launcher before importing application modules that resolve XDG paths.
@@ -27,4 +28,12 @@ export function cyberProfile(
     OPENCODE_DISABLE_CHANNEL_DB: "1",
     OPENCYBER_MODE: selectedMode,
   }
+}
+
+// The profile holds sealed credentials and engagement evidence, so POSIX keeps it user-only even when the
+// directory already existed. Windows relies on the profile directory's ACL, as the key file does.
+export async function createProfile(root: string) {
+  await mkdir(root, { recursive: true, mode: 0o700 })
+  await mkdir(path.join(root, "tmp"), { recursive: true, mode: 0o700 })
+  if (process.platform !== "win32") await chmod(root, 0o700)
 }

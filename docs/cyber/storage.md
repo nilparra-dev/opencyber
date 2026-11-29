@@ -52,7 +52,7 @@ bun packages/core/script/fork-cyber-archive.ts --database C:\audit-profile\data\
 
 ## Optional independent profile
 
-The launcher sets data, configuration, cache, state, database, TUI channel and temporary paths before loading application modules. Existing configuration/database overrides cannot redirect it back into the shared profile. It neither copies old credentials nor changes the default installed behavior. It starts in `assessment` mode; pass `--development` for an ordinary profile. Use the same launcher for subsequent service commands so they discover the matching profile's background service.
+The launcher sets data, configuration, cache, state, database, TUI channel and temporary paths before loading application modules. Existing configuration/database overrides cannot redirect it back into the shared profile. It neither copies old credentials nor changes the default installed behavior. It starts in `assessment` mode; pass `--development` for an ordinary profile. On POSIX it sets a `077` umask and keeps the profile root at `0700`, so the database, evidence and artifacts the child creates stay user-only. Use the same launcher for subsequent service commands so they discover the matching profile's background service.
 
 ```powershell
 # Installed fork binary
