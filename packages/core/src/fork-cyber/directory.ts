@@ -141,6 +141,7 @@ export const Report = Schema.Struct({
   credential: Schema.NullOr(
     Schema.Struct({
       tls: Schema.Literals(["starttls", "unavailable", "refused", "unverified"]),
+      verified: Schema.Boolean,
       bind: Schema.NullOr(Bind),
       search: Search,
     }),
@@ -256,26 +257,27 @@ def anonymous(contexts):
         unbind(sock)
     return {'bind':{'result':code,'state':state_of(code)},'search':found}
 def credential(contexts,starttls):
-    if not starttls: return {'tls':'unavailable','bind':None,'search':None}
+    if not starttls: return {'tls':'unavailable','verified':False,'bind':None,'search':None}
     name=args['account'].encode()
     password=open(args['credential'],'rb').read()
     with connect() as sock:
         send(sock,0x77,tlv(128,STARTTLS.encode()))
         _,body=receive(sock)
-        if value(body)!=0: return {'tls':'refused','bind':None,'search':None}
+        if value(body)!=0: return {'tls':'refused','verified':False,'bind':None,'search':None}
+        verify=args.get('tls_verify',True)
         context=ssl.create_default_context()
-        if not args.get('tls_verify',True):
+        if not verify:
             context.check_hostname=False
             context.verify_mode=ssl.CERT_NONE
         try:
             tls=context.wrap_socket(sock,server_hostname=args['host'])
         except ssl.SSLCertVerificationError:
-            return {'tls':'unverified','bind':None,'search':None}
+            return {'tls':'unverified','verified':False,'bind':None,'search':None}
         with tls:
             code=bind(tls,name,password)
             found=scoped(tls,contexts) if code==0 else None
             unbind(tls)
-    return {'tls':'starttls','bind':{'result':code,'state':state_of(code)},'search':found}
+    return {'tls':'starttls','verified':verify,'bind':{'result':code,'state':state_of(code)},'search':found}
 out={'port':args['port'],'state':'connected','rootdse':None,'anonymous':None,'credential':None}
 try:
     out['rootdse']=root()
@@ -458,6 +460,7 @@ export function interpret(input: { request: Live; host: string; port: number; re
   const identities = {
     anonymous: report.anonymous?.bind.state ?? "not_attempted",
     credential: report.credential === null ? "not_attempted" : (report.credential.bind?.state ?? report.credential.tls),
+    credential_verified: report.credential?.verified ?? null,
   }
   const base = {
     format: "opencyber-directory-v1",
