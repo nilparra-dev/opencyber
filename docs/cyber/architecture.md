@@ -166,6 +166,6 @@ There are two databases with different owners and lifecycles.
 | Configuration          | `~/.config/opencode`                                         | `<profile>/config/opencode`                         |
 | TUI state              | `latest` channel, shared                                     | The profile's own channel                           |
 | Engagement credentials | Sealed in `evidence.sqlite`, key in `Global.state/opencyber` | Key and database inside the profile                 |
-| Recommended for        | Development, labs, everyday coding                           | Assessments with client data                        |
+| Recommended for        | Assessments; `--dev` for labs and everyday coding             | Assessments with client data and isolated state     |
 
 Engagement credentials are encrypted with AES-256-GCM, with the owner, label and kind as associated data. The key is kept in the state directory, apart from the database. On POSIX the file mode is forced to 0600. On Windows the profile ACL protects it.
