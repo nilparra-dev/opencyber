@@ -58,7 +58,9 @@ test("selects the hardened policy before the child imports application code", as
 
 test("assessment launcher overrides target configuration before child startup and preserves inherited mode", async () => {
   await using temporary = await tmpdir()
+  expect(cyberProfile(temporary.path, {}).OPENCYBER_MODE).toBe("assessment")
   expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "assessment" }).OPENCYBER_MODE).toBe("assessment")
+  expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "development" }).OPENCYBER_MODE).toBe("development")
   expect(() => cyberProfile(temporary.path, { OPENCYBER_MODE: "unknown" })).toThrow("Invalid")
   const child = Bun.spawn(
     [

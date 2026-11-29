@@ -27,7 +27,7 @@ The script installs `opencyber` into `~/.opencyber/bin` and adds it to `PATH`. S
 
 ## Pick a profile and a mode
 
-By default `opencyber` shares the official `opencode` install's sessions, logins and configuration, and starts in `development` mode. That is fine for labs and for coding. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
+By default `opencyber` shares the official `opencode` install's sessions, logins and configuration, and starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
 
 ```powershell
 bun script/fork-cyber-profile.ts --assessment C:/labs/acme -- opencyber

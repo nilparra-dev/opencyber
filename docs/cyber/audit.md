@@ -20,6 +20,8 @@ This delivery implements the reproduced defects from the September 30 harness au
 
 `development` retains ordinary OpenCode access and project discovery. `review` permits source/evidence inspection and code review. `assessment` also permits scoped HTTP, browser, Kali and surface tools, plus delegation under the same policy. Role restrictions and ordinary permissions remain additional constraints.
 
+The published `opencyber` build starts in `assessment` mode. `opencyber --dev` (or `OPENCYBER_MODE=development`) keeps ordinary OpenCode behavior and runs a private server, so a shared background service started in another mode cannot decide the session policy. Source builds and the official `opencode` channel keep `development`.
+
 Launch a dedicated profile before importing application modules. From the repository root on Windows:
 
 ```powershell

@@ -12,6 +12,8 @@ Baseline: `origin/custom` on upstream `v2.4.1` (31 registered cyber tools, 74 mo
 
 Operators who want coding-agent behavior pass `--dev` (or set `OPENCYBER_MODE=development`), or use the official `opencode` binary that already shares sessions and logins through `F-004`.
 
+Implemented: the published `cyber` channel selects `assessment` before application modules load, and `--dev` strips itself and runs a private `development` server so a shared service started in another mode cannot decide the session policy. The profile launcher defaults to `assessment`; `--development` restores the ordinary profile.
+
 ### ADR-02: Approved ad-hoc scripts in Kali and on host
 
 Auditors need custom one-off scripts (PoCs, decoders, parsers, targeted checks) during engagements. OpenCyber supports ad-hoc Python and Node script execution in two backends, both requiring explicit per-run operator approval (`ask` showing the exact script body) and storing the script and output as evidence artifacts:
@@ -72,7 +74,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 
 ### Track 2: Hardened runtime and execution harness
 
-- Implement ADR-01: hardened default mode (`assessment`) with explicit `--dev` opt-in.
+- Implement ADR-01: hardened default mode (`assessment`) with explicit `--dev` opt-in. Landed: `packages/cli/src/fork-cyber-mode.ts` selects the mode before startup, `--dev` runs a private development server, and the profile launcher defaults to `assessment`.
 - Implement ADR-02: operator-approved ad-hoc script execution in Kali (`scoped` or `none` network) and on host (explicit warning that host traffic bypasses Kali's egress firewall), with script and output captured as evidence artifacts.
 - Implement ADR-03: bounded automatic delegation configurable in the assessment profile (concurrent and per-session caps).
 - Exit criteria: opening `opencyber` in a test repo with `.opencode/` plugins or `AGENTS.md` executes nothing from the target, both script backends require approval and record artifacts, and bounded auto-delegation enforces its caps in tests.

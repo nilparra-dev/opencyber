@@ -1,3 +1,4 @@
+import { prepare } from "./fork-cyber-mode"
 import { OPENCODE_CHANNEL } from "./version"
 
 // opencyber keeps its own background server (channel "cyber"), so it never replaces the
@@ -9,3 +10,8 @@ if (OPENCODE_CHANNEL === "cyber") {
   process.env.OPENCODE_DISABLE_CHANNEL_DB ??= "1"
   process.env.OPENCODE_TUI_CHANNEL ??= "latest"
 }
+
+// fork: select the process policy before anything reads it (ADR-01), and strip `--dev` so the
+// command parser never sees a flag it does not declare.
+const args = prepare({ argv: process.argv.slice(2), env: process.env, channel: OPENCODE_CHANNEL })
+process.argv.splice(2, process.argv.length - 2, ...args)
