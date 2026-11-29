@@ -9,7 +9,7 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
+const app = process.env.OPENCODE_APP_NAME ?? "opencode" // fork: channel-specific roots (F-040)
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

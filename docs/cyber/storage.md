@@ -1,10 +1,10 @@
 # OpenCyber evidence storage (phase 2)
 
-The built-in cyber plugin stores its archive at `Global.data/opencyber/evidence.sqlite`, outside the checkout and upstream session tables. The existing SQLite runtime adapter supplies the database, WAL and scoped connection lifetime. No new package dependencies or upstream database migrations are needed.
+The built-in cyber plugin stores its archive at `~/.local/share/opencyber/opencyber/evidence.sqlite` by default (the profile launcher keeps its own under the profile), outside the checkout and upstream session tables. The existing SQLite runtime adapter supplies the database, WAL and scoped connection lifetime. No new package dependencies or upstream database migrations are needed.
 
 [Phase 6](coordination.md) added tasks, hypotheses and execution-linked coverage. [CY-10](network.md) extends the archive to schema 4 with durable network byte reservations. Portable `opencyber-archive-v2` exports include coordination rows and a `network_budget` array; purge removes them too. Schema 5 adds operator approvals, finding validation and task successors. Exports also include `approvals`, `finding_validation` and `task_retries`. Schema 1/2/3/4 data migrates in place; previous confirmations become candidates with evidence retained and revision incremented. Earlier binaries reject schema 5. See [audit corrections](audit.md).
 
-An engagement archive belongs to a top-level Session ID. Descendants share it; unrelated sessions cannot retrieve or reference its artifacts through the cyber tools. This is tool-level separation within a local application, not an OS sandbox: an agent with unrestricted shell or file access can access the same user's files. The existing installation keeps its shared profile by default; use the optional launcher below for separate on-disk data and credentials.
+An engagement archive belongs to a top-level Session ID. Descendants share it; unrelated sessions cannot retrieve or reference its artifacts through the cyber tools. This is tool-level separation within a local application, not an OS sandbox: an agent with unrestricted shell or file access can access the same user's files. The default install is already independent of the official `opencode` state; the optional launcher below adds a separate on-disk profile for engagements.
 
 ## Records and guarantees
 

@@ -2,7 +2,7 @@
 
 OpenCyber is a fork of OpenCode V2 with a security assessment layer on top. OpenCode provides the engine: sessions, the runner, permissions, compaction, providers and the TUI. The fork adds explicit scope, a risk policy, controlled execution backends, durable evidence and phase agents. The unit of work is an assessment session, not a code project.
 
-It is not an operating system sandbox, it does not prove that a scope is real, and it does not replace human review of a report. It runs on the OpenCode engine and its own background service, database, configuration and TUI state; the built-in OpenCode provider keeps the Go subscription models available after signing in.
+It is not an operating system sandbox, it does not prove that a scope is real, and it does not replace human review of a report. It runs on the OpenCode engine and its own background service, database, configuration, state and directory tree; the built-in OpenCode provider keeps the Go subscription models available after signing in.
 
 This page describes how the pieces fit. [`FORK.md`](../../FORK.md) covers how the fork follows upstream, and the [guides](README.md#guides) cover each module.
 
@@ -153,19 +153,19 @@ The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the risk table
 
 There are two databases with different owners and lifecycles.
 
-**`opencode-cyber.db`** is OpenCyber's own OpenCode database. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
+**`opencode-cyber.db`** is OpenCyber's own OpenCode database, under `~/.local/share/opencyber`. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
 
-**`evidence.sqlite`** belongs to the harness and lives in `Global.data/opencyber`. It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 12. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
+**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 12. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
 
 ### Shared and isolated profiles
 
 | Resource               | Default `opencyber`                                          | Isolated profile (`script/fork-cyber-profile.ts`)   |
 | ---------------------- | ------------------------------------------------------------ | --------------------------------------------------- |
 | Sessions and logins    | `opencode-cyber.db`, independent of the official install     | The profile's own database                          |
-| Evidence               | `Global.data/opencyber/evidence.sqlite`                      | `<profile>/data/opencode/opencyber/evidence.sqlite` |
+| Evidence               | `~/.local/share/opencyber/opencyber/evidence.sqlite`         | `<profile>/data/opencode/opencyber/evidence.sqlite` |
 | Configuration          | `~/.config/opencyber`                                        | `<profile>/config/opencode`                         |
-| TUI state              | `cyber` channel                                              | The profile's own channel                           |
-| Engagement credentials | Sealed in `evidence.sqlite`, key in `Global.state/opencyber` | Key and database inside the profile                 |
+| TUI state              | `~/.local/state/opencyber`, `cyber` channel                  | `<profile>/state/opencode`, own channel             |
+| Engagement credentials | Sealed in `evidence.sqlite`, key in `~/.local/state/opencyber/opencyber` | Key and database inside the profile    |
 | Recommended for        | Assessments; `--dev` for labs and everyday coding             | Assessments with client data and isolated state     |
 
 Engagement credentials are encrypted with AES-256-GCM, with the owner, label and kind as associated data. The key is kept in the state directory, apart from the database. On POSIX the file mode is forced to 0600. On Windows the profile ACL protects it. The isolated profile launcher sets a `077` umask on POSIX and keeps its root at `0700`, so the database, evidence and artifacts it creates stay user-only as well.
