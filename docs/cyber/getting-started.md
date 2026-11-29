@@ -58,6 +58,8 @@ opencyber session import session.json
 
 The import keeps the transcript and its export metadata; it does not copy credentials, provider configuration or TUI state. Sign in again for every provider you use. The default export profile is `redacted`; choose `private` explicitly only on a private machine.
 
+Configuration is separate too: create `~/.config/opencyber/opencode.json` for non-secret settings, or copy your existing `~/.config/opencode/opencode.json` and review it first. API keys and OAuth credentials are stored per install and must be added again.
+
 If you already used an older `opencyber` build that shared `opencode.db`, export its sessions before upgrading, or export them afterwards with the official `opencode` binary, which still sees that database. Stop the old background service before replacing the binary if it is not managed by the updater.
 
 ## Check the setup
