@@ -365,15 +365,27 @@ labTest(
         Effect.gen(function* () {
           const tmp = yield* tmpdirScoped()
           const exposed = yield* startDirectory("exposed")
-          const request = { action: "ldap_enum" as const, host: "127.0.0.1", credential: "reader" }
+          const request = {
+            action: "ldap_enum" as const,
+            host: "127.0.0.1",
+            credential: "reader",
+            tls_verify: false,
+          }
           const right = yield* credentialFile(tmp.path, "right.txt", alicePassword)
           const wrong = yield* credentialFile(tmp.path, "wrong.txt", "not-the-password")
+          const unverified = yield* probe(
+            tmp.path,
+            { ...request, tls_verify: true },
+            { port: exposed, credential: right, account: aliceDn },
+          )
           const accepted = yield* probe(tmp.path, request, { port: exposed, credential: right, account: aliceDn })
           const rejected = yield* probe(tmp.path, request, { port: exposed, credential: wrong, account: aliceDn })
+          // The laboratory's certificate is self-signed: verification fails and no bind is sent.
+          expect(unverified.report.credential).toMatchObject({ tls: "unverified", bind: null })
           expect(accepted.report.credential).toMatchObject({ tls: "starttls", bind: { state: "accepted" } })
           expect(rejected.report.credential).toMatchObject({ tls: "starttls", bind: { state: "rejected" } })
           expect(rejected.report.credential?.search).toBeNull()
-          for (const result of [accepted, rejected]) {
+          for (const result of [unverified, accepted, rejected]) {
             expect(result.stdout + result.stderr + JSON.stringify(result.report)).not.toContain(alicePassword)
             expect(result.stdout + result.stderr + JSON.stringify(result.report)).not.toContain("not-the-password")
           }
@@ -514,6 +526,22 @@ test("no live directory action requests a credential attribute", () => {
     const requested = args.search.attributes.filter((name) => ForkCyberDirectory.credentialAttributes.includes(name))
     expect(requested).toEqual([])
   }
+})
+
+test("the StartTLS bind verifies the server certificate by default and passes an explicit laboratory opt-out", () => {
+  const request = { action: "ldap_enum" as const, host: "dc.lab.example.test" }
+  const args = (tls_verify?: boolean) =>
+    ForkCyberDirectory.probeArguments({
+      request: { ...request, ...(tls_verify === undefined ? {} : { tls_verify }) },
+      host: request.host,
+      port: 389,
+      timeout: 5,
+    })
+  expect(args().tls_verify).toBe(true)
+  expect(args(false).tls_verify).toBe(false)
+  expect(Schema.is(ForkCyberDirectory.Action)({ ...request, tls_verify: false })).toBe(true)
+  expect(ForkCyberDirectory.PROBE).toContain("SSLCertVerificationError")
+  expect(ForkCyberDirectory.PROBE).toContain("'unverified'")
 })
 
 test("the probe source emits only the four permitted LDAP operations", () => {
