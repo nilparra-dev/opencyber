@@ -62,7 +62,7 @@ Each finding names its line as `line:N`, so a reviewer can go to it. `no_passwor
 2. **Engagement flag.** `rules_of_engagement.validation.actions` includes `cyber_database.auth_test`.
 3. **Credential declaration.** `rules_of_engagement.credentials` declares the label with `kind: "database_login"`, `read_only: true`, a `host` target that matches the request, and `actions: ["cyber_database.auth_test"]`. The operator registers the value with `script/fork-cyber-credential.ts add … --kind database_login`, reading it from stdin.
 4. **Operator approval (OC-401).** The operator approves the action on the host in the permission prompt. The approval lasts ten minutes (`approval.md`).
-5. **Pacing.** A label is tried at most once per target within 60 seconds.
+5. **Pacing and cap.** A lease allows one granted attempt per label and host in any 60 seconds, and at most three granted attempts in any 30 minutes (`attempt_limit`), counting every outcome. The fixed cap stays below common lockout thresholds of five; the target's real threshold is not known to the harness.
 
 ```jsonc
 {
