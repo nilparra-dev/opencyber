@@ -28,7 +28,10 @@ describe("debug paths command", () => {
         result.stdout
           .trim()
           .split("\n")
-          .map((line) => line.trim().split(/\s+/, 2)),
+          // fork: keep the whole value; a home directory such as `C:\Users\Nil Parra` contains spaces (F-038).
+          .map((line) => line.trim().match(/^(\S+)\s+(.+)$/))
+          .filter((match) => match !== null)
+          .map((match) => [match[1], match[2]]),
       )
 
       expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" })
