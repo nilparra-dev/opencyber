@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
+import { chmod, lstat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { cyberProfile } from "../src/fork-cyber-profile"
+import { createProfile, cyberProfile } from "../src/fork-cyber-profile"
 import { tmpdir } from "./fixture/tmpdir"
 
 test("isolates runtime paths before application imports and overrides inherited shared paths", async () => {
@@ -92,4 +93,43 @@ test("assessment launcher overrides target configuration before child startup an
     database: path.join(temporary.path, "data", "opencode", "opencode.db"),
   })
   expect(await Bun.file(path.join(temporary.path, "tmp")).stat()).toMatchObject({ size: expect.any(Number) })
+})
+
+test("the profile root is user-only and a loose existing mode is tightened on POSIX", async () => {
+  await using temporary = await tmpdir()
+  const root = path.join(temporary.path, "profile")
+  await createProfile(root)
+  if (process.platform === "win32") return
+  expect((await lstat(root)).mode & 0o777).toBe(0o700)
+  await chmod(root, 0o755)
+  await createProfile(root)
+  expect((await lstat(root)).mode & 0o777).toBe(0o700)
+})
+
+test("the launcher's umask keeps new profile data and files user-only on POSIX", async () => {
+  if (process.platform === "win32") return
+  await using temporary = await tmpdir()
+  const root = path.join(temporary.path, "profile")
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      path.join(import.meta.dir, "../../../script/fork-cyber-profile.ts"),
+      root,
+      "--",
+      process.execPath,
+      "-e",
+      'import { mkdir } from "node:fs/promises"; import { Global } from "@opencode/util/global"; await mkdir(Global.Path.data, { recursive: true }); await Bun.write(Global.Path.data + "/probe", "x"); console.log(Global.Path.data)',
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+  const [code, output, error] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ])
+  expect(error).toBe("")
+  expect(code).toBe(0)
+  const data = output.trim()
+  expect((await lstat(data)).mode & 0o777).toBe(0o700)
+  expect((await lstat(path.join(data, "probe"))).mode & 0o777).toBe(0o600)
 })
