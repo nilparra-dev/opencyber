@@ -49,19 +49,22 @@ type ObligationRow = {
   evidence_count: number
 }
 
-type CellRow = {
-  owner: string
-  asset: string
-  class: string
+type CoverageCount = {
   applicable: number
   tested: number
   supported: number
   refuted: number
   observed: number
   inconclusive: number
+  unknown: number
   blocked: number
   not_started: number
-  unknown: number
+}
+
+type CellRow = CoverageCount & {
+  owner: string
+  asset: string
+  class: string
   locator: string
   label: string
 }
@@ -454,12 +457,17 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     }
   })
 
-  const report = Effect.fnUntraced(function* (owner: string) {
+  const report = Effect.fnUntraced(function* (owner: string, offset = 0) {
     const cells = yield* sql<CellRow>`SELECT c.*, a.locator, a.label FROM coverage_cell c
       JOIN surface_asset a ON a.owner = c.owner AND a.id = c.asset
       WHERE c.owner = ${owner} ORDER BY a.locator, c.class`
-    const page = yield* unknowns(owner, 0)
-    const byClass = new Map<string, Record<string, number>>()
+    const page = yield* unknowns(owner, offset)
+    // The cell view is the projection. This separate count is the anchor the coverage gate compares it against, so
+    // a report cannot drop a cell and keep totals that still look complete.
+    const counted = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM obligation
+      WHERE owner = ${owner} AND superseded_at IS NULL`
+    const totalObligations = Number(counted[0]?.total ?? 0)
+    const byClass = new Map<string, CoverageCount>()
     for (const cell of cells) {
       const current = byClass.get(cell.class) ?? {
         applicable: 0,
@@ -505,6 +513,10 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     )
     return {
       format: "opencyber-obligations-report-v1" as const,
+      // compiled is explicit even when the report is empty; total_obligations anchors the cell projection to the
+      // current obligation rows. The coverage gate checks both.
+      compiled: totalObligations > 0,
+      total_obligations: totalObligations,
       coverage: {
         totals,
         by_class: Object.fromEntries([...byClass.entries()].sort(([left], [right]) => left.localeCompare(right))),
@@ -529,6 +541,8 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
         total: page.total,
         by_reason: page.by_reason,
         items: page.items,
+        offset: page.offset,
+        limit: page.limit,
         has_more: page.has_more,
         next_offset: page.next_offset,
       },

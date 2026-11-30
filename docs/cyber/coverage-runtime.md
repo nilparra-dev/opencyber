@@ -1,6 +1,6 @@
 # Exhaustive coverage and managed runtime
 
-Status: A1, A2, A3 and A4 implemented; A5 and Track B B2–B6 remain proposed. A2 is verified against a loopback laboratory. A3 is verified against recorded engine reports and an injected runner, and the real Schemathesis/Nuclei binaries are gated to the image lab. A4 is verified with local store and tool tests: variant analysis links compiled obligations, chains validate only matched predicates with endpoint evidence, and confirmation requires an independent critic support review. crAPI was not run, R2 state-changing authorization is deferred, and A3 and A4 send no target traffic, so no acceptance is claimed on a real application. This document is written for implementation agents and reviewers, not as a capability claim.
+Status: A1, A2, A3, A4 and A5 implemented; Track B B2–B6 remain proposed. A2 is verified against a loopback laboratory. A3 is verified against recorded engine reports and an injected runner, and the real Schemathesis/Nuclei binaries are gated to the image lab. A4 is verified with local store and tool tests: variant analysis links compiled obligations, chains validate only matched predicates with endpoint evidence, and confirmation requires an independent critic support review. A5 is verified with local store and tool tests and a committed pass fixture: `cyber_report` now carries the compiled unknown register and a pure coverage gate, and CI runs the gate on the fixture. crAPI was not run, R2 state-changing authorization is deferred, no live corpus was run, and A3, A4 and A5 send no target traffic, so no acceptance is claimed on a real application. This document is written for implementation agents and reviewers, not as a capability claim.
 
 Scope: authorized security testing only. The existing rules for scope, risk classes, approvals, evidence and operator authority remain in force. Nothing here lets the model choose a target, a scope, a runtime image or an approval.
 
@@ -262,6 +262,8 @@ unknown: 103
 
 And the same split by asset and by class. A single aggregate percentage is not acceptable; it hides a zero on the asset that matters.
 
+A5 makes this register explicit in `cyber_report` and adds deterministic report-integrity gates. The gate checks cell and total sums, an explicit `compiled` empty state anchored to `total_obligations`, unknown dispositions and independent confirmed reviews. It does not measure recall. See [coverage gates](coverage.md).
+
 ### 4.10 Scoreboard and metrics
 
 Fixed corpus, pinned by digest, reset per run:
@@ -295,6 +297,8 @@ Gates for CI:
 - Precision threshold agreed per corpus (start at 0.9; adjust with baseline data, never lower silently).
 
 Use held-out targets and rotate them. A rule tuned to one lab is not a capability.
+
+The scoreboard gates above remain the A0 regression gate for recall and precision. The A5 coverage gate in [coverage gates](coverage.md) is separate: it checks one coverage report's internal consistency, explicit empty state, dispositions and independent confirmed reviews, and it cannot lower or replace these gates.
 
 ### 4.11 Untrusted target content
 
@@ -521,7 +525,8 @@ Implementation status:
 - **A2**: reviewed rule packs, the deterministic compiler, `cyber_obligations`, the derived coverage cells and append-only unknowns are implemented; `cyber_authz.matrix` implements the bodyless BOLA/BFLA oracle. The loopback laboratory proves supported/refuted, anonymous-as-observation and control-failure behavior. **crAPI was not run**, so the crAPI acceptance and M2/M3 are not claimed. State-changing authorization stays gated behind R2.
 - **A3**: operator fuzz profiles, `cyber_fuzz`, Schemathesis and Nuclei adapters, offline ZAP/Burp/RESTler imports and the two-step sequence are implemented. The local proof uses recorded reports and an injected runner. The real engines run only when `OPENCYBER_TEST_KALI_IMAGE` and `OPENCYBER_TEST_FUZZ=1` are set in the image lab, which has not run on the development machine. A3 is read-only and never confirms a finding. See [fuzz](fuzz.md).
 - **A4**: the critic verdict gate, deterministic variant analysis, finding conditions, the ordered chain engine, the `cyber_critic`, `cyber_variants` and `cyber_chain` tools and the `cyber-critic` role are implemented. A confirmed finding requires an independent support review for the exact revision, validation and evidence. Variants link current obligations with the same reviewed rule and class on other assets. A chain is `validated` only when every consecutive link has matching predicates and evidence already recorded on an endpoint finding; otherwise it stays `described`. Nothing in A4 sends target traffic, creates findings or claims crAPI. See [advice](advice.md).
-- **A5** and **Track B B2–B6** are not started in this change. The unknown register is not yet a CI gate.
+- **A5**: `cyber_report` carries `obligation_coverage`, the compiled unknown register by asset and class with paginated unknowns, and `coverage_gate`, a pure report-integrity gate. The gate checks cell and total sums, an explicit `compiled` empty state anchored to a separate obligation count, unknown dispositions and independent confirmed reviews. A committed pass fixture and the scoreboard workflow exercise the CLI gate and its unit test. The fixture proves the mechanism: no live corpus was run, and a refuted or unknown cell is not a capability claim. See [coverage gates](coverage.md).
+- **Track B B2–B6** are not started in this change.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
 
@@ -550,6 +555,7 @@ Coverage:
 - Authz matrix detects BOLA/BFLA with zero false positives.
 - Stateful and race scenarios are reproduced, not described.
 - Every supported class has known-positive and known-negative fixtures.
+- The compiled report passes the A5 coverage gates: sums, explicit empty state, dispositions and independent confirmed reviews. A gate failure is not waived by an aggregate percentage.
 
 Runtime:
 

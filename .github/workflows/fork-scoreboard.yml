@@ -26,6 +26,8 @@ jobs:
       - uses: ./.github/actions/fork-setup-bun
       - name: Test scoreboard arithmetic and gates
         run: bun test test/plugin/fork-cyber-scoreboard.test.ts
+      - name: Test coverage report gates
+        run: bun test test/plugin/fork-cyber-coverage-gate.test.ts
       - name: Evaluate the pinned mechanism corpus
         run: >
           bun run script/fork-cyber-scoreboard.ts
@@ -33,10 +35,22 @@ jobs:
           --observations test/fixture/fork-cyber-scoreboard/observations
           --baseline test/fixture/fork-cyber-scoreboard/baseline.json
           --output scoreboard-report.json
+      - name: Evaluate the committed coverage report
+        run: >
+          bun run script/fork-cyber-coverage-gate.ts
+          --report test/fixture/fork-cyber-coverage/report.json
+          --output coverage-gate-report.json
       - name: Upload scoreboard report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: fork-scoreboard-report
           path: packages/core/scoreboard-report.json
+          if-no-files-found: warn
+      - name: Upload coverage gate report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fork-coverage-gate-report
+          path: packages/core/coverage-gate-report.json
           if-no-files-found: warn

@@ -13,6 +13,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Attack surface](attack-surface.md) | ASG node and edge kinds, static ingestion, gaps and the A1 corpus benchmark |
 | [Obligations](obligations.md) | Rule packs, the deterministic compiler, coverage cells and the unknown register |
+| [Coverage gates](coverage.md) | The compiled unknown register, report-integrity gates, fixture and CLI |
 | [Authorization](authz.md) | The bodyless BOLA/BFLA matrix, its oracle, controls and the crAPI procedure |
 | [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
 | [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |

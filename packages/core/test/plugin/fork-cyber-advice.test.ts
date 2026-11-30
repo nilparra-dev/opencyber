@@ -6,6 +6,7 @@ import { ForkCyberAdvice } from "@opencode/core/fork-cyber/advice"
 import { ForkCyberAsg } from "@opencode/core/fork-cyber/asg"
 import { ForkCyberAuthz } from "@opencode/core/fork-cyber/authz"
 import { ForkCyberChains } from "@opencode/core/fork-cyber/chains"
+import { ForkCyberCoverageGate } from "@opencode/core/fork-cyber/coverage-gate"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberObligationsTools } from "@opencode/core/fork-cyber/tools/obligations"
 import { ForkCyberAdviceTools } from "@opencode/core/fork-cyber/tools/advice"
@@ -240,7 +241,7 @@ test("the critic gate accepts only an independent support review for the exact s
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const { store } = yield* laboratory
+        const { tmp, store } = yield* laboratory
         const prepared = yield* task(store, { key: "critic-task", asset: "fixture" })
         yield* store.finding(owner, candidate("critic-finding", prepared.evidence))
         const support = {
@@ -301,6 +302,30 @@ test("the critic gate accepts only an independent support review for the exact s
           reviewer_session: "owner",
         })
         expect((yield* store.exportArchive(owner)).finding_reviews).toHaveLength(2)
+        const report = yield* store.report(owner)
+        expect(report.reviews).toMatchObject({
+          confirmed: 1,
+          independently_supported: 1,
+          missing_count: 0,
+          missing: [],
+        })
+        // The confirmation gate normally makes this unreachable. The aggregate must still disclose stored data
+        // that contradicts it, and the coverage gate must fail instead of reporting a clean review count.
+        using database = new Database(path.join(tmp.path, "evidence.sqlite"))
+        database.run("DELETE FROM finding_review WHERE owner = 'owner'")
+        const degraded = yield* store.report(owner)
+        expect(degraded.reviews).toMatchObject({
+          confirmed: 1,
+          independently_supported: 0,
+          missing_count: 1,
+          missing: [{ finding: "critic-finding", revision: 2 }],
+        })
+        const coverage = yield* store.obligations.report(owner)
+        expect(
+          ForkCyberCoverageGate.evaluate({ ...coverage, reviews: degraded.reviews }).gates.find(
+            (candidate) => candidate.id === "confirmed-reviews",
+          ),
+        ).toMatchObject({ status: "fail" })
       }),
     ),
   )

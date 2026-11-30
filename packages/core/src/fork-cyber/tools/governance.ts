@@ -5,6 +5,7 @@ import { Tool } from "@opencode/schema/tool"
 import { normalizedName } from "../../tool/runtime.js"
 import { Wildcard } from "../../util/wildcard.js"
 import { ForkCyberCoordination } from "../coordination.js"
+import { ForkCyberCoverageGate } from "../coverage-gate.js"
 import { ForkCyberCredentialLease } from "../credential-lease.js"
 import { ForkCyberDecision } from "../decision.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
@@ -110,13 +111,21 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
       }),
       description:
-        "Read a report projection with exact task, execution-class and finding counts, blocked predecessors and successors, pending coverage and evidence references. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
+        "Read a report projection with exact task, execution-class and finding counts, blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
       execute: (input, context) =>
         Effect.gen(function* () {
+          const owner = yield* topLevel(context.sessionID)
+          const report = yield* store.report(owner, input.offset)
+          const obligationCoverage = yield* store.obligations.report(owner, input.offset)
           return {
             content: JSON.stringify({
-              ...(yield* store.report(yield* topLevel(context.sessionID), input.offset)),
+              ...report,
               engagement: yield* engagement(context.sessionID),
+              obligation_coverage: obligationCoverage,
+              coverage_gate: ForkCyberCoverageGate.evaluate({
+                ...obligationCoverage,
+                reviews: report.reviews,
+              }),
             }),
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_report"))),

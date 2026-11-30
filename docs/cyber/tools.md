@@ -23,7 +23,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
 | `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Confirmation needs a validation task. | [storage](storage.md)                       |
-| `cyber_report`       | R0   | Report projection with exact counts, blocked work, pending coverage and evidence references.            | [coordination](coordination.md)             |
+| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. | [coordination](coordination.md), [coverage](coverage.md) |
 
 ## Coverage
 

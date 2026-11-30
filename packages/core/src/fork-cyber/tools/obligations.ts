@@ -40,7 +40,7 @@ export const Block = Schema.Struct({
   revision,
   reason: text,
 })
-export const Report = Schema.Struct({ action: Schema.Literal("report") })
+export const Report = Schema.Struct({ action: Schema.Literal("report"), offset })
 export const Action = Schema.Union([Compile, List, Get, Claim, Complete, Block, Report])
 export type Action = typeof Action.Type
 
@@ -144,7 +144,7 @@ export const run = Effect.fn("ForkCyberObligationsTools.run")(function* (
       ...(input.offset === undefined ? {} : { offset: input.offset }),
     })
   if (input.action === "get") return yield* store.obligations.get(assessment.owner, input.id)
-  if (input.action === "report") return yield* store.obligations.report(assessment.owner)
+  if (input.action === "report") return yield* store.obligations.report(assessment.owner, input.offset)
 
   const obligation = yield* store.obligations.current(assessment.owner, input.id)
   if (!obligation)
@@ -215,7 +215,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       options: { codemode: false },
       input: Action,
       description:
-        'Compile and work the deterministic coverage obligations from the attack surface graph and the reviewed rule packs. compile registers the frozen packs, creates or reuses one cyber_task per obligation with key obligation:<id>, and records not_started unknowns; it is idempotent and sends no traffic. list/get/report page obligations with derived state, rule hashes, coverage by asset and class, and explicit unknowns. claim/complete/block delegate to cyber_tasks coordination. complete requires completed output evidence from the task; authorization classes also require a passing opencyber-authz-v1 summary whose oracle matches the outcome. Inconclusive and block append coverage unknowns. The model cannot choose a rule pack, edit coverage, or create an obligation: task. Example: {"action":"compile"} then {"action":"list"}, then claim the obligation revision and run its procedure.',
+        'Compile and work the deterministic coverage obligations from the attack surface graph and the reviewed rule packs. compile registers the frozen packs, creates or reuses one cyber_task per obligation with key obligation:<id>, and records not_started unknowns; it is idempotent and sends no traffic. list/get/report page obligations with derived state, rule hashes, coverage by asset and class, and explicit unknowns; report accepts offset for the paginated unknown register. claim/complete/block delegate to cyber_tasks coordination. complete requires completed output evidence from the task; authorization classes also require a passing opencyber-authz-v1 summary whose oracle matches the outcome. Inconclusive and block append coverage unknowns. The model cannot choose a rule pack, edit coverage, or create an obligation: task. Example: {"action":"compile"} then {"action":"list"}, then claim the obligation revision and run its procedure.',
       execute: (input, tool) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(tool.sessionID)
