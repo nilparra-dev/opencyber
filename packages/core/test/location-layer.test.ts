@@ -539,6 +539,8 @@ describe("LocationServiceMap", () => {
               "cyber_host",
               "cyber_directory",
               "cyber_surface_map",
+              "cyber_obligations",
+              "cyber_authz",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([
             "edit",

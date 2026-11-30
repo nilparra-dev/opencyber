@@ -242,7 +242,7 @@ test("schema 12 migrates to the current schema, keeps credential rows and accept
         )
         database.run("PRAGMA user_version = 12")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 14 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 15 })
         expect(yield* store.credentials("owner")).toEqual([
           { label: "directory", kind: "directory_bind", expires_at: 1, revoked_at: null },
           { label: "host", kind: "host_login", expires_at: 2, revoked_at: null },

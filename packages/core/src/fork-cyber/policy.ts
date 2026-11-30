@@ -29,6 +29,7 @@ const reviewTools = [
   "cyber_binary",
   "cyber_directory",
   "cyber_surface_map",
+  "cyber_obligations",
 ] as const
 
 const assessmentTools = [
@@ -59,6 +60,7 @@ const assessmentTools = [
   "cyber_container",
   "cyber_database",
   "http_replay",
+  "cyber_authz",
   "finding_retest",
   "cyber_browser",
   "kali_run",
@@ -66,6 +68,7 @@ const assessmentTools = [
   "cyber_code_review",
   "cyber_surface",
   "cyber_surface_map",
+  "cyber_obligations",
   "cyber_host",
   "cyber_local_validation",
 ] as const

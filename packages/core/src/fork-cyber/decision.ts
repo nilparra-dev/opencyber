@@ -19,6 +19,7 @@ type Declaration = Risk | Readonly<Record<string, Risk>>
 const declared: Readonly<Record<string, Declaration>> = {
   cyber_artifacts: "R0",
   cyber_binary: { pe: "R0", firmware: "R0" },
+  cyber_authz: { matrix: "R1" },
   cyber_browser: "R1",
   cyber_capabilities: "R0",
   cyber_code_review: "R0",
@@ -37,6 +38,7 @@ const declared: Readonly<Record<string, Declaration>> = {
     crack: "R2",
   },
   cyber_local_validation: "R2",
+  cyber_obligations: "R0",
   cyber_report: "R0",
   cyber_services: { procedures: "R0", scan: "R1", version: "R1", udp_top: "R1", probe: "R1" },
   cyber_surface_map: { ingest: "R0", list: "R0", get: "R0", gaps: "R0", report: "R0" },
