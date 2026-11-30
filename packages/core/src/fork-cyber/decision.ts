@@ -18,6 +18,7 @@ type Declaration = Risk | Readonly<Record<string, Risk>>
 // are not governed by risk; the role and mode rules still apply to them.
 const declared: Readonly<Record<string, Declaration>> = {
   cyber_artifacts: "R0",
+  cyber_authz: { plan: "R0", run: "R1", list: "R0" },
   cyber_binary: { pe: "R0", firmware: "R0" },
   cyber_browser: "R1",
   cyber_capabilities: "R0",
@@ -26,6 +27,17 @@ const declared: Readonly<Record<string, Declaration>> = {
   cyber_credentials: "R0",
   cyber_discover: { passive_dns: "R0", certificates: "R0", host_sweep: "R1", fingerprint: "R1" },
   cyber_host: { procedures: "R0", audit: "R1", privesc_config: "R1" },
+  cyber_interact: { issue: "R0", list: "R0", poll: "R0" },
+  cyber_surface_map: { ingest: "R0", list: "R0", get: "R0", gaps: "R0" },
+  cyber_obligations: {
+    compile: "R0",
+    list: "R0",
+    get: "R0",
+    claim: "R0",
+    complete: "R0",
+    block: "R0",
+    gaps: "R0",
+  },
   cyber_directory: {
     procedures: "R0",
     ldap_enum: "R1",
@@ -57,6 +69,8 @@ const declared: Readonly<Record<string, Declaration>> = {
   cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
   cyber_database: { unauth_check: "R1", config_review: "R0", auth_test: "R2" },
   cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
+  cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
+  cyber_api_test: { openapi: "R0", graphql: "R0", cases: "R0", run: "R1" },
   finding_retest: "R1",
   cyber_web_test: { openapi: "R0", jwt: "R0", plan: "R0", graphql: "R1", validate: "R2" },
   engagement: "R0",
@@ -65,6 +79,7 @@ const declared: Readonly<Record<string, Declaration>> = {
   http_compare: "R0",
   http_discover: "R1",
   http_replay: "R1",
+  http_sequence: "R1",
   http_request: "R1",
   kali_environment: "R0",
   kali_run: "R1",

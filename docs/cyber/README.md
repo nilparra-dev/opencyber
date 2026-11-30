@@ -11,7 +11,12 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, optional backends and exports |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
-| [Tool reference](tools.md) | The 31 native tools with their risk class per action and the guide for each |
+| [Runtime interface](runtime-interface.md) | Runtime contract, Docker adapter, fake adapter and Kali migration notes |
+| [Surface graph](surface-graph.md) | Attack Surface Graph schema, obligations, derived coverage and unknown register |
+| [Surface map](surface-map.md) | OpenAPI, HAR, HTML, JavaScript and graph ingest into the Attack Surface Graph |
+| [Obligations](obligations.md) | Rule pack, compiler, claims, completion and coverage gaps |
+| [Coverage scoreboard](scoreboard.md) | Corpus manifest, metrics, gates and reproducible score report |
+| [Tool reference](tools.md) | The 37 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides
@@ -34,6 +39,11 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | Guide | What it covers |
 | --- | --- |
 | [HTTP](http.md) | Request, replay, compare, scope, rate limits and evidence |
+| [HTTP sequence](http-sequence.md) | Leased web identities, cookie jar, multi-step extraction and assertions |
+| [Authorization matrix](authz.md) | Identity, endpoint and object matrix, BOLA and BFLA oracles |
+| [API test](api-test.md) | OpenAPI and GraphQL plans, schema cases and bounded runs |
+| [Supply chain](supply-chain.md) | Pinned OSV snapshots, CycloneDX SBOM, VEX and image inventories |
+| [Interact](interact.md) | OAST tokens, callbacks and polling |
 | [Browser](browser.md) | Isolated Chromium identities, checkpoints and traffic capture |
 | [Web validation](web-validation.md) | R2 validators, oracles and validation records |
 

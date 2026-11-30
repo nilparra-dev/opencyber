@@ -4,6 +4,9 @@ import { Effect, Schedule } from "effect"
 import { SqlClient } from "effect/sql"
 import type { SqlError } from "effect/sql/SqlError"
 import { ForkCyberCoordination } from "./coordination.js"
+import { ForkCyberSurfaceGraph } from "./surface-graph.js"
+import { ForkCyberInteract } from "./interact.js"
+import { ForkCyberStoreWebSession } from "./store-web-session.js"
 
 type Coordination = ReturnType<typeof ForkCyberCoordination.make>
 type Migration = { version: number; up: Effect.Effect<void, SqlError> }
@@ -250,5 +253,36 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
         yield* sql`PRAGMA user_version = 13`
       }),
     ),
+  },
+  {
+    // Finding metadata is optional and separate so the original finding row and its revision contract stay intact.
+    version: 14,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_metadata (
+        owner TEXT NOT NULL, finding TEXT NOT NULL, severity TEXT, cwe TEXT, cvss TEXT, cvss_score REAL,
+        confidence REAL, dedupe_key TEXT, remediation TEXT, references_json TEXT,
+        PRIMARY KEY(owner, finding), FOREIGN KEY(owner, finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_metadata_severity ON finding_metadata(owner, severity)`
+        yield* sql`PRAGMA user_version = 14`
+      }),
+    ),
+  },
+  {
+    // Attack Surface Graph tables. The version is explicit so the graph migration can also run stand-alone
+    // in its own tests without claiming a production database version.
+    version: 15,
+    up: ForkCyberSurfaceGraph.migrate(sql, 15),
+  },
+  {
+    // OAST correlation tokens and recorded callbacks. The listener records a callback through the repository,
+    // never through the model-facing tool.
+    version: 16,
+    up: ForkCyberInteract.migrate(sql, 16),
+  },
+  {
+    // Sealed web identity state for http_sequence. The binding includes the origin, so a copied row does not open.
+    version: 17,
+    up: ForkCyberStoreWebSession.migrate(sql, 17),
   },
 ]

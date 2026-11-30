@@ -19,7 +19,14 @@ import { ForkCyberRoles } from "../fork-cyber/roles.js"
 import { ForkCyberScope } from "../fork-cyber/scope.js"
 import { ForkCyberStore } from "../fork-cyber/store.js"
 import { ForkCyberAnalysisTools } from "../fork-cyber/tools/analysis.js"
+import { ForkCyberApiTestTools } from "../fork-cyber/tools/api-test.js"
+import { ForkCyberSupplyChainTools } from "../fork-cyber/tools/supply-chain.js"
+import { ForkCyberAuthzTools } from "../fork-cyber/tools/authz.js"
 import { ForkCyberGovernanceTools } from "../fork-cyber/tools/governance.js"
+import { ForkCyberHttpSequenceTools } from "../fork-cyber/tools/http-sequence.js"
+import { ForkCyberInteractTools } from "../fork-cyber/tools/interact.js"
+import { ForkCyberObligationsTools } from "../fork-cyber/tools/obligations.js"
+import { ForkCyberSurfaceMapTools } from "../fork-cyber/tools/surface-map.js"
 import { ForkCyberNetworkTools } from "../fork-cyber/tools/network.js"
 import { ForkCyberToolHooks } from "../fork-cyber/tools/hooks.js"
 import { ForkCyberToolRuntime } from "../fork-cyber/tools/runtime.js"
@@ -132,8 +139,15 @@ export const Plugin = define({
 
     yield* ForkCyberGovernanceTools.register(runtime)
     yield* ForkCyberWebTools.register(runtime)
+    yield* ForkCyberHttpSequenceTools.register(runtime)
+    yield* ForkCyberAuthzTools.register(runtime)
+    yield* ForkCyberInteractTools.register(runtime)
+    yield* ForkCyberSurfaceMapTools.register(runtime)
+    yield* ForkCyberObligationsTools.register(runtime)
     yield* ForkCyberNetworkTools.register(runtime)
     yield* ForkCyberAnalysisTools.register(runtime)
+    yield* ForkCyberApiTestTools.register(runtime)
+    yield* ForkCyberSupplyChainTools.register(runtime)
     yield* ForkCyberToolHooks.register(runtime)
   }),
 })

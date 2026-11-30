@@ -1,6 +1,6 @@
 # Exhaustive coverage and managed runtime
 
-Status: proposed. This document extends [toolset.md](toolset.md) and [plan.md](plan.md); it does not change current behavior until the phases land. It is written for implementation agents and reviewers, not as a capability claim.
+Status: partially implemented. A0 (scoreboard), B0 (runtime interface), A1 (Attack Surface Graph schema, repository and surface map), A2 (obligation compiler, `cyber_obligations` and `cyber_authz`), the OAST core, web identity plus `http_sequence`, the API schema test and the supply-chain tool have landed. The fuzz adapters, model roles, runtime backends and browser sidecar are still planned. This document extends [toolset.md](toolset.md) and [plan.md](plan.md); it is written for implementation agents and reviewers, not as a capability claim.
 
 Scope: authorized security testing only. The existing rules for scope, risk classes, approvals, evidence and operator authority remain in force. Nothing here lets the model choose a target, a scope, a runtime image or an approval.
 

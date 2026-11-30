@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 30 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 37 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -18,12 +18,19 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `engagement`         | R0   | Reads the effective engagement. A top-level session can record a manifest or patch scope.               | [plan](plan.md#phase-1-usage-and-migration) |
 | `notes`              | R0   | Reads or appends durable engagement notes. The model context only gets a short recent summary.          | [storage](storage.md)                       |
 | `cyber_tasks`        | R0   | Shared tasks and hypotheses with exclusive claims. Interrupted work is never replayed automatically.    | [coordination](coordination.md)             |
-| `cyber_coverage`     | R0   | Planned coverage with task state and execution counts. It lists recorded tasks, not the whole target.   | [coordination](coordination.md)             |
+| `cyber_coverage`     | R0   | Planned coverage with task state and execution counts, plus Attack Surface Graph cells, gaps and unknowns. Neither view proves the whole target is secure. | [coordination](coordination.md), [surface graph](surface-graph.md) |
 | `cyber_capabilities` | R0   | Diagnoses operator configuration and what each role can call, without touching targets.                 | [harness](harness.md#operator-workflow)     |
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
-| `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Confirmation needs a validation task. | [storage](storage.md)                       |
-| `cyber_report`       | R0   | Report projection with exact counts, blocked work, pending coverage and evidence references.            | [coordination](coordination.md)             |
+| `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Optional severity, CWE, CVSS, confidence, dedupe key and remediation. Confirmation needs a validation task. | [storage](storage.md)                       |
+| `cyber_report`       | R0   | Report projection with exact counts, severity, blocked work, pending coverage and evidence references. `format: "markdown"` returns a readable summary. | [coordination](coordination.md)             |
+
+## Coverage and planning
+
+| Tool                 | Risk | What it does                                                                                                            | Guide                              |
+| -------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `cyber_surface_map`  | R0   | Ingests OpenAPI, HAR, HTML, JavaScript and graph JSON into the Attack Surface Graph. No target traffic.                  | [surface map](surface-map.md)      |
+| `cyber_obligations`  | R0   | Compiles the versioned rule pack into obligations, then lists, claims, completes or blocks them through coordination.   | [obligations](obligations.md)      |
 
 ## Web and HTTP
 
@@ -33,9 +40,13 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
 | `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
 | `http_discover`  | R1                                                       | Checks a fixed list of read-only paths, one GET each, and suppresses soft 404s.                      | [http](http.md)                     |
+| `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar.      | [http sequence](http-sequence.md)   |
+| `cyber_authz`    | `plan`, `list` R0. `run` R1                              | Builds and runs an identity by endpoint by object authorization matrix with higher, lower and anonymous probes. | [authorization matrix](authz.md) |
+| `cyber_api_test` | `openapi`, `graphql`, `cases` R0. `run` R1               | Builds schema-derived OpenAPI and GraphQL cases, then runs a bounded plan against one declared identity. | [API test](api-test.md) |
 | `finding_retest` | R1                                                       | Replays up to three requests from a finding's evidence to check whether a fix holds.                 | [plan](plan.md)                     |
 | `cyber_browser`  | R1                                                       | Isolated Chromium identity. Its HTTP traffic goes through the same scope and capture as HTTP tools.  | [browser](browser.md)               |
 | `cyber_web_test` | `openapi`, `jwt`, `plan` R0. `graphql` R1. `validate` R2 | OpenAPI and JWT analysis, one GraphQL introspection query, a pending feature test plan, and per-class validation oracles. | [web validation](web-validation.md) |
+| `cyber_interact` | R0 | Issues short-lived OAST tokens and polls recorded DNS, HTTP and SMTP callbacks. The operator listener records the callback. | [interact](interact.md) |
 
 ## Network, hosts and directories
 
@@ -57,6 +68,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_binary`           | R0                                                                       | PE parsing with pefile and firmware signature scans with binwalk, in a network-disabled Kali job.                 | [binary](binary.md)           |
 | `cyber_cloud`            | `iam_analyze`, `iac_scan` R0. `inventory`, `config_audit`, `k8s_rbac` R1 | Offline IAM and Checkov analysis, and read-only GET requests to AWS S3 and Kubernetes RBAC endpoints.             | [cloud](cloud.md)             |
 | `cyber_container`        | `dockerfile_lint`, `runtime_review`, `image_scan` R0. `pull` R1          | Offline Dockerfile and `docker inspect` review, advisory matching, and pulling one image pinned by digest.        | [container](container.md)     |
+| `cyber_supply_chain`     | `osv`, `sbom`, `vex`, `image` R0                                | Offline OSV matching, CycloneDX SBOM, VEX statements and image inventory matching. | [supply chain](supply-chain.md) |
 | `cyber_local_validation` | R2                                                                       | Reproduces a reviewed fixture with a healthy and a candidate input in separate network-disabled Kali jobs.        | [approval](approval.md)       |
 
 ## Execution environment

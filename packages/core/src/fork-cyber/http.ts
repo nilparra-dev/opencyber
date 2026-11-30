@@ -72,6 +72,8 @@ export type Assessment = {
   call?: { message: string; id: string }
   browser?: { action: string; identity: string }
   permission?: (url: string) => Effect.Effect<void, Error>
+  // A caller that injects secrets before the transport can record a redacted request instead.
+  record?: Request
 }
 
 export function url(value: string) {
@@ -141,7 +143,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
         session: assessment.session,
         agent: assessment.agent,
         tool: "http_request",
-        input: current,
+        input: assessment.record ?? current,
         provenance: {
           capture: "node-http-v1",
           operation_class: "acquisition",

@@ -222,7 +222,7 @@ test("version 1 migration preserves archived notes and installs the shared HTTP 
   )
 })
 
-test("schema 12 migrates to 13, keeps credential rows and accepts any non-empty kind", async () => {
+test("schema 12 migrates forward, keeps credential rows and accepts any non-empty kind", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -242,7 +242,7 @@ test("schema 12 migrates to 13, keeps credential rows and accepts any non-empty 
         )
         database.run("PRAGMA user_version = 12")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 13 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 17 })
         expect(yield* store.credentials("owner")).toEqual([
           { label: "directory", kind: "directory_bind", expires_at: 1, revoked_at: null },
           { label: "host", kind: "host_login", expires_at: 2, revoked_at: null },

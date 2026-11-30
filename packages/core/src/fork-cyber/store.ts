@@ -15,6 +15,9 @@ import { ForkCyberStoreMigrations } from "./store-migrations.js"
 import { ForkCyberStoreCredentials } from "./store-credentials.js"
 import { ForkCyberStoreFindings } from "./store-findings.js"
 import { ForkCyberStoreArchive } from "./store-archive.js"
+import { ForkCyberSurfaceGraph } from "./surface-graph.js"
+import { ForkCyberInteract } from "./interact.js"
+import { ForkCyberStoreWebSession } from "./store-web-session.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
 export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string) {
@@ -316,6 +319,16 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
   const credentials = ForkCyberStoreCredentials.make(sql)
   const findings = ForkCyberStoreFindings.make(sql, { coordination, readArtifact, executionsPage })
   const archive = ForkCyberStoreArchive.make(sql, { digest, manifest })
+  const surfaceGraph = ForkCyberSurfaceGraph.make(sql)
+  const interact = ForkCyberInteract.repository(sql)
+  const webSession = ForkCyberStoreWebSession.make(sql)
+  const report = (owner: string, offset = 0) =>
+    Effect.gen(function* () {
+      return {
+        ...(yield* findings.report(owner, offset)),
+        surface_coverage: yield* surfaceGraph.coverage(owner),
+      }
+    })
   return {
     decision: credentials.decision,
     decisions: credentials.decisions,
@@ -348,7 +361,10 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     finding: findings.finding,
     findings: findings.findings,
     findingsPage: findings.findingsPage,
-    report: findings.report,
+    report,
+    surfaceGraph,
+    interact,
+    webSession,
     startAttempt,
     finishAttempt,
     attempts,

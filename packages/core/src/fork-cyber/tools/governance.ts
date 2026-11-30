@@ -15,6 +15,7 @@ import { ForkCyberFindings } from "../findings.js"
 import { ForkCyberLanguage } from "../language.js"
 import { ForkCyberNotes } from "../notes.js"
 import { ForkCyberRedaction } from "../redaction.js"
+import { ForkCyberReportExport } from "../report-export.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
@@ -108,16 +109,21 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       options: { codemode: false },
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+        format: Schema.optional(Schema.Literals(["json", "markdown"])),
       }),
       description:
-        "Read a report projection with exact task, execution-class and finding counts, blocked predecessors and successors, pending coverage and evidence references. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
+        "Read a report projection with exact task, execution-class, finding and severity counts, blocked predecessors and successors, pending coverage and evidence references. format markdown returns a human-readable summary; json is the default. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
       execute: (input, context) =>
         Effect.gen(function* () {
+          const report = {
+            ...(yield* store.report(yield* topLevel(context.sessionID), input.offset)),
+            engagement: yield* engagement(context.sessionID),
+          }
           return {
-            content: JSON.stringify({
-              ...(yield* store.report(yield* topLevel(context.sessionID), input.offset)),
-              engagement: yield* engagement(context.sessionID),
-            }),
+            content:
+              input.format === "markdown"
+                ? ForkCyberReportExport.markdown(report as Record<string, unknown>)
+                : JSON.stringify(report),
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_report"))),
     })
@@ -274,7 +280,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
       }),
       description:
-        "Read 25 planned coverage items with phase, hypothesis, task state/outcome and actual completed/failed/unresolved execution and evidence counts. Only enumerates recorded tasks, not the whole attack surface. Completed means documented executed work, not that the asset is secure or the hypothesis is proven.",
+        "Read 25 planned coverage items with phase, hypothesis, task state/outcome and actual completed/failed/unresolved execution and evidence counts. surface contains the Attack Surface Graph coverage: cells, assets, classes, gaps and recorded unknown reasons. Planned coverage enumerates recorded tasks. Surface coverage enumerates compiled obligations. Neither proves the whole target is secure.",
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
@@ -286,7 +292,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             agent: context.agent,
             source: { type: "tool", messageID: context.messageID, id: context.id },
           })
-          return { content: JSON.stringify(yield* store.coordination.coveragePage(owner, input.offset)) }
+          return {
+            content: JSON.stringify({
+              ...(yield* store.coordination.coveragePage(owner, input.offset)),
+              surface: yield* store.surfaceGraph.coverage(owner),
+            }),
+          }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_tool"))),
     })
 
@@ -350,7 +361,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "findings",
       options: { codemode: false },
       description:
-        "List findings or write a candidate, confirmed or discarded finding. Create a candidate first. Confirmation requires a completed supported cyber-validate task for the asset, its output evidence from the recorded authorized session/executor and explicit method, identity, expected/observed result, demonstrated impact, controls, reproduction and remediation. Direct primary validation retains the primary's real agent. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {\"write\":{\"revision\":0,\"title\":\"IDOR on item 42\",\"status\":\"candidate\",\"rationale\":\"reader retrieves another user's item\",\"evidence\":[\"output-artifact-id\"]}}.",
+        "List findings or write a candidate, confirmed or discarded finding. Create a candidate first. Confirmation requires a completed supported cyber-validate task for the asset, its output evidence from the recorded authorized session/executor and explicit method, identity, expected/observed result, demonstrated impact, controls, reproduction and remediation. metadata may record severity, CWE, a CVSS vector and score, confidence, a dedupe key, remediation and references. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {\"write\":{\"revision\":0,\"title\":\"IDOR on item 42\",\"status\":\"candidate\",\"rationale\":\"reader retrieves another user's item\",\"evidence\":[\"output-artifact-id\"],\"metadata\":{\"severity\":\"high\",\"cwe\":\"CWE-639\",\"cvss\":\"CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N\",\"cvss_score\":8.3,\"confidence\":0.95}}}.",
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
         write: Schema.optional(
@@ -366,6 +377,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             }),
             evidence: Schema.Array(Schema.String),
             validation: Schema.optional(ForkCyberFindings.Validation),
+            metadata: Schema.optional(ForkCyberFindings.Metadata),
           }),
         ),
       }),
