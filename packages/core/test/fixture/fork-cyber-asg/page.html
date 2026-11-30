@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Northwind portal</title>
+    <script src="/assets/app.js"></script>
+  </head>
+  <body>
+    <form action="/login" method="post">
+      <input name="username" required />
+      <input name="password" type="password" required />
+      <input name="remember" type="checkbox" />
+      <button type="submit">Sign in</button>
+    </form>
+    <form action="/support/tickets" method="post">
+      <select name="severity">
+        <option value="low">Low</option>
+        <option value="high">High</option>
+      </select>
+      <textarea name="message" required maxlength="2000"></textarea>
+      <input name="email" type="email" required />
+    </form>
+    <a href="/orders">Orders</a>
+    <a href="/admin/users">Users</a>
+    <a href="mailto:support@northwind.test">Contact</a>
+    <a href="/assets/logo.png">Logo</a>
+  </body>
+</html>

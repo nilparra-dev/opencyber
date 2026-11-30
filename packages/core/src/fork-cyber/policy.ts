@@ -28,6 +28,7 @@ const reviewTools = [
   "cyber_artifacts",
   "cyber_binary",
   "cyber_directory",
+  "cyber_surface_map",
 ] as const
 
 const assessmentTools = [
@@ -64,6 +65,7 @@ const assessmentTools = [
   "kali_environment",
   "cyber_code_review",
   "cyber_surface",
+  "cyber_surface_map",
   "cyber_host",
   "cyber_local_validation",
 ] as const

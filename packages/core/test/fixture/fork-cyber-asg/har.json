@@ -1,0 +1,201 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "OpenCyber fixture",
+      "version": "1.0"
+    },
+    "pages": [],
+    "entries": [
+      {
+        "startedDateTime": "2026-01-10T10:00:00.000Z",
+        "time": 12,
+        "request": {
+          "method": "GET",
+          "url": "https://app.northwind.test/dashboard?view=summary",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "text/html"
+            }
+          ],
+          "queryString": [
+            {
+              "name": "view",
+              "value": "summary"
+            }
+          ],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "content": {
+            "size": 0,
+            "mimeType": "text/html"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 12,
+          "receive": 0
+        }
+      },
+      {
+        "startedDateTime": "2026-01-10T10:01:00.000Z",
+        "time": 30,
+        "request": {
+          "method": "POST",
+          "url": "https://api.northwind.test/v1/orders?dry_run=true",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer fixture"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "queryString": [
+            {
+              "name": "dry_run",
+              "value": "true"
+            }
+          ],
+          "cookies": [
+            {
+              "name": "session",
+              "value": "fixture"
+            }
+          ],
+          "headersSize": -1,
+          "bodySize": 120,
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"customer_id\":\"9f1c2f6a-0000-4000-8000-000000000001\",\"items\":[{\"sku\":\"A-1\",\"quantity\":2}],\"coupon\":\"SPRING\"}"
+          }
+        },
+        "response": {
+          "status": 201,
+          "statusText": "Created",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "content": {
+            "size": 0,
+            "mimeType": "application/json"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": {
+          "send": 1,
+          "wait": 29,
+          "receive": 0
+        }
+      },
+      {
+        "startedDateTime": "2026-01-10T10:02:00.000Z",
+        "time": 20,
+        "request": {
+          "method": "GET",
+          "url": "https://api.northwind.test/v1/orders/7d3f0c2e-1a2b-4c3d-8e9f-0123456789ab?status=open",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ],
+          "queryString": [
+            {
+              "name": "status",
+              "value": "open"
+            }
+          ],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "content": {
+            "size": 0,
+            "mimeType": "application/json"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 20,
+          "receive": 0
+        }
+      },
+      {
+        "startedDateTime": "2026-01-10T10:03:00.000Z",
+        "time": 9,
+        "request": {
+          "method": "GET",
+          "url": "https://api.northwind.test/v1/metrics?range=7d",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "x-api-key",
+              "value": "fixture"
+            }
+          ],
+          "queryString": [
+            {
+              "name": "range",
+              "value": "7d"
+            }
+          ],
+          "cookies": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "content": {
+            "size": 0,
+            "mimeType": "application/json"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": {
+          "send": 0,
+          "wait": 9,
+          "receive": 0
+        }
+      }
+    ]
+  }
+}

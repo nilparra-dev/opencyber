@@ -251,4 +251,52 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
       }),
     ),
   },
+  {
+    // Attack Surface Graph (coverage-runtime.md section 4.3). Assets and inputs merge by their deterministic
+    // identity; ingests and gaps are append-only history. No SQL newer than SQLite 3.39.4 is used.
+    version: 14,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_asset (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, locator TEXT NOT NULL,
+        label TEXT NOT NULL, provenance TEXT NOT NULL, confidence TEXT NOT NULL,
+        first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, attributes TEXT NOT NULL,
+        UNIQUE(owner, id), UNIQUE(owner, kind, locator))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_asset_kind ON surface_asset(owner, kind)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_asset_confidence ON surface_asset(owner, confidence)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_input (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, asset TEXT NOT NULL, location TEXT NOT NULL,
+        name TEXT NOT NULL, type TEXT NOT NULL, constraints TEXT NOT NULL, required INTEGER NOT NULL,
+        auth TEXT NOT NULL, ownership TEXT NOT NULL, sink TEXT NOT NULL, canonicalization TEXT NOT NULL,
+        provenance TEXT NOT NULL, confidence TEXT NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+        UNIQUE(owner, asset, location, name), UNIQUE(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_input_asset ON surface_input(owner, asset)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_input_confidence ON surface_input(owner, confidence)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_edge (
+        owner TEXT NOT NULL, from_asset TEXT NOT NULL, to_asset TEXT NOT NULL, kind TEXT NOT NULL,
+        provenance TEXT NOT NULL, confidence TEXT NOT NULL,
+        PRIMARY KEY(owner, from_asset, to_asset, kind),
+        FOREIGN KEY(owner, from_asset) REFERENCES surface_asset(owner, id),
+        FOREIGN KEY(owner, to_asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_edge_from ON surface_edge(owner, from_asset, kind)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_edge_to ON surface_edge(owner, to_asset, kind)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_ingest (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, execution TEXT NOT NULL,
+        source TEXT NOT NULL, artifact TEXT, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL,
+        counts TEXT NOT NULL, created_at INTEGER NOT NULL)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_ingest_owner ON surface_ingest(owner, seq)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS surface_ingest_append_only BEFORE UPDATE ON surface_ingest
+        BEGIN SELECT RAISE(ABORT, 'surface ingests are append-only'); END`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_gap (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, source TEXT NOT NULL, asset TEXT,
+        reason TEXT NOT NULL, blocker TEXT NOT NULL, next_action TEXT NOT NULL, created_at INTEGER NOT NULL)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_gap_owner ON surface_gap(owner, seq)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_gap_source ON surface_gap(owner, source, seq)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS surface_gap_append_only BEFORE UPDATE ON surface_gap
+        BEGIN SELECT RAISE(ABORT, 'surface gaps are append-only'); END`
+        yield* sql`PRAGMA user_version = 14`
+      }),
+    ),
+  },
 ]
