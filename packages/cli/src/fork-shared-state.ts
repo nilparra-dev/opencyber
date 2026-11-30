@@ -1,11 +1,12 @@
 import os from "node:os"
-import { configure } from "./fork-app-state"
+import { configure, relocate } from "./fork-app-state"
 import { prepare } from "./fork-cyber-mode"
 import { OPENCODE_CHANNEL } from "./version"
 
-// fork: opencyber keeps its own database, TUI state and configuration instead of sharing the official
-// opencode install's (F-004). Keep the built-in OpenCode provider so the Go models remain available.
-configure(process.env, OPENCODE_CHANNEL, process.env.OPENCODE_TEST_HOME ?? os.homedir())
+// fork: set the independent app name and roots before @opencode/util/global evaluates (F-004/F-040).
+const home = process.env.OPENCODE_TEST_HOME ?? os.homedir()
+configure(process.env, OPENCODE_CHANNEL, home)
+relocate(process.env, OPENCODE_CHANNEL, home)
 
 // fork: select the process policy before anything reads it (ADR-01), and strip `--dev` so the
 // command parser never sees a flag it does not declare.

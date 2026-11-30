@@ -1,0 +1,214 @@
+name: fork-runtime-podman
+
+# Standalone B2 lane. It is intentionally not a dependency of fork-ci yet: a rootless runner that cannot delegate
+# cgroups must fail here loudly instead of turning the main gate red for an environment limitation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [custom]
+    paths:
+      - "fork-kali/**"
+      - ".github/workflows/fork-runtime-podman.yml"
+      - "packages/core/src/fork-cyber/runtime/**"
+      - "packages/core/src/fork-cyber/runtime-*.ts"
+      - "packages/core/src/fork-cyber/runtime.ts"
+      - "packages/core/src/fork-cyber/kali.ts"
+      - "packages/core/src/fork-cyber/network.ts"
+      - "packages/core/test/plugin/fork-cyber-runtime*.test.ts"
+      - "packages/core/test/plugin/fork-cyber-kali.test.ts"
+      - "packages/core/test/plugin/fork-cyber-network.test.ts"
+      - "packages/core/test/plugin/fork-cyber-services.test.ts"
+      - "packages/core/test/fixture/fork-cyber-runtime.ts"
+      - "packages/core/script/fork-cyber-runtime-podman-check.ts"
+      - "packages/cli/src/fork-cyber-runtime/**"
+      - "packages/cli/test/fork-cyber-runtime-command.test.ts"
+  pull_request:
+    paths:
+      - "fork-kali/**"
+      - ".github/workflows/fork-runtime-podman.yml"
+      - "packages/core/src/fork-cyber/runtime/**"
+      - "packages/core/src/fork-cyber/runtime-*.ts"
+      - "packages/core/src/fork-cyber/runtime.ts"
+      - "packages/core/src/fork-cyber/kali.ts"
+      - "packages/core/src/fork-cyber/network.ts"
+      - "packages/core/test/plugin/fork-cyber-runtime*.test.ts"
+      - "packages/core/test/plugin/fork-cyber-kali.test.ts"
+      - "packages/core/test/plugin/fork-cyber-network.test.ts"
+      - "packages/core/test/plugin/fork-cyber-services.test.ts"
+      - "packages/core/test/fixture/fork-cyber-runtime.ts"
+      - "packages/core/script/fork-cyber-runtime-podman-check.ts"
+      - "packages/cli/src/fork-cyber-runtime/**"
+      - "packages/cli/test/fork-cyber-runtime-command.test.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-runtime-podman-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_VERSION: "8"
+  OPENCYBER_TEST_RUNTIME: podman
+  # The core test preload changes HOME to an isolated temporary directory. Podman's default rootless
+  # storage follows HOME, so the build and the tests must share an explicit absolute storage config.
+  CONTAINERS_STORAGE_CONF: /tmp/opencyber-podman-storage.conf
+
+jobs:
+  rootless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/fork-setup-bun
+
+      - name: Install rootless Podman, uidmap, pasta and netavark
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y podman uidmap passt slirp4netns netavark aardvark-dns nftables jq
+          sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "${USER}" || true
+          sudo loginctl enable-linger "${USER}"
+          # Disposable runner: allow unprivileged user namespaces for rootless Podman.
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # Delegate cpu, memory and pids to the user manager; without this the limit tests must fail, not pass.
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' |
+            sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo systemctl restart "user@$(id -u).service" || true
+          systemctl --user start dbus || true
+          podman system reset -f || true
+          mkdir -p /tmp/opencyber-podman/storage /tmp/opencyber-podman/runroot
+          cat > "$CONTAINERS_STORAGE_CONF" <<'EOF'
+          [storage]
+          driver = "overlay"
+          graphroot = "/tmp/opencyber-podman/storage"
+          runroot = "/tmp/opencyber-podman/runroot"
+          EOF
+          podman info --format json >/dev/null
+
+      - name: Verify rootless Podman readiness
+        run: |
+          set -eux
+          podman version
+          podman info --format json > /tmp/podman-info.json
+          jq -e '.host.security.rootless == true' /tmp/podman-info.json
+          jq -e '.host.serviceIsRemote != true' /tmp/podman-info.json
+          jq -e '.host.cgroupVersion == "v2"' /tmp/podman-info.json
+          jq -e '.host.cgroupManager == "systemd"' /tmp/podman-info.json
+          for controller in cpu memory pids; do
+            jq -e --arg controller "$controller" '.host.cgroupControllers | index($controller)' /tmp/podman-info.json
+          done
+          jq -e '.host.networkBackend == "netavark"' /tmp/podman-info.json
+          jq -e '.host.networkBackendInfo.dns.package | test("aardvark-dns")' /tmp/podman-info.json
+          jq -e '.host.rootlessNetworkCmd == "pasta" or .host.rootlessNetworkCmd == "slirp4netns"' /tmp/podman-info.json
+          jq -e '.host.security.seccompEnabled == true' /tmp/podman-info.json
+          podman unshare -- true
+
+      - name: Build the toolbox with Podman
+        run: |
+          set -eux
+          podman build \
+            --tag "opencyber-toolbox:${IMAGE_VERSION}" \
+            --build-arg OPENCODE_REVISION="${GITHUB_SHA}" \
+            fork-kali
+          image_id="$(podman image inspect "opencyber-toolbox:${IMAGE_VERSION}" --format '{{.Id}}')"
+          case "$image_id" in
+            sha256:*) ;;
+            *) image_id="sha256:$image_id" ;;
+          esac
+          echo "OPENCYBER_TEST_KALI_IMAGE=$image_id" >> "$GITHUB_ENV"
+          # Podman accepts its bare ID; keep the canonical form only in the test environment.
+          podman image inspect "${image_id#sha256:}" --format '{{.Id}}'
+
+      - name: Attempt the rootless nftables guard spike
+        id: scoped
+        run: |
+          set -u
+          image="${OPENCYBER_TEST_KALI_IMAGE}"
+          guard=""
+          proven=false
+          if guard="$(podman run -d --rm --cap-add NET_ADMIN --user 0:0 --entrypoint /bin/sh "$image" -c 'sleep 120')"; then
+            if podman exec "$guard" nft add table inet opencyber &&
+               podman exec "$guard" nft 'add chain inet opencyber out { type filter hook output priority 0; policy drop; }' &&
+               podman exec "$guard" nft 'add rule inet opencyber out ip daddr 192.0.2.10 tcp dport 8000 accept' &&
+               podman run --rm --network "container:$guard" --add-host target:192.0.2.10 --entrypoint /bin/sh "$image" -c 'cat /etc/hosts' |
+                 grep -Eq '192\.0\.2\.10[[:space:]]+target'; then
+              proven=true
+            fi
+          fi
+          if [ -n "$guard" ]; then podman rm -f "$guard" >/dev/null 2>&1 || true; fi
+          echo "proven=$proven" >> "$GITHUB_OUTPUT"
+          if [ "$proven" = true ]; then
+            echo "Rootless nftables guard, container network join and pinned hosts are proven." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=Podman scoped networking unproven::The rootless nftables guard or container network join failed on this runner. Scoped labs are skipped and the runtime refuses scoped networking; network:none still runs."
+            echo "Rootless nftables guard unproven; scoped labs are skipped by design." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Run the runtime, Kali, network and services labs
+        working-directory: packages/core
+        env:
+          OPENCYBER_PODMAN_SCOPED: ${{ steps.scoped.outputs.proven == 'true' && '1' || '0' }}
+        run: |
+          bun test \
+            test/plugin/fork-cyber-runtime.test.ts \
+            test/plugin/fork-cyber-runtime-config.test.ts \
+            test/plugin/fork-cyber-runtime-podman.test.ts \
+            test/plugin/fork-cyber-kali.test.ts \
+            test/plugin/fork-cyber-network.test.ts \
+            test/plugin/fork-cyber-services.test.ts
+
+      - name: Stop Docker and prove the daemonless lane
+        run: |
+          set -eux
+          sudo systemctl stop docker.service docker.socket containerd.service || true
+          sudo systemctl mask --now docker.service docker.socket || true
+          if docker info >/dev/null 2>&1; then
+            echo "Docker still answers after stop; the daemonless claim is not proven." >&2
+            exit 1
+          fi
+
+      - name: Run the daemonless Podman conformance, doctor and none lifecycle
+        working-directory: packages/core
+        env:
+          OPENCYBER_PODMAN_SCOPED: ${{ steps.scoped.outputs.proven == 'true' && '1' || '0' }}
+        run: |
+          bun test test/plugin/fork-cyber-runtime-podman.test.ts
+          bun script/fork-cyber-runtime-podman-check.ts
+
+      - name: Record the scoped outcome
+        if: always()
+        env:
+          SCOPED_PROVEN: ${{ steps.scoped.outputs.proven }}
+        run: |
+          {
+            echo "## Rootless Podman B2"
+            echo ""
+            version=$(podman --version)
+            rootless=$(jq -r '.host.security.rootless // .host.rootless // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            cgroup_version=$(jq -r '.host.cgroupVersion // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            cgroup_manager=$(jq -r '.host.cgroupManager // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            network_backend=$(jq -r '.host.networkBackend // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            proven="${SCOPED_PROVEN:-unknown}"
+            echo "- Engine: $version"
+            echo "- Rootless: $rootless"
+            echo "- Cgroup: $cgroup_version / $cgroup_manager"
+            echo "- Network backend: $network_backend"
+            echo "- Scoped networking proven: $proven"
+            echo "- Daemonless: Docker is stopped before the final conformance run."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Podman report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: podman-runtime-report
+          path: /tmp/podman-info.json
+          if-no-files-found: warn

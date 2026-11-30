@@ -9,7 +9,13 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
+// fork: channel-specific roots (F-040). The compiled cyber build supplies the default at build time,
+// because bundling may evaluate this module before the CLI's runtime side effect runs. An explicit
+// OPENCODE_APP_NAME (for example from the isolated profile launcher) still wins.
+declare const OPENCODE_APP_DEFAULT: string | undefined
+const app =
+  process.env.OPENCODE_APP_NAME ??
+  (typeof OPENCODE_APP_DEFAULT === "string" ? OPENCODE_APP_DEFAULT : "opencode")
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

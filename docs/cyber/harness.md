@@ -37,7 +37,7 @@ bun script/fork-cyber-profile.ts --assessment C:/labs/assessment -- opencyber ru
 
 The CLI-local equivalent is `bun packages/cli/script/fork-cyber-assess.ts --profile C:/labs/assessment -- opencyber <arguments>`. Both isolate data, configuration and temporary paths. An explicitly selected or inherited review/assessment mode survives child startup. Setup scripts require a checkout; they are operator actions, outside the assessment tool registry.
 
-Diagnose first without runtime effects, then optionally inspect the installed Docker daemon/image/network:
+Diagnose first without runtime effects, then optionally inspect the configured container engine, image and network:
 
 ```powershell
 bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/assessment

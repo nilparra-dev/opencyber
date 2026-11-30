@@ -53,6 +53,7 @@ Refusals happen before any Docker command, and the test suite checks this with a
 - The daemon uses whatever credentials the host has configured for that registry. Their values are neither read nor recorded.
 - The image is not run, extracted or scanned by `pull`.
 - Docker performs the pull on the host, not in a Kali workload. The network controls of `network.md` do not apply to it.
+- `pull` remains host-Docker-only in B2/B3. It is not routed through the Podman or WSL2 adapters, so a Podman-only or WSL2-only installation cannot use this action. The signed `opencyber runtime install` path is the supported image installer.
 
 ## Laboratory
 

@@ -5,6 +5,7 @@ import path from "node:path"
 import { ForkCyberCodeReview } from "@opencode/core/fork-cyber/code-review"
 import { ForkCyberIacScan } from "@opencode/core/fork-cyber/iac-scan"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
+import { ForkCyberKaliAllowlist } from "@opencode/core/fork-cyber/kali-allowlist"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -139,7 +140,7 @@ test("the job is configured with no network, and the Kali recipe pins the Checko
   expect(source).toContain("'--skip-download'")
   const recipe = await readFile(path.resolve(import.meta.dir, "../../../../fork-kali/Dockerfile"), "utf8")
   expect(recipe).toContain("checkov==3.3.26")
-  expect(recipe).toContain('org.opencyber.kali.version="7"')
+  expect(recipe).toContain(`org.opencyber.kali.version="${ForkCyberKaliAllowlist.IMAGE_VERSION}"`)
 })
 
 dockerTest(

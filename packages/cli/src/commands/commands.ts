@@ -2,6 +2,7 @@ import { Argument, Flag, GlobalFlag } from "effect/cli"
 import { Schema } from "effect"
 import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
+import { RuntimeCommand } from "../fork-cyber-runtime/command" // fork: signed runtime commands (F-041)
 import { parseServerURL } from "../services/service-urls"
 import { Updater } from "../services/updater"
 
@@ -565,6 +566,8 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    // fork: operator-managed signed runtime (F-041).
+    RuntimeCommand,
     Spec.make("reload", {
       description: "Reload configuration",
       globalFlags: ServerFlags,

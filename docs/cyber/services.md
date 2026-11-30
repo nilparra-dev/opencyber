@@ -4,16 +4,16 @@ Phase 7 adds `cyber_services`: procedures and a bounded TCP connect inventory fo
 
 ## Enable and run
 
-Build image version 3 from the repository root:
+Build image version 8 from the repository root:
 
 ```sh
-docker build --tag opencyber-kali:3 fork-kali
-docker image inspect opencyber-kali:3 --format '{{.Id}}'
+docker build --tag opencyber-kali:8 fork-kali
+docker image inspect opencyber-kali:8 --format '{{.Id}}'
 ```
 
-Version 3 removes the packaged Nmap binary's file capabilities. The module invokes `/usr/lib/nmap/nmap --unprivileged` directly because Kali's `/usr/bin/nmap` wrapper requests privileged mode for non-root users. The workload retains `cap-drop=ALL` and `no-new-privileges`; no raw-socket profile is added. Rebuilding against the rolling package repository can change installed versions. The immutable image ID and captured package inventory identify the actual tools.
+The recipe removes the packaged Nmap binary's file capabilities. The module invokes `/usr/lib/nmap/nmap --unprivileged` directly because Kali's `/usr/bin/nmap` wrapper requests privileged mode for non-root users. The workload retains `cap-drop=ALL` and `no-new-privileges`; no raw-socket profile is added. Rebuilding against the rolling package repository can change installed versions. The immutable image ID and captured package inventory identify the actual tools.
 
-Configure the printed image ID and a dedicated scoped Docker network in the operator's `opencyber-kali.jsonc`, following [Kali configuration](kali.md) and [network enforcement](network.md). Record an explicit, non-derived engagement with network budgets. Service-only authorization now uses `scope.services` with target, TCP/UDP transport and explicit ports, leaving whole-host/network lists empty. Every requested scan port must be authorized. See the [phase 7 surface guide](surfaces.md).
+Configure the printed image ID and a dedicated scoped container network in the operator's runtime configuration, following [Kali configuration](kali.md) and [network enforcement](network.md). Record an explicit, non-derived engagement with network budgets. Service-only authorization now uses `scope.services` with target, TCP/UDP transport and explicit ports, leaving whole-host/network lists empty. Every requested scan port must be authorized. See the [phase 7 surface guide](surfaces.md).
 
 Read procedures without installing Docker or configuring Kali:
 
@@ -86,14 +86,14 @@ The parser fixture `packages/core/test/fixture/fork-cyber-services/closed.xml` w
 Run from `packages/core`:
 
 ```sh
-export OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:3 --format '{{.Id}}')"
+export OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:8 --format '{{.Id}}')"
 bun test test/plugin/fork-cyber-services.test.ts test/plugin/fork-cyber-services-probes.test.ts test/plugin/fork-cyber-services-probe-remaining.test.ts test/plugin/fork-cyber-kali.test.ts test/plugin/fork-cyber-network.test.ts test/plugin/fork-cyber-integration.test.ts
 bun build --compile --format=esm --minify --bytecode test/fixture/fork-cyber-services-smoke.ts --outfile /tmp/opencyber-services-smoke
 cd /tmp
 ./opencyber-services-smoke
 ```
 
-PowerShell uses `$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:3 --format '{{.Id}}'`. Without the image variable, Docker tests are explicitly skipped. `.github/workflows/fork-kali.yml` builds version 3 on Linux and runs these controls plus the compiled smoke outside the checkout. Root `bun run check` remains the canonical lint/typecheck verification.
+PowerShell uses `$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:8 --format '{{.Id}}'`. Without the image variable, Docker tests are explicitly skipped. `.github/workflows/fork-kali.yml` builds version 8 on Linux and runs these controls plus the compiled smoke outside the checkout. Root `bun run check` remains the canonical lint/typecheck verification.
 
 Local Windows validation with Bun 1.4.2 and Docker Linux containers passed 133 tests across 12 Core files, with five existing Windows skips. This includes real Chromium, Kali, HTTP and network labs. Root lint and all 35 typecheck tasks passed. The compiled TCP capture smoke passed outside the checkout, and formatting plus `git diff --check` passed.
 

@@ -63,8 +63,10 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 
 | Tool               | Risk | What it does                                                                                          | Guide                                                         |
 | ------------------ | ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `kali_run`         | R1   | Runs an allowlisted binary in a Kali Docker job. Other binaries, shells and interpreters are refused. | [kali](kali.md), [network controls](network.md) |
+| `kali_run`         | R1   | Runs an allowlisted binary in a Kali container job (Docker or rootless Podman). Other binaries, shells and interpreters are refused. A callback option starts the Docker engagement-network SSRF listener and injects the harness-generated URL; the allowlist has no network client. | [kali](kali.md), [network controls](network.md) |
 | `kali_environment` | R0   | Shows this engagement's Kali containers, or stops them and clears stale locks.                        | [kali](kali.md)                                        |
+
+The toolbox image is installed and verified by the operator with `opencyber runtime install`; the model cannot choose the image, digest, signature or backend. See the [signed runtime](runtime.md).
 
 ## Errors
 

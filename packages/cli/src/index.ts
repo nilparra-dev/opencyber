@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
+// fork: independent roots must be selected before any other module evaluates @opencode/util/global (F-004/F-040).
+import "./fork-shared-state"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"
 import { defaultTeardown, getErrorReported } from "effect/Runtime"
@@ -8,7 +10,6 @@ import { Commands } from "./commands/commands"
 import { Runtime } from "./framework/runtime"
 import { Observability } from "@opencode/util/observability"
 import { ForkUpdater } from "./services/fork-updater" // fork: opencyber updater (F-003)
-import "./fork-shared-state" // fork: share the official install's database and TUI state (F-004)
 import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_LOCAL, OPENCODE_VERSION } from "./version"
 import { OPENCODE_DISPLAY_VERSION } from "./fork-version" // fork: display version (F-005)
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -100,6 +101,13 @@ const Handlers = Runtime.handlers(Commands, {
     delete: () => import("./commands/handlers/session/delete"),
     export: () => import("./commands/handlers/session/export"),
     import: () => import("./commands/handlers/session/import"),
+  },
+  // fork: signed runtime install/status/doctor/update handlers (F-041).
+  runtime: {
+    install: () => import("./fork-cyber-runtime/install"),
+    status: () => import("./fork-cyber-runtime/status"),
+    doctor: () => import("./fork-cyber-runtime/doctor"),
+    update: () => import("./fork-cyber-runtime/update"),
   },
   service: {
     start: () => import("./commands/handlers/service/start"),

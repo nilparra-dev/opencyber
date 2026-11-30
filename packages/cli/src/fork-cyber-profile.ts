@@ -25,6 +25,8 @@ export function cyberProfile(
     OPENCODE_CONFIG_DIR: path.join(root, "config", "opencode"),
     OPENCODE_DB: path.join(root, "data", "opencode", "opencode.db"),
     OPENCODE_TUI_CHANNEL: "cyber",
+    // Profiles are already isolated under their own root; keep the historical layout inside it.
+    OPENCODE_APP_NAME: "opencode",
     OPENCYBER_MODE: selectedMode,
   }
 }

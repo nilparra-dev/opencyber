@@ -6,7 +6,27 @@ import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib"
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core"
 import { ForkCyberHttp } from "./http.js"
 
-export const Config = Schema.Struct({ executable: Schema.String.check(Schema.isMinLength(1)) })
+// The operator either provides a host Chromium executable (the existing fallback) or a CDP endpoint for a browser
+// sidecar that already shares the target's network. No executable, endpoint or image is ever model input.
+const Cdp = Schema.String.check(
+  Schema.makeFilter<string>((value) => {
+    if (!URL.canParse(value)) return "Expected an absolute CDP endpoint URL"
+    const protocol = new URL(value).protocol
+    return (
+      ["http:", "https:", "ws:", "wss:"].includes(protocol) || "Expected an http(s) or ws(s) CDP endpoint URL"
+    )
+  }),
+)
+export const Config = Schema.Struct({
+  executable: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  cdp: Schema.optional(Cdp),
+}).check(
+  Schema.makeFilter(
+    (value) =>
+      (value.executable === undefined) !== (value.cdp === undefined) ||
+      "Configure exactly one of executable or cdp",
+  ),
+)
 const Identity = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/))
 const Selector = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048))
 export const Action = Schema.Union([
@@ -78,7 +98,9 @@ export const make = Effect.fn(function* (store: ForkCyberHttp.Store) {
   const serial = Semaphore.makeUnsafe(1)
   let browser: Browser | undefined
   let proxy: Bun.Server<undefined> | undefined
-  let executable: string | undefined
+  // The configured executable or CDP endpoint that opened the current browser. Reloading the plugin is required to
+  // change either one.
+  let launched: string | undefined
   yield* Effect.addFinalizer(() =>
     Effect.tryPromise(async () => {
       try {
@@ -130,10 +152,12 @@ export const make = Effect.fn(function* (store: ForkCyberHttp.Store) {
           const abort = () => window.controller.abort()
           signal.addEventListener("abort", abort, { once: true })
           try {
-            if (!path.isAbsolute(config.executable))
+            const target = config.cdp ?? config.executable
+            if (target === undefined) throw new Error("Browser configuration is invalid")
+            if (config.executable !== undefined && !path.isAbsolute(config.executable))
               throw new Error("Browser executable must be an absolute operator-configured path")
-            if (executable && executable !== config.executable)
-              throw new Error("Reload the plugin before changing the browser executable")
+            if (launched && launched !== target)
+              throw new Error("Reload the plugin before changing the browser executable or CDP endpoint")
             if (input.action === "open") {
               if (identities.has(key)) throw new Error("Identity already exists; close it before replacing its state")
               if (identities.size >= 8)
@@ -161,32 +185,35 @@ export const make = Effect.fn(function* (store: ForkCyberHttp.Store) {
                     return new Response("Uncaptured browser traffic is blocked", { status: 403 })
                   },
                 })
-                browser = await chromium.launch({
-                  executablePath: config.executable,
-                  headless: true,
-                  chromiumSandbox: true,
-                  timeout: 10000,
-                  env: Object.fromEntries(
-                    Object.entries(process.env).filter(
-                      ([key, value]) =>
-                        value !== undefined &&
-                        [
-                          "PATH",
-                          "SYSTEMROOT",
-                          "WINDIR",
-                          "TEMP",
-                          "TMP",
-                          "HOME",
-                          "USERPROFILE",
-                          "DISPLAY",
-                          "XAUTHORITY",
-                          "XDG_RUNTIME_DIR",
-                        ].includes(key.toUpperCase()),
-                    ),
-                  ),
-                  args: ["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-                })
-                executable = config.executable
+                browser =
+                  config.cdp !== undefined
+                    ? await chromium.connectOverCDP(config.cdp, { timeout: 10000 })
+                    : await chromium.launch({
+                        executablePath: target,
+                        headless: true,
+                        chromiumSandbox: true,
+                        timeout: 10000,
+                        env: Object.fromEntries(
+                          Object.entries(process.env).filter(
+                            ([key, value]) =>
+                              value !== undefined &&
+                              [
+                                "PATH",
+                                "SYSTEMROOT",
+                                "WINDIR",
+                                "TEMP",
+                                "TMP",
+                                "HOME",
+                                "USERPROFILE",
+                                "DISPLAY",
+                                "XAUTHORITY",
+                                "XDG_RUNTIME_DIR",
+                              ].includes(key.toUpperCase()),
+                          ),
+                        ),
+                        args: ["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+                      })
+                launched = target
               }
               window.controller.signal.throwIfAborted()
               const context = await browser.newContext({
