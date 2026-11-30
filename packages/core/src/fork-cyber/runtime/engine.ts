@@ -353,6 +353,11 @@ export function make(
             // a command that ran and returned this exit code.
             if (result.code !== 0 && adapter.containerGone(result.stderr.toString()))
               return yield* Effect.fail(new Error(`Kali environment ended during the job (exit ${result.code})`))
+            // Podman can return 0 when the environment is removed while exec runs. A job whose environment is gone
+            // is cancelled/failed, never a successful command.
+            const alive = yield* adapter.inspect(environment).pipe(Effect.result)
+            if (alive._tag === "Failure" || !alive.success.running)
+              return yield* Effect.fail(new Error("Kali environment ended during the job"))
             const artifacts = yield* Effect.forEach(input.outputs ?? [], (file) =>
               Effect.gen(function* () {
                 const output = yield* adapter.command(["exec", environment, "python3", "-I", "-c", OUTPUT, file])
