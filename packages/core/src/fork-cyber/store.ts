@@ -1,7 +1,7 @@
 export * as ForkCyberStore from "./store.js"
 
 import { sqliteLayer } from "#sqlite"
-import { Context, Effect, Layer, Option, Schedule, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schedule, Schema, Semaphore } from "effect"
 import { SqlClient } from "effect/sql"
 import { createHash } from "node:crypto"
 import { mkdir } from "node:fs/promises"
@@ -18,6 +18,10 @@ import { ForkCyberStoreAsg } from "./store-asg.js"
 import { ForkCyberStoreArchive } from "./store-archive.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
+// Several Locations can open the same fresh database in one process. Serialize the startup migration so each
+// connection does not contend for the schema write lock and retry the whole transaction.
+const migrations = Semaphore.makeUnsafe(1)
+
 export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string) {
   yield* Effect.tryPromise(() => mkdir(path.dirname(filename), { recursive: true, mode: 0o700 }))
   // Set the lock timeout before enabling WAL: the native adapter enables it before
@@ -33,9 +37,14 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     }),
   )
   yield* sql`PRAGMA foreign_keys = ON`
-  const version = yield* sql<{ user_version: number }>`PRAGMA user_version`
   const coordination = ForkCyberCoordination.make(sql)
-  yield* ForkCyberStoreMigrations.migrate(sql, version[0]?.user_version ?? -1, coordination)
+  yield* migrations.withPermits(1)(
+    Effect.gen(function* () {
+      // The version must be read inside the lock: another connection can finish the migration while this one waits.
+      const version = yield* sql<{ user_version: number }>`PRAGMA user_version`
+      yield* ForkCyberStoreMigrations.migrate(sql, version[0]?.user_version ?? -1, coordination)
+    }),
+  )
 
   const startAttempt = (input: {
     id: string
