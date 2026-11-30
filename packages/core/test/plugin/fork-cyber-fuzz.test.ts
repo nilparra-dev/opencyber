@@ -947,6 +947,8 @@ gated(
       expect(nodes.observations.some((item) => item.template === "opencyber-lab-marker")).toBe(true)
     } finally {
       server.stop(true)
+      // Files created by the container's UID 1000 may not be removable by the runner until the tree is writable.
+      if (process.platform !== "win32") await Bun.spawn(["chmod", "-R", "777", root]).exited
       await rm(root, { recursive: true, force: true })
     }
   },
