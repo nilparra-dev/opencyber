@@ -4,15 +4,17 @@ import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
-import { Cause, Effect } from "effect"
+import { Cause, Effect, Schema } from "effect"
 import { ForkCyberRuntimeConfig } from "./runtime-config.js"
+import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeRemote } from "./runtime/remote.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 import { ForkCyberRuntimeProbe } from "./runtime-probe.js"
 import { ForkCyberScope } from "./scope.js"
 
-export type Backend = "docker" | "podman" | "wsl" | "lima"
+export type Backend = "docker" | "podman" | "wsl" | "lima" | "remote"
 
 export type WslOptions = {
   distro?: string
@@ -38,6 +40,16 @@ export type LimaOptions = {
   platform?: NodeJS.Platform
 }
 
+export type RemoteOptions = {
+  host?: string
+  user?: string
+  port?: number
+  // Local SSH trust files. Both are absolute operator paths; neither is model or job input.
+  identity?: string
+  known_hosts?: string
+  command?: ForkCyberRuntimeProbe.RemoteProbes
+}
+
 export type InstallOptions = {
   directory: string
   reference: string
@@ -54,6 +66,7 @@ export type InstallOptions = {
   podman?: ForkCyberRuntimeProbe.Docker
   wsl?: WslOptions
   lima?: LimaOptions
+  remote?: RemoteOptions
   verify?: ForkCyberRuntimeProbe.Verify
   verifyBlob?: ForkCyberRuntimeProbe.VerifyBlob
 }
@@ -64,6 +77,7 @@ export type InstallResult = {
   backend: Backend
   wsl?: ForkCyberRuntimeWsl.Settings
   lima?: ForkCyberRuntimeLima.Settings
+  remote?: ForkCyberRuntimeRemote.Settings
   reference: string
   digest: string
   image_id: string
@@ -232,11 +246,25 @@ const verifyTemplate = Effect.fn("ForkCyberRuntimeInstall.verifyTemplate")(funct
 export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (options: InstallOptions) {
   const backend = options.backend ?? "docker"
   const label =
-    backend === "podman" ? "Podman" : backend === "wsl" ? "WSL2 Podman" : backend === "lima" ? "Lima Podman" : "Docker"
+    backend === "podman"
+      ? "Podman"
+      : backend === "wsl"
+        ? "WSL2 Podman"
+        : backend === "lima"
+          ? "Lima Podman"
+          : backend === "remote"
+            ? "Remote Podman"
+            : "Docker"
   if (options.network?.kind === "engagement" && backend !== "docker")
     return yield* Effect.fail(
       new Error(
-        'The per-engagement network requires --backend docker until the Podman, WSL2 and Lima scoped networking paths are proven. The configuration was not changed.',
+        'The per-engagement network requires --backend docker until the Podman, WSL2, Lima and remote scoped networking paths are proven. The configuration was not changed.',
+      ),
+    )
+  if (backend === "remote" && options.network?.kind === "scoped")
+    return yield* Effect.fail(
+      new Error(
+        'Remote scoped networking is unsupported because no remote nftables guard, pinned-host path or resolver deny is proven. Use network: "none". The configuration was not changed.',
       ),
     )
   const image = ForkCyberScope.imageReference(options.reference)
@@ -262,6 +290,10 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     return yield* Effect.fail(
       new Error("The Lima options require --backend lima. The configuration was not changed."),
     )
+  if (backend !== "remote" && options.remote !== undefined)
+    return yield* Effect.fail(
+      new Error("The remote options require --backend remote. The configuration was not changed."),
+    )
 
   const settings =
     backend === "wsl"
@@ -285,8 +317,83 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   const sameLima =
     backend !== "lima" ||
     (existingLima?.vm ?? ForkCyberRuntimeLima.DEFAULT_VM) === limaSettings!.vm
-  // A managed installation of the same distro or VM can repair or update its image without importing or creating it
-  // again. A first install, or a configured environment that no longer exists, still needs its template or rootfs.
+  const existingRemote = existing.status === "ready" ? existing.config.remote : undefined
+  const explicitRemote =
+    options.remote === undefined
+      ? undefined
+      : {
+          ...(options.remote.host === undefined ? {} : { host: options.remote.host }),
+          ...(options.remote.user === undefined ? {} : { user: options.remote.user }),
+          ...(options.remote.port === undefined ? {} : { port: options.remote.port }),
+          ...(options.remote.identity === undefined ? {} : { identity: options.remote.identity }),
+          ...(options.remote.known_hosts === undefined ? {} : { known_hosts: options.remote.known_hosts }),
+        }
+  const suppliedRemote =
+    explicitRemote !== undefined && Object.values(explicitRemote).some((value) => value !== undefined)
+  if (
+    explicitRemote !== undefined &&
+    suppliedRemote &&
+    (explicitRemote.host === undefined || explicitRemote.user === undefined)
+  )
+    return yield* Effect.fail(
+      new Error(
+        "The remote backend requires both --remote-host and --remote-user. The configuration was not changed.",
+      ),
+    )
+  const remoteCandidate =
+    backend === "remote"
+      ? suppliedRemote
+        ? explicitRemote
+        : existing.status === "ready" && existing.managed && existing.config.backend === "remote"
+          ? existingRemote
+          : undefined
+      : undefined
+  if (backend === "remote" && remoteCandidate === undefined)
+    return yield* Effect.fail(
+      new Error(
+        "The remote backend requires --remote-host <host> and --remote-user <user>. The configuration was not changed.",
+      ),
+    )
+  const remoteSettings =
+    backend === "remote"
+      ? yield* Schema.decodeUnknownEffect(ForkCyberRuntimeContract.Remote)(remoteCandidate!).pipe(
+          Effect.mapError(
+            (error) =>
+              new Error(
+                "Refusing the remote settings: " +
+                  String(error) +
+                  ". The configuration was not changed.",
+              ),
+          ),
+        )
+      : undefined
+  if (backend === "remote" && remoteSettings!.user === "root")
+    return yield* Effect.fail(
+      new Error(
+        "The remote backend runs rootless Podman; --remote-user must not be root. The configuration was not changed.",
+      ),
+    )
+  for (const file of [remoteSettings?.identity, remoteSettings?.known_hosts])
+    if (file !== undefined) {
+      const exists = yield* Effect.promise(() => Bun.file(file).exists())
+      if (!exists)
+        return yield* Effect.fail(
+          new Error(
+            "Refusing " +
+              file +
+              ": the local SSH identity or known-hosts file is not readable. The configuration was not changed.",
+          ),
+        )
+    }
+  const sameRemote =
+    backend !== "remote" ||
+    (existingRemote?.host === remoteSettings!.host &&
+      existingRemote?.user === remoteSettings!.user &&
+      existingRemote?.port === remoteSettings!.port &&
+      existingRemote?.identity === remoteSettings!.identity &&
+      existingRemote?.known_hosts === remoteSettings!.known_hosts)
+  // A managed installation of the same distro, VM or SSH host can repair or update its image without importing,
+  // creating or re-registering it. A first install still needs its template, rootfs or host flags.
   const reuseWsl =
     backend === "wsl" &&
     existing.status === "ready" &&
@@ -390,15 +497,20 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   if (backend === "lima" && options.lima?.template !== undefined && options.lima.sha256 !== undefined)
     yield* verifyTemplate(options, verifyBlob)
 
+  const remoteProbes =
+    backend === "remote" ? (options.remote?.command ?? ForkCyberRuntimeProbe.remote(remoteSettings!)) : undefined
   const command =
     backend === "wsl"
       ? (options.wsl?.command ?? ForkCyberRuntimeProbe.wsl(settings!)).podman
       : backend === "lima"
         ? (options.lima?.command ?? ForkCyberRuntimeProbe.lima(limaSettings!)).podman
-        : backend === "podman"
-          ? (options.podman ?? ForkCyberRuntimeProbe.podman)
-          : (options.docker ?? ForkCyberRuntimeProbe.docker)
-  // A configured Podman or WSL2 backend that is missing is a hard error. It never becomes a Docker installation.
+        : backend === "remote"
+          ? remoteProbes!.podman
+          : backend === "podman"
+            ? (options.podman ?? ForkCyberRuntimeProbe.podman)
+            : (options.docker ?? ForkCyberRuntimeProbe.docker)
+  // A configured Podman, WSL2 or remote backend that is missing is a hard error. It never becomes a Docker
+  // installation.
   if (backend === "podman") {
     const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
     if (info._tag === "Failure" || info.success.code !== 0)
@@ -407,6 +519,50 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           "Podman is unavailable: " +
             (info._tag === "Failure" ? String(info.failure) : info.success.stderr.toString().trim() || "exit " + info.success.code) +
             '. Install rootless Podman and uidmap, then run "opencyber runtime doctor". The configuration was not changed.',
+        ),
+      )
+  }
+  if (backend === "remote") {
+    const ssh = yield* remoteProbes!.ssh(["-V"]).pipe(Effect.result)
+    if (ssh._tag === "Failure" || ssh.success.code !== 0)
+      return yield* Effect.fail(
+        new Error(
+          "The local ssh client is unavailable: " +
+            (ssh._tag === "Failure" ? String(ssh.failure) : ssh.success.stderr.toString().trim() || "exit " + ssh.success.code) +
+            '. Install OpenSSH and verify StrictHostKeyChecking=yes, then run "opencyber runtime doctor". The configuration was not changed.',
+        ),
+      )
+    const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
+    if (info._tag === "Failure" || info.success.code !== 0)
+      return yield* Effect.fail(
+        new Error(
+          "Remote Podman is unavailable at " +
+            remoteSettings!.user +
+            "@" +
+            remoteSettings!.host +
+            ": " +
+            (info._tag === "Failure"
+              ? String(info.failure)
+              : info.success.stderr.toString().trim() || "exit " + info.success.code) +
+            '. Fix the SSH trust and remote rootless Podman, then run "opencyber runtime doctor". The configuration was not changed.',
+        ),
+      )
+    const parsed = yield* ForkCyberRuntimePodman.parseInfo(info.success.stdout).pipe(
+      Effect.mapError(
+        (error) =>
+          new Error(
+            "Remote Podman returned unreadable info: " +
+              error.message +
+              ". The configuration was not changed.",
+          ),
+      ),
+    )
+    if ((parsed.host.rootless ?? parsed.host.security?.rootless) !== true)
+      return yield* Effect.fail(
+        new Error(
+          "The remote host runs rootful Podman. Configure rootless Podman for " +
+            remoteSettings!.user +
+            "; the remote backend does not run rootful Podman. The configuration was not changed.",
         ),
       )
   }
@@ -424,7 +580,8 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     existing.reference === options.reference &&
     existing.signature &&
     sameWsl &&
-    sameLima
+    sameLima &&
+    sameRemote
   ) {
     const present = yield* command([
       "image",
@@ -443,6 +600,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           backend,
           ...(settings === undefined ? {} : { wsl: settings }),
           ...(limaSettings === undefined ? {} : { lima: limaSettings }),
+          ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
           reference: existing.reference,
           digest,
           image_id: existing.config.image,
@@ -453,6 +611,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
             backend,
             ...(settings === undefined ? {} : { wsl: settings }),
             ...(limaSettings === undefined ? {} : { lima: limaSettings }),
+            ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
             image: {
               reference: existing.reference,
               digest,
@@ -762,6 +921,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       backend,
       ...(settings === undefined ? {} : { wsl: settings }),
       ...(limaSettings === undefined ? {} : { lima: limaSettings }),
+      ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
       image: {
         reference: options.reference,
         digest,
@@ -801,6 +961,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       backend,
       ...(settings === undefined ? {} : { wsl: settings }),
       ...(limaSettings === undefined ? {} : { lima: limaSettings }),
+      ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
       reference: options.reference,
       digest,
       image_id: found.Id,

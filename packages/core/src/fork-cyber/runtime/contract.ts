@@ -1,16 +1,49 @@
 export * as ForkCyberRuntimeContract from "./contract.js"
 
+import { isIP } from "node:net"
+import { isAbsolute } from "node:path"
 import { Effect, Schema } from "effect"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
 
 const integer = (minimum: number, maximum: number) =>
   Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum, maximum }))
+// The remote backend runs Podman on an operator-managed SSH host. Every value is operator configuration and never
+// model input; the host and user become one fixed SSH argv element, and the identity and known-hosts paths stay local.
+const Host = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(253),
+  Schema.makeFilter<string>((value) =>
+    /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(value) && !value.includes("..")
+      ? true
+      : isIP(value) === 6
+        ? true
+        : "Expected a DNS name, IPv4 or IPv6 address without whitespace or shell characters",
+  ),
+)
+const User = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/))
+const AbsolutePath = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(4096),
+  Schema.makeFilter<string>((value) =>
+    isAbsolute(value) && !/[\0\r\n]/.test(value)
+      ? true
+      : "Expected an absolute path without NUL or line breaks",
+  ),
+)
+export const Remote = Schema.Struct({
+  host: Host,
+  user: User,
+  port: Schema.optional(integer(1, 65535)),
+  identity: Schema.optional(AbsolutePath),
+  known_hosts: Schema.optional(AbsolutePath),
+})
+export type RemoteSettings = typeof Remote.Type
 export const FileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/))
 export const Config = Schema.Struct({
   // Selected only by the operator's managed configuration. A job configuration without a backend keeps the
   // historical Docker behavior, including the legacy opencyber-kali.jsonc file.
-  backend: Schema.optional(Schema.Literals(["docker", "podman", "wsl", "lima"])),
+  backend: Schema.optional(Schema.Literals(["docker", "podman", "wsl", "lima", "remote"])),
   // The WSL2 backend runs Podman inside an operator-installed managed distro. The names are operator values, never
   // model values, and every command is assembled from them without a shell.
   wsl: Schema.optional(
@@ -26,6 +59,9 @@ export const Config = Schema.Struct({
       vm: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
     }),
   ),
+  // The remote backend runs the B2 Podman lifecycle on an SSH host. Only the operator configuration supplies these
+  // values; the model never does, and the adapter never accepts a remote flag from a job.
+  remote: Schema.optional(Remote),
   image: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
   // A managed installation records the signed registry digest and reference next to the local image ID.
   digest: Schema.optional(Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))),
@@ -79,10 +115,10 @@ export type Assessment = { owner: string; session: string; agent: string; manife
 export type Leased = { name: string; value: Buffer }
 export const INPUT_LIMIT = 2 * 1024 * 1024
 
-// The per-engagement network reuses the Docker scoped guard. Podman, WSL2 and Lima scoped networking are still
-// refused, so their per-engagement path is refused for the same reason rather than silently sharing a network.
+// The per-engagement network reuses the Docker scoped guard. Podman, WSL2, Lima and remote scoped networking are
+// still refused, so their per-engagement path is refused for the same reason rather than silently sharing a network.
 export const ENGAGEMENT_REASON =
-  'The per-engagement network is Docker-only until the Podman, WSL2 and Lima scoped networking paths are proven. Use network: "none" or the Docker backend.'
+  'The per-engagement network is Docker-only until the Podman, WSL2, Lima and remote scoped networking paths are proven. Use network: "none" or the Docker backend.'
 
 export function limits(config: Config) {
   return {
@@ -100,12 +136,22 @@ export function limits(config: Config) {
 }
 
 export type Engine = "docker" | "podman"
-// "wsl" runs the Podman engine inside an imported WSL2 distro; "lima" runs it inside a managed Lima VM. The engine
-// field stays Podman because that is what executes the job.
-export type Backend = Engine | "wsl" | "lima" | "fake"
+// "wsl" runs the Podman engine inside an imported WSL2 distro; "lima" runs it inside a managed Lima VM; "remote" runs
+// it on an operator-managed SSH host. The engine field stays Podman because that is what executes the job.
+export type Backend = Engine | "wsl" | "lima" | "remote" | "fake"
 
 export type WslSettings = { distro: string; user: string }
 export type LimaSettings = { vm: string }
+export type RemoteStatus = {
+  available: boolean
+  version: string | null
+  host: string | null
+  user: string | null
+  port: number | null
+  podman: "available" | "unavailable" | "not_checked"
+  rootless: boolean | null
+  error: string | null
+}
 
 export type WslStatus = {
   available: boolean
@@ -135,6 +181,7 @@ export type RuntimeStatus = {
   network: "available" | "missing" | "none" | "on_demand" | "unsupported" | "not_checked"
   wsl?: WslStatus
   lima?: LimaStatus
+  remote?: RemoteStatus
 }
 
 export type Diagnosis = {
@@ -150,6 +197,8 @@ export type Diagnosis = {
   wsl?: WslStatus
   // Lima only: limactl availability, the managed VM and its state.
   lima?: LimaStatus
+  // Remote only: local ssh availability, the operator host/user and remote Podman readiness.
+  remote?: RemoteStatus
 }
 
 export type ActiveJob = {

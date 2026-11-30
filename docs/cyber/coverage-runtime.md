@@ -350,7 +350,7 @@ The cyber tools never know which backend is underneath.
 | Any      | Existing Docker daemon                              | Depends on daemon               | Compatibility fallback; never start Docker Desktop automatically |
 | Any      | Remote runner                                       | Operator                        | Opt-in; for fuzzing bursts or cloud-only reachability            |
 
-Selection order: existing Podman → existing Docker → managed WSL2/Lima → offer install. On Linux, Podman first. On Windows, WSL2. On macOS, Lima.
+Selection order: existing Podman → existing Docker → managed WSL2/Lima → offer install. On Linux, Podman first. On Windows, WSL2. On macOS, Lima. The remote runner is never selected automatically; the operator records `"backend": "remote"` and its host settings explicitly.
 
 Windows specifics:
 
@@ -452,7 +452,7 @@ The runtime config is generated with the resolved digest. The operator never edi
 - Rootless container + seccomp + user namespaces is the default for authorized tests.
 - Containers share the host kernel. Do not execute hostile binaries, malware or kernel exploits in tier 1.
 - Tier 2 (gVisor/Kata/Firecracker) is for untrusted artifacts, exploit development and kernel-heavy work.
-- Tier 3 (remote runner) is for fuzzing bursts, cloud accounts or targets unreachable locally.
+- Tier 3 (remote runner) is for fuzzing bursts, cloud accounts or targets unreachable locally. B6 implements only this remote runner; the microVM tier is not implemented, and the remote host is not a hostile-artifact boundary.
 - The runtime is not a secrecy boundary against the operator; it is an execution boundary against the target.
 - Target content is untrusted; section 4.11 applies to every phase.
 
@@ -516,7 +516,9 @@ Two tracks, run in parallel. One phase per PR, with tests and docs.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
 
-B5 status: the Docker per-engagement network, its ownership-checked cleanup and the runtime SSRF callback listener are implemented and exercised by a real Docker laboratory. The listener is reachable only from the engagement network, so an external target still needs an operator-provided relay. The browser CDP attach path exists, but no managed Chromium sidecar image is shipped; XSS and SSRF behind WSL2, Lima or a VPN remain gated and are not claimed. Podman, WSL2 and Lima refuse per-engagement networking explicitly. See [network controls](network.md).
+B5 status: the Docker per-engagement network, its ownership-checked cleanup and the runtime SSRF callback listener are implemented and exercised by a real Docker laboratory. The listener is reachable only from the engagement network, so an external target still needs an operator-provided relay. The browser CDP attach path exists, but no managed Chromium sidecar image is shipped; XSS and SSRF behind WSL2, Lima or a VPN remain gated and are not claimed. Podman, WSL2, Lima and remote refuse per-engagement networking explicitly. See [network controls](network.md).
+
+B6 status: the optional remote runner is implemented as an opt-in SSH backend that reuses the B2 Podman lifecycle and the B1 signed image installer. The operator supplies the host, non-root user, optional port and local identity/known-hosts paths; every Podman argument is POSIX-shell-quoted behind one fixed `ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes` boundary; status and doctor report SSH, remote rootless Podman readiness, image, digest and signature. Only `network: "none"` is available: scoped networking, the per-engagement network and runtime callbacks are refused because no remote network path is proven. The runner is a tier 3 execution boundary, not a microVM: microVM, Firecracker, Kata and gVisor are not implemented, and a remote job does not establish hostile-artifact isolation. A real remote run is gated on an operator-provided host (`OPENCYBER_TEST_REMOTE_HOST`); see [signed runtime](runtime.md#remote-ssh-host).
 
 Integration milestones:
 
