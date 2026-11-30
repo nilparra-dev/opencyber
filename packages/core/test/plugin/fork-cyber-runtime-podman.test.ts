@@ -617,6 +617,9 @@ podmanTest("the real Podman backend runs the daemonless none lifecycle, evidence
           while (!(yield* runtime.status(owner)).some((item) => item.kind === "environment" && item.running))
             yield* Effect.sleep("100 millis")
         }).pipe(Effect.timeout("20 seconds"))
+        const early = yield* Effect.exit(Fiber.await(job).pipe(Effect.timeout("1 second")))
+        if (Exit.isSuccess(early)) console.log("podman long job ended before admission", early.value)
+        expect(Exit.isSuccess(early)).toBe(false)
         expect(Exit.isFailure(yield* runtime.run({ ...assessment, owner }, { argv: ["true"] }).pipe(Effect.exit))).toBe(
           true,
         )
