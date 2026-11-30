@@ -12,7 +12,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Attack surface](attack-surface.md) | ASG node and edge kinds, static ingestion, gaps and the A1 corpus benchmark |
-| [Tool reference](tools.md) | The 31 native tools with their risk class per action and the guide for each |
+| [Tool reference](tools.md) | The 32 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides
