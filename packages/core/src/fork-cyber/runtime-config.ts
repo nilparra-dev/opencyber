@@ -100,6 +100,12 @@ export function bindings(config: Config): readonly Issue[] {
     issues.push({ field: "lima.vm", reason: 'Must not be the shared "default" Lima instance' })
   if (config.backend !== "lima" && config.lima !== undefined)
     issues.push({ field: "lima", reason: 'Is only valid with backend "lima"' })
+  if (config.network.kind === "engagement" && config.backend !== "docker")
+    issues.push({
+      field: "network",
+      reason:
+        'The per-engagement network is only valid with backend "docker" until the Podman, WSL2 and Lima scoped paths are proven',
+    })
   if (reference.digest !== config.image.digest)
     issues.push({ field: "image.reference", reason: "The reference digest must equal image.digest" })
   if (config.signature.image_id !== config.image.id)
@@ -298,7 +304,7 @@ export type DockerStatus = EngineStatus
 export type ImageStatus = "available" | "missing" | "mismatch" | "not_checked"
 export type SignatureStatus = "verified" | "failed" | "recorded" | "missing" | "not_checked"
 export type DigestStatus = "match" | "mismatch" | "unrecorded" | "not_checked"
-export type NetworkStatus = "available" | "missing" | "none" | "unsupported" | "not_checked"
+export type NetworkStatus = "available" | "missing" | "none" | "on_demand" | "unsupported" | "not_checked"
 export type PodmanCheck = { name: string; status: "pass" | "fail" | "skip"; detail: string }
 export type ScopedStatus = "available" | "unsupported" | "not_checked"
 
@@ -381,7 +387,12 @@ export type Report = {
     error: string | null
   }
   digest: { status: DigestStatus; reference: string | null; digest: string | null }
-  network: { status: NetworkStatus; kind: "none" | "scoped" | null; name: string | null; error: string | null }
+  network: {
+    status: NetworkStatus
+    kind: "none" | "scoped" | "engagement" | null
+    name: string | null
+    error: string | null
+  }
   warnings: readonly string[]
   repair: readonly string[]
   local_effects: readonly string[]
@@ -461,6 +472,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
             ? limaProbes?.podman
             : undefined
   const scoped = loaded.status === "ready" && loaded.config.network.kind === "scoped"
+  const engaged = loaded.status === "ready" && loaded.config.network.kind === "engagement"
   const networkName =
     loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
   const checked = probe !== undefined && loaded.status === "ready"
@@ -542,7 +554,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       : { status: "not_checked", reference: null, digest: null }
   let network: Report["network"] = scoped
     ? { status: "not_checked", kind: "scoped", name: networkName, error: null }
-    : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
+    : engaged
+      ? { status: "on_demand", kind: "engagement", name: null, error: null }
+      : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
   let signature: Report["signature"] =
     loaded.status === "ready" && loaded.signature
       ? {

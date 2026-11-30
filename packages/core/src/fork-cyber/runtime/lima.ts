@@ -327,7 +327,7 @@ export const probe = Effect.fn("ForkCyberRuntimeLima.probe")(function* (
   }
   const unshare = yield* podman(["unshare", "--", "true"]).pipe(Effect.result)
   const readinessChecks = [...checks, ...ForkCyberRuntimePodman.readiness(parsed.success, succeeded(unshare))]
-  if (config.network.kind === "scoped")
+  if (config.network.kind !== "none")
     return {
       lima,
       daemon: "available" as const,
@@ -335,7 +335,12 @@ export const probe = Effect.fn("ForkCyberRuntimeLima.probe")(function* (
       network: "unsupported" as const,
       checks: [
         ...readinessChecks,
-        { name: "scoped", status: "fail" as const, detail: SCOPED_REASON },
+        {
+          name: config.network.kind === "engagement" ? "engagement" : "scoped",
+          status: "fail" as const,
+          detail:
+            config.network.kind === "engagement" ? ForkCyberRuntimeContract.ENGAGEMENT_REASON : SCOPED_REASON,
+        },
       ],
       info: parsed.success,
       started,
@@ -404,6 +409,7 @@ function adapter(configuration: ForkCyberRuntimeContract.Config, options: Option
     containerGone: (text) => ForkCyberRuntimePodman.environmentGone(Buffer.from(text)),
     diagnose: (config) => diagnose(config, { podman: readOnly, control: controlCommand }),
     scoped: () => ({ available: false, reason: SCOPED_REASON }),
+    engagement: () => ({ available: false, reason: ForkCyberRuntimeContract.ENGAGEMENT_REASON }),
     resolvers: (target) =>
       command(["exec", target, "cat", "/etc/resolv.conf"]).pipe(
         Effect.map((result) =>

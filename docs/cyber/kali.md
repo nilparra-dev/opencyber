@@ -98,6 +98,8 @@ To preserve a generated file, copy an input artifact to an output name:
 }
 ```
 
+Set `"callback": true` on a job that uses the Docker per-engagement network to start the fixed runtime SSRF listener. The harness generates `http://opencyber-callback:8080/<token>`, places it in the workload environment as `OPENCODE_CALLBACK_URL` and returns it as `callback.url` with the bounded hit sources in `callback` and a `kali.callback` artifact. The model cannot supply the URL, token, image, network or command. The current allowlist has no network client, so the model-facing `kali_run` path cannot fetch the URL itself; typed tools are expected to build that request. See [network controls](network.md#runtime-ssrf-callback).
+
 `kali_run` returns an execution ID, output evidence ID, stdout/stderr artifact IDs, exit code and declared file artifacts. Each stream also returns `stdout_excerpt` and `stderr_excerpt`: a redacted preview of at most 8,000 characters and a `next_offset`, which is `null` when the stream fits. To read the rest, call `evidence` with the stream's artifact ID and `position` set to `next_offset`. `cyber_services` returns the Nmap XML the same way as `xml_excerpt`. A later job can pass `inputs: [{"name":"source.txt","artifact":"<artifact ID>"}]`. Inputs must belong to the same engagement. Files use simple names directly under `/work`; traversal, absolute paths and symlink exports are rejected. The host never extracts an untrusted archive or mounts an assessment directory.
 
 ## Binary allowlist and typed wrappers

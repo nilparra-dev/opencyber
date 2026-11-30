@@ -233,6 +233,12 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   const backend = options.backend ?? "docker"
   const label =
     backend === "podman" ? "Podman" : backend === "wsl" ? "WSL2 Podman" : backend === "lima" ? "Lima Podman" : "Docker"
+  if (options.network?.kind === "engagement" && backend !== "docker")
+    return yield* Effect.fail(
+      new Error(
+        'The per-engagement network requires --backend docker until the Podman, WSL2 and Lima scoped networking paths are proven. The configuration was not changed.',
+      ),
+    )
   const image = ForkCyberScope.imageReference(options.reference)
   if (!image)
     return yield* Effect.fail(

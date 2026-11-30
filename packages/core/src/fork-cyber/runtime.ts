@@ -16,12 +16,14 @@ export type {
   Assessment,
   Backend,
   CaptureSpec,
+  CallbackResult,
   Diagnosis,
   Engine,
   JobFile,
   JobNetwork,
   JobResult,
   Leased,
+  NetworkHandle,
   RuntimeStatus,
   StopResult,
   Store,
@@ -38,6 +40,9 @@ export interface Runtime {
   status(): Effect.Effect<ForkCyberRuntimeContract.RuntimeStatus>
   status(owner: string): Effect.Effect<readonly ForkCyberRuntimeContract.ActiveJob[]>
   diagnose(): Effect.Effect<ForkCyberRuntimeContract.Diagnosis>
+  // Explicitly create or validate the deterministic per-engagement network. Jobs call the same path; the operator
+  // and the real Docker laboratory use it to attach a target before the job starts.
+  network(owner: string): Effect.Effect<ForkCyberRuntimeContract.NetworkHandle, Error>
   run<Capture = never>(
     assessment: ForkCyberRuntimeContract.Assessment,
     input: ForkCyberRuntimeContract.Run,

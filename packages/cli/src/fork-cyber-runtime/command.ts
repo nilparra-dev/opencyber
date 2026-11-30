@@ -12,7 +12,9 @@ const imageFlag = () =>
 
 const networkFlag = () =>
   Flag.String("network").pipe(
-    Flag.withDescription("Existing scoped container network for jobs; omit for network: none"),
+    Flag.withDescription(
+      'Existing scoped container network for jobs, or "engagement" for a Docker per-engagement network; omit for network: none',
+    ),
     Flag.optional,
   )
 

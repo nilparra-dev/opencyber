@@ -22,6 +22,72 @@ Supply explicit process budgets in the engagement's `rules_of_engagement.network
 
 All fields are positive integers. `bytes_per_job` cannot exceed `bytes_total`. HTTP `max_rps` remains a separate shared request-start budget for HTTP tools and captured browser requests. Arbitrary TCP traffic cannot be counted as HTTP requests.
 
+## Per-engagement network
+
+Docker can derive the isolated network instead of requiring an operator-named one. Record the mode with:
+
+```bash
+opencyber runtime install --image <digest-pinned reference> --network engagement
+```
+
+The managed configuration stores `{"network":{"kind":"engagement"}}`. The name is derived from the data profile and engagement owner as `opencyber-eng-<32 hex characters>`; no job, tool or model input supplies it. A decoded configuration that includes a `name` beside `kind: "engagement"` is refused.
+
+The engine creates the network with the same ownership labels as a container (`org.opencyber.environment`) plus `org.opencyber.network=engagement` and `org.opencyber.kind=engagement-network`. If a network with the derived name already exists, the engine inspects those labels. It reuses the network only when both the mode label and the engagement/profile identity match; otherwise it refuses the job. It never adopts or deletes a network it did not create.
+
+The resolver, guard and workload attach exactly as they do to an operator-provided scoped network. The resolver joins the engagement network to resolve declared hosts, the guard receives the pinned hosts and installs the complete nftables policy, and the workload shares the guard's network namespace. Budgets, exclusions, resolver deny, connection/packet/byte limits, evidence, cancellation and cleanup are unchanged.
+
+The network is removed after the last OpenCyber container for that owner is stopped. Removal is ownership-checked and idempotent. If a foreign container is still attached (for example, a laboratory target or a target container the operator started), cleanup leaves the network in place and reports `network.removed: false`; it never disconnects or deletes that container. Removing the target and stopping the engagement removes the network. A missing network is reported as `removed: false`, not an error.
+
+The per-engagement mode is Docker-only. The managed configuration rejects it for `backend: "podman"`, `"wsl"` and `"lima"`, and the engine refuses it before a budget reservation or container if a caller bypasses the configuration. The refusal uses the same reason as the scoped Podman/WSL2/Lima path: their nftables guard, pinned hosts and resolver deny are not proven. `network: "none"` is unaffected.
+
+## Runtime SSRF callback
+
+A `kali_run` job on the per-engagement network may set `"callback": true`. The engine then starts one fixed callback sidecar for that job:
+
+- the same operator-installed toolbox image, with a fixed `python3` HTTP server, fixed port `8080` and fixed network alias `opencyber-callback`;
+- a fresh random token per job; only `GET /<token>` is accepted, and the server records the source address of matching requests and nothing else, at most 64 hits;
+- the harness-generated URL `http://opencyber-callback:8080/<token>` is placed in the workload environment as `OPENCODE_CALLBACK_URL` and returned in the job result as `callback.url`; the model cannot supply the URL, token, image, network or command;
+- a `kali.callback` artifact records the URL and the bounded source list, and the result reports `callback.hits`, `callback.sources` and `callback.evidence`;
+- hits are read once, shortly after the command exits. A callback that arrives later is outside this job's evidence window and is not counted.
+
+The target is expected to request the callback. The workload cannot reach the callback through the guard unless the target address is in scope, so the workload should ask the target to fetch the URL, not fetch it itself. The sidecar is removed with the job.
+
+This listener is not a public relay. A target outside the engagement network, behind a VPN or behind WSL2/Lima NAT cannot reach it. For an external target, use an operator-provided relay with a public callback address and record the reachability check; the runtime listener does not create one.
+
+`cyber_web_test.validate` with class `ssrf` still uses the host-side listener described in [web validation](web-validation.md); it is not routed through the runtime callback. That integration would require web validation to run inside or against the engagement network and is not part of B5. The runtime callback is the Kali-job path, and it is real only on Docker.
+
+## Browser isolation
+
+`opencyber-browser.jsonc` now accepts either the existing host executable or an operator-provided CDP endpoint:
+
+```jsonc
+{
+  "cdp": "http://browser-sidecar:9222",
+}
+```
+
+The manager uses Playwright `connectOverCDP` instead of launching a host browser. The endpoint must be an absolute `http(s)` or `ws(s)` URL. Cookies, captured HTTP, permissions and evidence behavior are unchanged. An operator can point this at a Chromium sidecar that shares the engagement network; the runtime does not ship or start a Chromium sidecar image in B5. The host executable remains the fallback when no sidecar is available. Changing the executable or endpoint requires a plugin reload.
+
+A real XSS or SSRF test behind WSL2, Lima or a VPN is not claimed. The CDP attach path is implemented and schema-tested; no real sidecar image, WSL2/VPN browser run or XSS-behind-those-networks result exists in this change.
+
+## What was executed
+
+Real Docker on the development Windows machine, with the locally built `opencyber-kali:8` image:
+
+- the new engagement laboratory created two owners, proved deterministic distinct names, checked the ownership labels, started one target per network and ran a job against each target (marker `first` and `second`);
+- a foreign target kept its network alive; after the target was removed, `stop` removed the network and a second `stop` was idempotent;
+- a same-named unlabelled network was refused, not adopted;
+- a target container on the engagement network requested the runtime callback through `OPENCODE_CALLBACK_URL`; the job recorded exactly one token hit from the target's address, and a control route recorded zero hits with a different token;
+- the existing real scoped network suite still passed unchanged (allowed IPv4/IPv6, exclusions, redirects, DNS, firewall, quotas and rates).
+
+Gated and not executed here:
+
+- Podman, WSL2 and Lima per-engagement networking (refused by design and by unit tests; no real run);
+- a target behind WSL2, Lima or a VPN reaching the runtime callback;
+- an external relay or public callback address;
+- a real Chromium sidecar, real CDP attach, and any XSS or SSRF behind those networks;
+- `cyber_web_test` SSRF through the runtime listener (still the host listener).
+
 ## Enforcement and evidence
 
 The manager resolves declared hostnames and hostname exclusions in a short-lived resolver container. Failure to resolve an exclusion fails the job. It pins every returned address in the guard's hosts file and records the resolution in evidence. It installs a complete IPv4/IPv6 nftables policy before creating the workload in the guard's network namespace. The guard alone has `NET_ADMIN`; it never executes model-supplied commands. Workloads cannot change the firewall or hosts file. No model credentials or host mounts enter these containers.
@@ -44,9 +110,9 @@ Archive schema 4 adds `network_budget`; schema 1/2/3 archives migrate in place w
 
 ## Verification
 
-`fork-cyber-network.test.ts` uses real Docker, nftables, SQLite and local HTTP/UDP fixtures. It checks permitted IPv4/IPv6, hostname and CIDR exclusions, IPv4-mapped IPv6, redirect blocking, embedded DNS blocking, firewall mutation denial, connection and packet rates, byte exhaustion, job duration, schema migration and shared persistent reservations. The Kali suite covers lifecycle, cancellation, output bounds and artifact retention. The real Location suite verifies host-shell rejection under permissive phase-agent configuration.
+`fork-cyber-network.test.ts` uses real Docker, nftables, SQLite and local HTTP/UDP fixtures. It checks permitted IPv4/IPv6, hostname and CIDR exclusions, IPv4-mapped IPv6, redirect blocking, embedded DNS blocking, firewall mutation denial, connection and packet rates, byte exhaustion, job duration, schema migration and shared persistent reservations. `fork-cyber-network-engagement.test.ts` adds the per-engagement network and runtime callback laboratory described above; it is Docker-only and skips when the Podman lane is selected. The Kali suite covers lifecycle, cancellation, output bounds and artifact retention. The real Location suite verifies host-shell rejection under permissive phase-agent configuration.
 
-Run the Core suites with `OPENCYBER_TEST_KALI_IMAGE` set to the rebuilt image ID and `OPENCYBER_TEST_RUNTIME=podman` for the Podman lane. The fork Kali workflow runs both suites on Linux with Docker. `.github/workflows/fork-runtime-podman.yml` runs them on rootless Podman, attempts the nftables guard spike, and skips the scoped cases explicitly when the spike fails; the scoped refusal gate is still tested. A local Windows/Docker result does not substitute for either CI run. The real Podman scoped result has not been executed on the development machine.
+Run the Core suites with `OPENCYBER_TEST_KALI_IMAGE` set to the rebuilt image ID and `OPENCYBER_TEST_RUNTIME=podman` for the Podman lane. The fork Kali workflow runs both suites on Linux with Docker, including the engagement and callback laboratory. `.github/workflows/fork-runtime-podman.yml` runs them on rootless Podman, attempts the nftables guard spike, and skips the scoped cases explicitly when the spike fails; the scoped refusal gate is still tested. A local Windows/Docker result does not substitute for either CI run. The real Podman scoped result has not been executed on the development machine.
 
 The opt-in live smoke uses a compiled CLI installed into a temporary profile, a real Fireworks model and a synthetic loopback fixture. From `packages/cli`:
 

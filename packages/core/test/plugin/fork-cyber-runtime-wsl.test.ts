@@ -413,6 +413,28 @@ test("WSL2 refuses scoped networking with the B5 reason before a budget or conta
     ),
   ))
 
+test("WSL2 refuses the per-engagement network before any Podman call", () =>
+  scopedRun(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const config = ForkCyberRuntimeConfig.effective(managed({ network: { kind: "engagement" } }))
+        const probe = wslProbe()
+        const runtime = ForkCyberRuntimeWsl.make(store, tmp.path, config, {
+          command: probe.probes.podman,
+          control: probe.probes.control,
+        })
+        const error = yield* runtime.run(assessment, { argv: ["true"] }).pipe(Effect.flip)
+        expect(error.message).toContain("Docker-only")
+        expect(probe.calls.podman).toEqual([])
+        expect(yield* store.executions(assessment.owner)).toEqual([])
+        const handle = yield* runtime.network(assessment.owner).pipe(Effect.flip)
+        expect(handle.message).toContain("Docker-only")
+      }),
+    ),
+  ))
+
 test("the installer refuses a missing, wrong or invalid rootfs digest before import", () =>
   scopedRun(
     Effect.gen(function* () {

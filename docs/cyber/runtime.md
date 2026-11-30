@@ -2,7 +2,7 @@
 
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
-Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. The browser sidecar, per-engagement network and remote or microVM runners (B5/B6) are later phases.
+Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. Phase B5 adds the Docker per-engagement network, the runtime SSRF callback listener and the browser CDP attach path; the managed Chromium sidecar and remote or microVM runners (B6) remain later work. The network and callback are real on Docker only; see [network controls](network.md).
 
 ## Operator flow
 
@@ -259,7 +259,7 @@ Status starts the managed distro to read `podman info` but never starts a contai
 
 ### Network
 
-`network: "none"` is supported. Scoped networking is refused with an explicit B5 reason: mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are not implemented or proven for WSL2. `OPENCYBER_PODMAN_SCOPED=1` does not apply to WSL2. There is no VPN or browser sidecar in B3.
+`network: "none"` is supported. Scoped and per-engagement networking are refused with an explicit B5 reason: mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are not implemented or proven for WSL2. `OPENCYBER_PODMAN_SCOPED=1` does not apply to WSL2. There is no VPN, runtime callback or browser sidecar in B3.
 
 ### Uninstall and terminate
 
@@ -291,7 +291,7 @@ Not executed or not proven:
 
 - a signed rootfs tarball and its detached cosign signature (no such artifact exists in this change);
 - a real `opencyber-toolbox` pull and signature from GHCR (no registry access or cosign here);
-- scoped networking (B5);
+- scoped and per-engagement networking (B5);
 - a Windows machine without WSL2, enterprise policy blocks, or a published end-to-end installer on a fresh machine.
 
 The locally built test image and its build context were removed after the run; the operator-approved Podman installation in the existing Ubuntu distro remains.
@@ -368,13 +368,13 @@ Cancellation kills the `limactl` process for that call. It does not stop, delete
 - whether the configured VM is present and its `list` state;
 - `podman info` rootless readiness with the B2 checks: rootless, subuid/subgid, `newuidmap`, cgroup v2, controllers, delegation, netavark, aardvark-dns, pasta/slirp4netns and seccomp;
 - the recorded image ID, image digest and cosign signature;
-- for scoped configurations, the explicit B5 refusal.
+- for scoped and per-engagement configurations, the explicit B5 refusal.
 
 Status starts a stopped managed VM to read `podman info` and lists that local effect; it never creates the VM, starts a container, pulls an image or imports anything. Doctor may also run the one disclosed B2 capability probe through Lima Podman (`--network none`, read-only, no-new-privileges, `memory.swap.max=0`) and lists it as a Lima Podman local effect. Both print a human-readable report or `--json`, and doctor exits 1 when a hard check fails.
 
 ### Network
 
-`network: "none"` is supported. Scoped networking is refused with an explicit B5 reason: the nftables egress guard, pinned hosts, resolver deny and per-engagement network are not implemented or proven for Lima. `OPENCYBER_PODMAN_SCOPED=1` does not apply to Lima. There is no VPN or browser sidecar in B4.
+`network: "none"` is supported. Scoped and per-engagement networking are refused with an explicit B5 reason: the nftables egress guard, pinned hosts, resolver deny and per-engagement network are not implemented or proven for Lima. `OPENCYBER_PODMAN_SCOPED=1` does not apply to Lima. There is no VPN, runtime callback or browser sidecar in B4.
 
 ### Stop and remove
 
@@ -466,11 +466,11 @@ The installer pulls that digest, records its local image ID and replaces the con
 
 ## Limitations
 
-- B1-B4 implement Docker, Linux rootless Podman, Windows WSL2 Podman and macOS Lima Podman. The browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
+- B1-B5 implement Docker, Linux rootless Podman, Windows WSL2 Podman and macOS Lima Podman, plus the Docker per-engagement network, runtime SSRF callback and browser CDP attach path. A managed Chromium sidecar image and microVM or remote runners (B6) are not implemented.
 - The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the tool used for the real lifecycle was a local `python:3-slim` test image, not `opencyber-toolbox`. The toolbox image was not built, signed, published or pulled from GHCR during this change.
 - The WSL2 installer requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro, and this change does not publish a signed rootfs artifact. A missing or invalid digest or detached signature is refused before import.
-- WSL2 scoped networking is refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are B5 work; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
-- The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped networking is refused for the same B5 reasons as WSL2.
+- WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
+- The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped and per-engagement networking are refused for the same reasons as WSL2.
 - Unit tests inject the Docker, Podman, WSL2, Lima and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, template mount validation, atomicity, status computation and the shared lifecycle through fake WSL2 and Lima Podman backends, not a real registry pull, signature, published rootfs, macOS VM or template install.
 - The Podman acceptance proof is `.github/workflows/fork-runtime-podman.yml`. Rootless scoped networking is unproven until its spike passes; by default the runtime refuses `kind: "scoped"` on Podman and `network: "none"` remains available. There is no scoped parity or byte-budget claim without that proof.
 - A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields. It is Docker-only.

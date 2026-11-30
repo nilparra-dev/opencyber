@@ -273,14 +273,21 @@ export const diagnose = Effect.fn("ForkCyberRuntimeWsl.diagnose")(function* (
   const unshare = yield* podman(["unshare", "--", "true"]).pipe(Effect.result)
   const readiness = ForkCyberRuntimePodman.readiness(parsed.success, succeeded(unshare))
   const readinessChecks = [...checks, ...readiness]
-  if (config.network.kind === "scoped")
+  if (config.network.kind !== "none")
     return {
       checked: true,
       engine: "podman",
       daemon: "available",
       image: "not_checked",
       network: "unsupported",
-      podman: [...readinessChecks, { name: "scoped", status: "fail" as const, detail: SCOPED_REASON }],
+      podman: [
+        ...readinessChecks,
+        {
+          name: config.network.kind === "engagement" ? "engagement" : "scoped",
+          status: "fail" as const,
+          detail: config.network.kind === "engagement" ? ForkCyberRuntimeContract.ENGAGEMENT_REASON : SCOPED_REASON,
+        },
+      ],
       wsl,
     } as const
   const image = yield* podman([
@@ -319,6 +326,7 @@ function adapter(configuration: ForkCyberRuntimeContract.Config, options: Option
     containerGone: (text) => ForkCyberRuntimePodman.environmentGone(Buffer.from(text)),
     diagnose: (config) => diagnose(config, { podman: probe, control: controlCommand }),
     scoped: () => ({ available: false, reason: SCOPED_REASON }),
+    engagement: () => ({ available: false, reason: ForkCyberRuntimeContract.ENGAGEMENT_REASON }),
     resolvers: (target) =>
       command(["exec", target, "cat", "/etc/resolv.conf"]).pipe(
         Effect.map((result) =>

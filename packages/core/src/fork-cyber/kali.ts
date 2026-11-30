@@ -13,6 +13,7 @@ export type {
   Backend,
   Engine,
   FakeOptions,
+  NetworkHandle,
   Runtime,
   RuntimeStatus,
   StopResult,

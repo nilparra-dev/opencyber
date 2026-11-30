@@ -516,6 +516,8 @@ Two tracks, run in parallel. One phase per PR, with tests and docs.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
 
+B5 status: the Docker per-engagement network, its ownership-checked cleanup and the runtime SSRF callback listener are implemented and exercised by a real Docker laboratory. The listener is reachable only from the engagement network, so an external target still needs an operator-provided relay. The browser CDP attach path exists, but no managed Chromium sidecar image is shipped; XSS and SSRF behind WSL2, Lima or a VPN remain gated and are not claimed. Podman, WSL2 and Lima refuse per-engagement networking explicitly. See [network controls](network.md).
+
 Integration milestones:
 
 - **M1**: fresh Windows without Docker Desktop runs `cyber_services` and `http_request`.

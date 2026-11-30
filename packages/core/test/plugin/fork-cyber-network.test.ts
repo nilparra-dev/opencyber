@@ -2,6 +2,9 @@ import { expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { Effect, Exit, Schema } from "effect"
 import path from "node:path"
+import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
+import { ForkCyberRuntimeEngine } from "@opencode/core/fork-cyber/runtime/engine"
+import { ForkCyberRuntimePodman } from "@opencode/core/fork-cyber/runtime/podman"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import * as RuntimeFixture from "../fixture/fork-cyber-runtime"
@@ -355,6 +358,90 @@ print('connection rate verified')`,
   },
   120000,
 )
+
+test("the per-engagement mode derives its own name and refuses a supplied one", () => {
+  const decode = Schema.decodeUnknownSync(ForkCyberKali.Config)
+  expect(decode({ image: image ?? `sha256:${"a".repeat(64)}`, network: { kind: "engagement" } }).network).toEqual({
+    kind: "engagement",
+  })
+  expect(() =>
+    decode({ image: image ?? `sha256:${"a".repeat(64)}`, network: { kind: "engagement", name: "audit-lab" } }),
+  ).toThrow(/Expected never/)
+
+  const first = ForkCyberRuntimeEngine.networkName("profile", "owner-a")
+  expect(first).toBe(ForkCyberRuntimeEngine.networkName("profile", "owner-a"))
+  expect(first).toMatch(/^opencyber-eng-[a-f0-9]{32}$/)
+  expect(first).not.toBe(ForkCyberRuntimeEngine.networkName("profile", "owner-b"))
+  expect(first).not.toBe(ForkCyberRuntimeEngine.networkName("other-profile", "owner-a"))
+  expect(ForkCyberRuntimeEngine.identity("profile", "owner-a")).toMatch(/^[a-f0-9]{64}$/)
+})
+
+test("the fake backend derives, shares and removes one engagement network per owner", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+          image: `sha256:${"a".repeat(64)}`,
+          network: { kind: "engagement" },
+        })
+        const runtime = ForkCyberKali.manager(store, tmp.path, config, { backend: "fake" })
+        yield* runtime.ensure()
+        expect(yield* runtime.status()).toMatchObject({ network: "on_demand", ready: true })
+        const first = yield* runtime.network(assessment.owner)
+        expect(first).toEqual({ name: ForkCyberRuntimeEngine.networkName(tmp.path, assessment.owner), created: true })
+        expect(yield* runtime.network(assessment.owner)).toEqual({ ...first, created: false })
+        const other = yield* runtime.network("owner-other")
+        expect(other.name).not.toBe(first.name)
+        const job = yield* runtime.run(assessment, { argv: ["true"] })
+        expect(job.exit_code).toBe(0)
+        expect(job.network).toMatchObject({ kind: "scoped", budget: { reservation: budget.bytes_per_job } })
+        const stopped = yield* runtime.stop(assessment.owner)
+        expect(stopped.network).toEqual({ name: first.name, removed: true })
+        expect((yield* runtime.stop(assessment.owner)).network).toEqual({ name: first.name, removed: false })
+      }),
+    ),
+  ))
+
+test("a callback job needs the per-engagement network before any job is admitted", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+          image: `sha256:${"a".repeat(64)}`,
+          network: { kind: "none" },
+        })
+        const runtime = ForkCyberKali.manager(store, tmp.path, config, { backend: "fake" })
+        const error = yield* runtime.run(assessment, { argv: ["true"], callback: true }).pipe(Effect.flip)
+        expect(error.message).toContain("per-engagement network")
+        expect(yield* store.executions(assessment.owner)).toEqual([])
+      }),
+    ),
+  ))
+
+test("Podman refuses the per-engagement network before any engine call", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+          backend: "podman",
+          image: `sha256:${"a".repeat(64)}`,
+          network: { kind: "engagement" },
+        })
+        const runtime = ForkCyberRuntimePodman.make(store, tmp.path, config, { scoped: false })
+        const error = yield* runtime.run(assessment, { argv: ["true"] }).pipe(Effect.flip)
+        expect(error.message).toContain("Docker-only")
+        expect(yield* store.executions(assessment.owner)).toEqual([])
+        const handle = yield* runtime.network(assessment.owner).pipe(Effect.flip)
+        expect(handle.message).toContain("Docker-only")
+      }),
+    ),
+  ))
 
 const SERVER = `import http.server,socket,threading
 open('/tmp/requests','w').close();open('/tmp/udp','w').close()

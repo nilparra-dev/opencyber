@@ -206,6 +206,7 @@ const adapter = (scoped: boolean): ForkCyberRuntimeEngine.Adapter => ({
           reason:
             'Rootless Podman scoped networking is unsupported on this host: the nftables guard, container network join and pinned hosts are not proven. Use network: "none", or run the fork-runtime-podman CI spike and set OPENCYBER_PODMAN_SCOPED=1 only after it passes.',
         },
+  engagement: () => ({ available: false, reason: ForkCyberRuntimeContract.ENGAGEMENT_REASON }),
   resolvers: (target) =>
     command(["exec", target, "cat", "/etc/resolv.conf"]).pipe(
       Effect.map((result) =>
@@ -261,8 +262,8 @@ export const diagnose = Effect.fn(function* (config: ForkCyberRuntimeContract.Co
     } as const
   const unshare = yield* command(["unshare", "--", "true"]).pipe(Effect.result)
   const checks = readiness(parsed.success, unshare._tag === "Success" && unshare.success.code === 0)
-  // An unproven scoped capability is not a daemon failure, but the daemon must still answer.
-  if (!scoped && config.network.kind === "scoped")
+  // An unproven scoped or per-engagement capability is not a daemon failure, but the daemon must still answer.
+  if (config.network.kind === "engagement" || (!scoped && config.network.kind === "scoped"))
     return {
       checked: true,
       engine: "podman",
@@ -308,8 +309,7 @@ export function createArgs(input: ForkCyberRuntimeEngine.CreateInput) {
     "--label",
     `org.opencyber.execution=${execution}`,
     "--network",
-    (options.kind === "environment" ? options.network : undefined) ??
-      (config.network.kind === "none" ? "none" : config.network.name),
+    (options.kind === "environment" ? options.network : undefined) ?? input.networkName,
     ...Object.entries(
       options.kind === "guard" || options.kind === "environment" ? (options.addresses ?? {}) : {},
     ).flatMap(([host, addresses]) => addresses.flatMap((address) => ["--add-host", `${host}:${address}`])),

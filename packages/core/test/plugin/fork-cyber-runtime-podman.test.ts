@@ -165,6 +165,7 @@ test("Podman translates Docker flags without changing their meaning", () => {
     config,
     execution: "execution",
     timeout: 60000,
+    networkName: "none",
     options: { kind: "guard", addresses: { target: ["192.0.2.10", "2001:db8::10"] } },
   })
   expect(args).toContain("--add-host")
@@ -197,6 +198,7 @@ test("Podman translates Docker flags without changing their meaning", () => {
     config,
     execution: "execution",
     timeout: 60000,
+    networkName: "none",
     options: {
       kind: "environment",
       network: "container:guard",
@@ -275,6 +277,7 @@ test("Docker's argv is unchanged by the shared lifecycle", () => {
       config,
       execution: "execution",
       timeout: 60000,
+      networkName: "audit-lab",
       options: { kind: "environment", network: "container:guard" },
     }),
   ).toEqual(expected)

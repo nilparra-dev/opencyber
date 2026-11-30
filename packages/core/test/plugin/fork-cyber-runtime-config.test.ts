@@ -116,6 +116,61 @@ it.live("loads a managed config and keeps the local image id, verified digest an
   }),
 )
 
+it.live("the per-engagement network is on demand on Docker and refused for other managed backends", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    yield* write(path.join(tmp.path, configFile), managed({ network: { kind: "engagement" } }))
+    const loaded = yield* ForkCyberRuntimeConfig.load(tmp.path)
+    expect(loaded).toMatchObject({ status: "ready", source: "managed" })
+    if (loaded.status !== "ready") return
+    expect(loaded.config.network).toEqual({ kind: "engagement" })
+
+    const docker = dockerProbe()
+    const report = yield* ForkCyberRuntimeConfig.status(tmp.path, {
+      docker: docker.docker,
+      verify: verifyProbe().verify,
+    })
+    expect(report).toMatchObject({
+      ok: true,
+      ready: true,
+      network: { status: "on_demand", kind: "engagement", name: null, error: null },
+    })
+    expect(docker.calls.some((call) => call[0] === "network")).toBe(false)
+
+    yield* write(
+      path.join(tmp.path, configFile),
+      managed({ backend: "podman", network: { kind: "engagement" } }),
+    )
+    const invalid = yield* ForkCyberRuntimeConfig.load(tmp.path)
+    expect(invalid.status).toBe("invalid_schema")
+    if (invalid.status === "invalid_schema")
+      expect(invalid.errors).toContainEqual({
+        field: "network",
+        reason:
+          'The per-engagement network is only valid with backend "docker" until the Podman, WSL2 and Lima scoped paths are proven',
+      })
+
+    const calls: string[] = []
+    const podman: ForkCyberRuntimeProbe.Docker = (args) =>
+      Effect.sync(() => {
+        calls.push(args[0] ?? "")
+        return result({})
+      })
+    const verify = verifyProbe()
+    const error = yield* ForkCyberRuntimeInstall.install({
+      directory: tmp.path,
+      reference,
+      backend: "podman",
+      network: { kind: "engagement" },
+      podman,
+      verify: verify.verify,
+    }).pipe(Effect.flip)
+    expect(error.message).toContain("requires --backend docker")
+    expect(calls).toEqual([])
+    expect(verify.calls).toEqual([])
+  }),
+)
+
 it.live("a legacy opencyber-kali.jsonc still runs as an unmanaged Docker configuration", () =>
   Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()

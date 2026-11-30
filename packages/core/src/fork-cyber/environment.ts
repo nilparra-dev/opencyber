@@ -17,8 +17,10 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
     runtime ? ForkCyberRuntimeConfig.probes() : {},
   )
   const browser = yield* configuration(path.join(directory, "opencyber-browser.jsonc"), ForkCyberBrowser.Config)
+  const configured = browser.status === "ready" ? browser.value : undefined
+  const executable = configured?.executable
   const installed =
-    browser.status === "ready" ? yield* Effect.promise(() => Bun.file(browser.value.executable).exists()) : null
+    executable === undefined ? null : yield* Effect.promise(() => Bun.file(executable).exists())
   return {
     kali: {
       status: kali.status,
@@ -58,7 +60,7 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
       ...browser,
       installed,
       launch: "not_checked",
-      repair: `Configure ${browser.path} with an installed Chromium executable. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --chromium <executable>. Browser launching is an explicit assessment action.`,
+      repair: `Configure ${browser.path} with an installed Chromium executable, or a cdp endpoint for an operator-provided browser sidecar. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --chromium <executable>. Browser launching is an explicit assessment action.`,
     },
     target_contacted: false,
     local_effects: report.checked

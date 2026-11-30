@@ -36,6 +36,8 @@ const adapter: ForkCyberRuntimeEngine.Adapter = {
   containerGone: (text) => environmentGone(Buffer.from(text)),
   diagnose: (config) => diagnose(config),
   scoped: () => ({ available: true }),
+  engagement: () => ({ available: true }),
+  callbackArgs,
   unavailable: {
     daemon: "Docker daemon is unavailable",
     image: "Configured Kali image is unavailable",
@@ -57,6 +59,15 @@ export const diagnose = Effect.fn(function* (config: ForkCyberRuntimeContract.Co
   if (daemon._tag === "Failure")
     return { checked: true, engine: "docker", daemon: "unavailable", image: "not_checked", network: "not_checked" } as const
   const image = yield* command(["image", "inspect", "--format", "{{.Id}}", config.image]).pipe(Effect.result)
+  // The per-engagement network is created by the first job, so status reports the supported mode without creating it.
+  if (config.network.kind === "engagement")
+    return {
+      checked: true,
+      engine: "docker",
+      daemon: "available",
+      image: image._tag === "Success" ? "available" : "missing",
+      network: "on_demand",
+    } as const
   const network =
     config.network.kind === "scoped"
       ? yield* command(["network", "inspect", "--format", "{{.Name}}", config.network.name]).pipe(Effect.result)
@@ -89,8 +100,7 @@ export function createArgs(input: ForkCyberRuntimeEngine.CreateInput) {
     "--label",
     `org.opencyber.execution=${execution}`,
     "--network",
-    (options.kind === "environment" ? options.network : undefined) ??
-      (config.network.kind === "none" ? "none" : config.network.name),
+    (options.kind === "environment" ? options.network : undefined) ?? input.networkName,
     ...Object.entries(options.kind === "guard" ? options.addresses : {}).flatMap(([host, addresses]) =>
       addresses.flatMap((address) => ["--add-host", `${host}=${address}`]),
     ),
@@ -126,11 +136,65 @@ export function createArgs(input: ForkCyberRuntimeEngine.CreateInput) {
     "HOME=/work",
     "--env",
     "TMPDIR=/tmp",
+    ...(input.callbackUrl === undefined ? [] : ["--env", `OPENCODE_CALLBACK_URL=${input.callbackUrl}`]),
     "--entrypoint",
     "/bin/sleep",
     config.image,
     // The daemon also expires the environment if the host process dies mid-job.
     String(Math.ceil(timeout / 1000) + 120),
+  ]
+}
+
+// The callback sidecar is not part of the workload's network namespace and never executes model input. It is a fixed
+// Python listener on the engagement network, with the same image and resource shape as other OpenCyber containers.
+export function callbackArgs(input: ForkCyberRuntimeEngine.CallbackInput) {
+  const effective = ForkCyberRuntimeContract.limits(input.config)
+  return [
+    "create",
+    "--name",
+    input.name,
+    "--pull",
+    "never",
+    "--label",
+    `${label}=${input.owner}`,
+    "--label",
+    "org.opencyber.kind=callback",
+    "--label",
+    `org.opencyber.policy=${input.policy}`,
+    "--label",
+    `org.opencyber.execution=${input.execution}`,
+    "--network",
+    input.network,
+    "--network-alias",
+    ForkCyberRuntimeEngine.CALLBACK_ALIAS,
+    "--read-only",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges:true",
+    "--user",
+    "1000:1000",
+    "--cpus",
+    String(effective.cpus),
+    "--memory",
+    `${effective.memory_mb}m`,
+    "--memory-swap",
+    `${effective.memory_mb}m`,
+    "--pids-limit",
+    "32",
+    "--ulimit",
+    "nofile=1024:1024",
+    "--tmpfs",
+    "/tmp:rw,nosuid,nodev,noexec,size=8m,mode=1777",
+    "--log-driver",
+    "none",
+    "--entrypoint",
+    "python3",
+    input.config.image,
+    "-I",
+    "-c",
+    ForkCyberRuntimeEngine.CALLBACK,
+    input.token,
   ]
 }
 

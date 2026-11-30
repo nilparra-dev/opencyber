@@ -41,7 +41,11 @@ export default Runtime.handler(
       backend,
       ...(wslProvided ? { wsl } : {}),
       ...(limaProvided ? { lima } : {}),
-      ...(network === undefined ? {} : { network: { kind: "scoped" as const, name: network } }),
+      ...(network === undefined
+        ? {}
+        : network === "engagement"
+          ? { network: { kind: "engagement" as const } }
+          : { network: { kind: "scoped" as const, name: network } }),
     })
     process.stdout.write(input.json ? JSON.stringify(result, null, 2) + "\n" : installText(result))
   }),

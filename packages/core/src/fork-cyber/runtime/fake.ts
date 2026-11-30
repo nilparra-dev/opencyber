@@ -4,6 +4,7 @@ import { Cause, Deferred, Effect, Exit, Schema } from "effect"
 import { ForkCyberCredentialOutput } from "../credential-output.js"
 import { ForkCyberStore } from "../store.js"
 import { ForkCyberRuntimeContract } from "./contract.js"
+import { ForkCyberRuntimeEngine } from "./engine.js"
 
 // Scripted outcome for one job. A handler can return one per call; otherwise `results` is consumed in order and the
 // default is a successful job with no output.
@@ -64,8 +65,18 @@ export function make(
   const config = configuration
   const policy = ForkCyberStore.digest(Buffer.from(JSON.stringify(config)))
   const states = shared(store, profile)
+  const networks = new Set<string>()
   let ensured = false
   let cursor = 0
+  const networkName = (owner: string) => ForkCyberRuntimeEngine.networkName(profile, owner)
+  const ensureNetwork = (owner: string) => {
+    if (config.network.kind !== "engagement")
+      return Effect.fail(new Error('The per-engagement network requires network: "engagement"'))
+    const name = networkName(owner)
+    const created = !networks.has(name)
+    networks.add(name)
+    return Effect.succeed({ name, created })
+  }
 
   const statusNow = (): ForkCyberRuntimeContract.RuntimeStatus => ({
     backend: "fake",
@@ -73,7 +84,8 @@ export function make(
     ready: ensured,
     daemon: "available",
     image: "available",
-    network: config.network.kind === "scoped" ? "available" : "none",
+    network:
+      config.network.kind === "scoped" ? "available" : config.network.kind === "engagement" ? "on_demand" : "none",
   })
   const jobs = (owner: string): readonly ForkCyberRuntimeContract.ActiveJob[] =>
     [...(states.get(owner) ?? [])].map((job) => ({
@@ -88,12 +100,30 @@ export function make(
       const active = [...(states.get(owner) ?? [])].filter(
         (job) => execution === undefined || job.execution === execution,
       )
-      if (active.length === 0) return Effect.succeed({ removed: [] as string[], evidence_preserved: true as const })
+      if (active.length === 0) {
+        const name = networkName(owner)
+        const network =
+          config.network.kind === "engagement" ? { name, removed: networks.delete(name) } : undefined
+        return Effect.succeed({
+          removed: [] as string[],
+          evidence_preserved: true as const,
+          ...(network === undefined ? {} : { network }),
+        })
+      }
       const remaining = [...(states.get(owner) ?? [])].filter((job) => !active.includes(job))
       if (remaining.length === 0) states.delete(owner)
       else states.set(owner, new Set(remaining))
+      const name = networkName(owner)
+      const network =
+        config.network.kind === "engagement"
+          ? { name, removed: remaining.length === 0 && networks.delete(name) }
+          : undefined
       return Effect.forEach(active, (job) => Deferred.succeed(job.stopped, undefined), { discard: true }).pipe(
-        Effect.as({ removed: active.map((job) => job.id), evidence_preserved: true as const }),
+        Effect.as({
+          removed: active.map((job) => job.id),
+          evidence_preserved: true as const,
+          ...(network === undefined ? {} : { network }),
+        }),
       )
     })
 
@@ -112,8 +142,16 @@ export function make(
         if (assessment.manifest.derived) return yield* Effect.fail(new Error("Kali requires an explicit engagement"))
         if (config.network.kind === "scoped" && ["host", "bridge", "none"].includes(config.network.name))
           return yield* Effect.fail(new Error("Use a dedicated scoped audit network"))
-        const budget = config.network.kind === "scoped" ? assessment.manifest.rules_of_engagement.network : undefined
-        if (config.network.kind === "scoped" && !budget)
+        if (input.callback && config.network.kind !== "engagement")
+          return yield* Effect.fail(
+            new Error('A runtime callback requires the per-engagement network: set network: "engagement"'),
+          )
+        if (input.callback)
+          return yield* Effect.fail(
+            new Error("The fake backend does not implement the runtime callback sidecar; use the real Docker lab"),
+          )
+        const budget = config.network.kind !== "none" ? assessment.manifest.rules_of_engagement.network : undefined
+        if (config.network.kind !== "none" && !budget)
           return yield* Effect.fail(
             new Error("Scoped Kali networking requires explicit network budgets in the engagement"),
           )
@@ -132,6 +170,7 @@ export function make(
             ),
           ),
         )
+        if (config.network.kind === "engagement") yield* ensureNetwork(owner)
         const current = states.get(owner)
         if (current && current.size > 0)
           return yield* Effect.fail(new Error("A Kali environment is already running for this engagement"))
@@ -309,8 +348,14 @@ export function make(
         checked: true as const,
         daemon: "available" as const,
         image: "available" as const,
-        network: config.network.kind === "scoped" ? ("available" as const) : ("none" as const),
+        network:
+          config.network.kind === "scoped"
+            ? ("available" as const)
+            : config.network.kind === "engagement"
+              ? ("on_demand" as const)
+              : ("none" as const),
       }),
+    network: ensureNetwork,
     run,
     stop,
     cleanup,

@@ -25,6 +25,20 @@ Create `opencyber-browser.jsonc` in the service's operator configuration directo
 
 The path is platform-specific. An absent or malformed file disables the tool. Project-local configuration does not select the executable. Chromium runs headless with its sandbox enabled; the operator must provide an environment where Chromium's sandbox works. Only selected OS variables reach the process; provider API keys are not inherited. Changing the executable after launch requires plugin/service reload.
 
+### CDP endpoint
+
+The operator may instead point the manager at an operator-provided browser sidecar:
+
+```jsonc
+{
+  "cdp": "http://browser-sidecar:9222",
+}
+```
+
+The value must be an absolute `http(s)` or `ws(s)` URL. The manager uses Playwright `connectOverCDP` and creates the same isolated contexts, so cookies, captured HTTP, scope checks, permissions and evidence are unchanged. The endpoint is operator configuration, never model input; changing it requires a plugin/service reload.
+
+OpenCyber does not ship or start a Chromium sidecar image in this phase. An operator can run a compatible Chromium container that shares the engagement network and record its endpoint here. A target behind WSL2, Lima or a VPN, and a real XSS run through such a sidecar, are gated and are not claimed. The host executable remains the fallback when the target is reachable from the host and that isolation is acceptable.
+
 Record an explicit engagement before using the browser. Native `cyber_browser` permission applies to the identity, and each outgoing captured request separately uses `http_request` permission and the current engagement scope. Reporting agents cannot operate identities. Ordinary browser tools, host shells and external plugins retain their own policies.
 
 ## Actions and evidence
@@ -103,6 +117,8 @@ On Ubuntu runners, the workflow installs an AppArmor profile permitting user nam
 The lab covers separate authenticated accounts, a broken access-control path, a healthy control, anonymous replay, duplicate cookies/localStorage checkpoints, screenshots, redirected/subresource capture, excluded redirects, unsupported WebSockets, request/decompression budgets and interruption. The Location suite covers optional activation and executor permission/role checks.
 
 Local validation used Bun 1.4.2 and Chromium 147 on Windows. All 120 tests passed across 12 Core files, with five existing Windows skips, including the real Chromium and Kali Docker suites. Root `bun run check` passed lint and all 35 typecheck tasks. The standalone compiled browser capture fixture also passed. This is not a full installed-CLI end-to-end test, and no external assessment targets were contacted.
+
+The B5 CDP path is schema-tested only. No real Chromium sidecar image, CDP attach, WSL2/VPN browser run or XSS-behind-those-networks result exists in this change. A skip is not a pass.
 
 Bun must externalize Playwright's unused optional `chromium-bidi/*` imports during binary compilation. The CLI build includes that narrow adjustment; Chromium CDP remains bundled. No public Server HttpApi or generated client changes are involved.
 

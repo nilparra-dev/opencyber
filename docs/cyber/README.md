@@ -11,7 +11,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, optional backends and exports |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
-| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman and Windows WSL2 backends, cosign identity, status and doctor, daemonless CI, publishing and rollback |
+| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2 and macOS Lima backends, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback |
 | [Tool reference](tools.md) | The 31 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
@@ -27,7 +27,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Coordination](coordination.md) | Durable tasks, hypotheses, coverage and role permissions |
 | [Approvals](approval.md) | R2 actions, operator prompts and refusal reasons |
 | [Credentials](credentials.md) | Brokered labels and credential custody |
-| [Network](network.md) | Destinations, exclusions, rates and byte budgets |
+| [Network](network.md) | Destinations, exclusions, rates, byte budgets, per-engagement network, runtime SSRF callback and browser CDP isolation |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |
 
 ## Web
