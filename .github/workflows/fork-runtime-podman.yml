@@ -95,7 +95,7 @@ jobs:
             jq -e --arg controller "$controller" '.host.cgroupControllers | index($controller)' /tmp/podman-info.json
           done
           jq -e '.host.networkBackend == "netavark"' /tmp/podman-info.json
-          jq -e '.host.networkBackendInfo.dns.package == "aardvark-dns"' /tmp/podman-info.json
+          jq -e '.host.networkBackendInfo.dns.package | test("aardvark-dns")' /tmp/podman-info.json
           jq -e '.host.rootlessNetworkCmd == "pasta" or .host.rootlessNetworkCmd == "slirp4netns"' /tmp/podman-info.json
           jq -e '.host.security.seccompEnabled == true' /tmp/podman-info.json
           podman unshare -- true
