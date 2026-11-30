@@ -41,6 +41,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           task_executions:
             yield* sql`SELECT * FROM cyber_task_execution WHERE owner = ${owner} ORDER BY task, execution`,
           task_evidence: yield* sql`SELECT * FROM cyber_task_evidence WHERE owner = ${owner} ORDER BY task, artifact`,
+          surface_assets: yield* sql`SELECT * FROM surface_asset WHERE owner = ${owner} ORDER BY id`,
+          surface_inputs: yield* sql`SELECT * FROM surface_input WHERE owner = ${owner} ORDER BY asset, location, name`,
+          surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
+          surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
+          surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
         }
       }),
@@ -82,8 +87,16 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               JOIN execution e ON e.owner = a.owner AND e.id = a.execution
               WHERE t.owner = f.owner AND t.finding = f.id AND e.session IN (SELECT value FROM json_each(${selected}))))
             ORDER BY f.id`,
+          // The attack surface graph is engagement-level shared context, like scope and notes. A session filter
+          // never narrows it; its rows carry no artifact bytes beyond the source artifact ID.
+          surface_assets: yield* sql`SELECT * FROM surface_asset WHERE owner = ${owner} ORDER BY id`,
+          surface_inputs: yield* sql`SELECT * FROM surface_input WHERE owner = ${owner} ORDER BY asset, location, name`,
+          surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
+          surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
+          surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
-          shared_context: "Engagement scope, notes and network budgets belong to the top-level engagement.",
+          shared_context:
+            "Engagement scope, notes, network budgets and the attack surface graph belong to the top-level engagement.",
         }
       }),
     )

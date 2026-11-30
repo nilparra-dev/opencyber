@@ -175,5 +175,5 @@ The fixture proves parser recall against a hand-derived ground truth. It does no
 - Authenticated areas, JavaScript without source maps, templates and scope-filtered services are gaps unless imported or listed with `unreached`.
 - There is no obligation compiler, coverage cell, authz matrix or model role in A1. `report.obligations` is always `not_compiled`.
 - Confidence describes how the asset was observed, not its exploitability. A candidate is not a target.
-- The operator archive export does not include ASG tables in A1. An owner purge removes them with the rest of that owner's data.
+- Portable `opencyber-archive-v2` and analysis exports include `surface_assets`, `surface_inputs`, `surface_edges`, `surface_ingests` and `surface_gaps`. Purge removes them with the rest of that owner's data. The analysis archive keeps the graph as engagement-level shared context and adds no raw source bytes.
 - Target names, paths and form options are untrusted data. They are recorded and returned as data, never executed.

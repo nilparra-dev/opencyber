@@ -540,6 +540,75 @@ test("list and gaps paginate with bounded limits and stable cursors", async () =
   )
 }, 15000)
 
+test("portable and analysis archives carry the ASG and purge leaves other owners untouched", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { store, assessment } = yield* laboratory
+        const result = capture(
+          yield* ingest(store, assessment, "openapi", "openapi.json", { unreached: ["authenticated area"] }),
+        )
+        yield* ingest(store, { ...assessment, owner: "other" }, "har", "har.json")
+        const archive = yield* store.exportArchive("owner")
+        expect(archive.format).toBe("opencyber-archive-v2")
+        expect(archive.surface_assets).toHaveLength(result.counts.assets)
+        expect(archive.surface_inputs).toHaveLength(result.counts.inputs)
+        expect(archive.surface_edges).toHaveLength(result.counts.edges)
+        expect(archive.surface_ingests).toHaveLength(1)
+        expect(archive.surface_gaps).toHaveLength(result.counts.gaps)
+        expect(archive.surface_assets.every((row) => row.owner === "owner")).toBe(true)
+        expect(
+          archive.surface_assets.some(
+            (row) => row.kind === "route" && row.locator === "POST https://api.northwind.test/v1/orders",
+          ),
+        ).toBe(true)
+        expect(
+          archive.surface_inputs.some((row) => row.location === "body" && row.name === "customer_id"),
+        ).toBe(true)
+        expect(archive.surface_edges.some((row) => row.kind === "handles")).toBe(true)
+        expect(archive.surface_ingests[0]).toMatchObject({ source: "openapi", artifact: result.artifact })
+        expect(JSON.parse(String(archive.surface_ingests[0]?.counts))).toEqual(result.counts)
+        expect(archive.surface_gaps[0]).toMatchObject({ reason: "unreached" })
+        const assetIDs = archive.surface_assets.map((row) => String(row.id))
+        expect(assetIDs).toEqual([...assetIDs].sort())
+        const inputKeys = archive.surface_inputs.map(
+          (row) => `${row.asset}\u0000${row.location}\u0000${row.name}`,
+        )
+        expect(inputKeys).toEqual([...inputKeys].sort())
+        const edgeKeys = archive.surface_edges.map(
+          (row) => `${row.from_asset}\u0000${row.to_asset}\u0000${row.kind}`,
+        )
+        expect(edgeKeys).toEqual([...edgeKeys].sort())
+        const ingestSeqs = archive.surface_ingests.map((row) => Number(row.seq))
+        expect(ingestSeqs).toEqual([...ingestSeqs].sort((left, right) => left - right))
+        const gapSeqs = archive.surface_gaps.map((row) => Number(row.seq))
+        expect(gapSeqs).toEqual([...gapSeqs].sort((left, right) => left - right))
+        const analysis = yield* store.analysisArchive("owner")
+        expect(analysis.format).toBe("opencyber-analysis-evidence-v1")
+        expect(analysis.surface_assets).toEqual(archive.surface_assets)
+        expect(analysis.surface_inputs).toEqual(archive.surface_inputs)
+        expect(analysis.surface_edges).toEqual(archive.surface_edges)
+        expect(analysis.surface_ingests).toEqual(archive.surface_ingests)
+        expect(analysis.surface_gaps).toEqual(archive.surface_gaps)
+        expect(analysis.shared_context).toContain("attack surface graph")
+        yield* store.purge("owner")
+        const purged = yield* store.exportArchive("owner")
+        expect(purged.surface_assets).toEqual([])
+        expect(purged.surface_inputs).toEqual([])
+        expect(purged.surface_edges).toEqual([])
+        expect(purged.surface_ingests).toEqual([])
+        expect(purged.surface_gaps).toEqual([])
+        const surviving = yield* store.exportArchive("other")
+        expect(surviving.surface_assets.length).toBeGreaterThan(0)
+        expect(surviving.surface_inputs.length).toBeGreaterThan(0)
+        expect(surviving.surface_edges.length).toBeGreaterThan(0)
+        expect(surviving.surface_ingests).toHaveLength(1)
+        expect(surviving.surface_gaps).toEqual([])
+      }),
+    ),
+  )
+}, 20000)
+
 test("the tool exposes list, get, gaps and report over the recorded graph", async () => {
   await Effect.runPromise(
     Effect.scoped(
