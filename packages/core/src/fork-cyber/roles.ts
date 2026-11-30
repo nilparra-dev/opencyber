@@ -36,6 +36,8 @@ const read = [
   "cyber_report",
   "cyber_surface_map",
   "cyber_obligations",
+  "cyber_interact",
+  "cyber_supply_chain",
 ]
 const observe = [
   ...read,
@@ -62,6 +64,7 @@ const assess = [
   "http_replay",
   "finding_retest",
   "cyber_browser",
+  "http_sequence",
   "kali_run",
   "kali_environment",
   "cyber_code_review",
@@ -70,7 +73,7 @@ const assess = [
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
-const web = ["http_replay", "cyber_browser", "finding_retest"]
+const web = ["http_replay", "cyber_browser", "http_sequence", "finding_retest"]
 const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directory"]
 
 export function tools(agent: string) {
@@ -78,7 +81,8 @@ export function tools(agent: string) {
   // The critic reads the engagement and records verdicts. It never confirms findings or touches a target.
   if (agent === "cyber-critic") return [...read, "cyber_critic"]
   if (agent === "cyber-report") return read
-  if (agent === "cyber-code-review") return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_directory"]
+  if (agent === "cyber-code-review")
+    return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_directory", "cyber_supply_chain"]
   if (agent === "cyber-enum") return enumerate
   if (agent === "cyber-recon") return observe
   if (agent === "cyber-exploit-web") return [...observe, ...web]

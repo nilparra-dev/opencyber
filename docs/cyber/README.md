@@ -18,7 +18,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
 | [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
 | [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and opt-in remote SSH backends, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback; the microVM tier is not implemented |
-| [Tool reference](tools.md) | The 38 native tools with their risk class per action and the guide for each |
+| [Tool reference](tools.md) | The 41 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides
@@ -42,6 +42,8 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | Guide | What it covers |
 | --- | --- |
 | [HTTP](http.md) | Request, replay, compare, scope, rate limits and evidence |
+| [HTTP sequence](http-sequence.md) | Leased web identities, cookie jar, multi-step extraction and assertions |
+| [Interact](interact.md) | OAST tokens, callbacks and polling |
 | [Browser](browser.md) | Isolated Chromium identities, checkpoints and traffic capture |
 | [Web validation](web-validation.md) | R2 validators, oracles and validation records |
 
@@ -67,3 +69,4 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Cloud](cloud.md) | Offline configuration review and live read-only inventory |
 | [Code review](code-review.md) | Source snapshots, SARIF import and SCA |
 | [Advisory](advisory.md) | Pinned advisory snapshots and matching rules |
+| [Supply chain](supply-chain.md) | Pinned OSV snapshots, CycloneDX SBOM, VEX and image inventories |

@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 38 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 41 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -22,8 +22,8 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_capabilities` | R0   | Diagnoses operator configuration and what each role can call, without touching targets.                 | [harness](harness.md#operator-workflow)     |
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
-| `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Confirmation needs a validation task. | [storage](storage.md)                       |
-| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. | [coordination](coordination.md), [coverage](coverage.md) |
+| `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Optional severity, CWE, CVSS, confidence, dedupe key and remediation. Confirmation needs a validation task. | [storage](storage.md)                       |
+| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. `format: "markdown"` returns a readable summary. | [coordination](coordination.md), [coverage](coverage.md) |
 
 ## Coverage
 
@@ -42,6 +42,8 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | Tool             | Risk                                                     | What it does                                                                                         | Guide                                      |
 | ---------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `http_request`   | R1                                                       | One HTTP(S) request inside scope. Every redirect is checked and the exact response bytes are stored. | [http](http.md)                     |
+| `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. | [http sequence](http-sequence.md)   |
+| `cyber_interact` | R0                                                       | Issues OAST tokens and polls recorded DNS, HTTP and SMTP callbacks. The operator listener records the callback. | [interact](interact.md)             |
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
 | `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
 | `http_discover`  | R1                                                       | Checks a fixed list of read-only paths, one GET each, and suppresses soft 404s.                      | [http](http.md)                     |
@@ -69,6 +71,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_binary`           | R0                                                                       | PE parsing with pefile and firmware signature scans with binwalk, in a network-disabled Kali job.                 | [binary](binary.md)           |
 | `cyber_cloud`            | `iam_analyze`, `iac_scan` R0. `inventory`, `config_audit`, `k8s_rbac` R1 | Offline IAM and Checkov analysis, and read-only GET requests to AWS S3 and Kubernetes RBAC endpoints.             | [cloud](cloud.md)             |
 | `cyber_container`        | `dockerfile_lint`, `runtime_review`, `image_scan` R0. `pull` R1          | Offline Dockerfile and `docker inspect` review, advisory matching, and pulling one image pinned by digest.        | [container](container.md)     |
+| `cyber_supply_chain`     | `osv`, `sbom`, `vex`, `image` R0                                | Offline OSV matching, CycloneDX SBOM, VEX statements and image inventory matching. | [supply chain](supply-chain.md) |
 | `cyber_local_validation` | R2                                                                       | Reproduces a reviewed fixture with a healthy and a candidate input in separate network-disabled Kali jobs.        | [approval](approval.md)       |
 
 ## Execution environment

@@ -34,6 +34,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           executions: yield* sql`SELECT * FROM execution WHERE owner = ${owner} ORDER BY started_at, id`,
           artifacts,
           findings: yield* sql`SELECT * FROM finding WHERE owner = ${owner} ORDER BY id`,
+          finding_metadata: yield* sql`SELECT * FROM finding_metadata WHERE owner = ${owner} ORDER BY finding`,
           evidence: yield* sql`SELECT * FROM finding_evidence WHERE owner = ${owner} ORDER BY finding, artifact`,
           finding_validation: yield* sql`SELECT * FROM finding_validation WHERE owner = ${owner} ORDER BY finding`,
           finding_reviews: yield* sql`SELECT * FROM finding_review WHERE owner = ${owner} ORDER BY finding, created_at, reviewer_session`,
@@ -59,6 +60,9 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           obligation_inputs:
             yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
           coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
+          interact_tokens: yield* sql`SELECT * FROM interact_token WHERE owner = ${owner} ORDER BY created_at, id`,
+          interact_callbacks: yield* sql`SELECT * FROM interact_callback WHERE owner = ${owner} ORDER BY seq`,
+          web_sessions: yield* sql`SELECT * FROM web_session WHERE owner = ${owner} ORDER BY label`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
         }
       }),
@@ -100,6 +104,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               JOIN execution e ON e.owner = a.owner AND e.id = a.execution
               WHERE t.owner = f.owner AND t.finding = f.id AND e.session IN (SELECT value FROM json_each(${selected}))))
             ORDER BY f.id`,
+          finding_metadata: yield* sql`SELECT * FROM finding_metadata WHERE owner = ${owner} ORDER BY finding`,
           // The attack surface graph is engagement-level shared context, like scope and notes. A session filter
           // never narrows it; its rows carry no artifact bytes beyond the source artifact ID.
           surface_assets: yield* sql`SELECT * FROM surface_asset WHERE owner = ${owner} ORDER BY id`,
@@ -112,6 +117,9 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           obligation_inputs:
             yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
           coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
+          interact_tokens: yield* sql`SELECT * FROM interact_token WHERE owner = ${owner} ORDER BY created_at, id`,
+          interact_callbacks: yield* sql`SELECT * FROM interact_callback WHERE owner = ${owner} ORDER BY seq`,
+          web_sessions: yield* sql`SELECT * FROM web_session WHERE owner = ${owner} ORDER BY label`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
           shared_context:
             "Engagement scope, notes, network budgets, the attack surface graph and compiled obligations belong to the top-level engagement.",
@@ -142,11 +150,15 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         yield* sql`DELETE FROM finding_retest WHERE owner = ${owner}`
         yield* sql`DELETE FROM finding_evidence WHERE owner = ${owner}`
         yield* sql`DELETE FROM finding_validation WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_metadata WHERE owner = ${owner}`
         yield* sql`DELETE FROM finding WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_task_evidence WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_task_execution WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_task_retry WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_task WHERE owner = ${owner}`
+        yield* sql`DELETE FROM interact_callback WHERE owner = ${owner}`
+        yield* sql`DELETE FROM interact_token WHERE owner = ${owner}`
+        yield* sql`DELETE FROM web_session WHERE owner = ${owner}`
         yield* sql`DELETE FROM artifact WHERE owner = ${owner}`
         yield* sql`DELETE FROM execution WHERE owner = ${owner}`
         yield* sql`DELETE FROM note WHERE owner = ${owner}`

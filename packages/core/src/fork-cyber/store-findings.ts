@@ -58,6 +58,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       rationale: string
       evidence: readonly string[]
       validation?: ForkCyberFindings.Validation
+      metadata?: ForkCyberFindings.Metadata
     },
   ) =>
     sql.withTransaction(
@@ -118,6 +119,14 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           )
         yield* sql`DELETE FROM finding_evidence WHERE owner = ${owner} AND finding = ${input.id}`
         yield* sql`DELETE FROM finding_validation WHERE owner = ${owner} AND finding = ${input.id}`
+        if (input.metadata)
+          yield* sql`INSERT INTO finding_metadata (owner, finding, severity, cwe, cvss, cvss_score, confidence, dedupe_key, remediation, references_json)
+            VALUES (${owner}, ${input.id}, ${input.metadata.severity ?? null}, ${input.metadata.cwe ?? null}, ${input.metadata.cvss ?? null},
+              ${input.metadata.cvss_score ?? null}, ${input.metadata.confidence ?? null}, ${input.metadata.dedupe_key ?? null},
+              ${input.metadata.remediation ?? null}, ${input.metadata.references ? JSON.stringify(input.metadata.references) : null})
+            ON CONFLICT(owner, finding) DO UPDATE SET severity = excluded.severity, cwe = excluded.cwe, cvss = excluded.cvss,
+              cvss_score = excluded.cvss_score, confidence = excluded.confidence, dedupe_key = excluded.dedupe_key,
+              remediation = excluded.remediation, references_json = excluded.references_json`
         if (input.status === "confirmed" && input.validation) {
           const task = yield* sql<{
             key: string
@@ -204,7 +213,8 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       }),
     )
   const findings = (owner: string, offset = 0) =>
-    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
+    sql`SELECT f.*, m.severity, m.cwe, m.cvss, m.cvss_score, m.confidence, m.dedupe_key, m.remediation, m.references_json,
+    (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
     (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
       'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
       'created_at', r.created_at)
@@ -214,9 +224,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
     (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
       WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
-    FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 25 OFFSET ${offset}`
+    FROM finding f LEFT JOIN finding_metadata m ON m.owner = f.owner AND m.finding = f.id
+    WHERE f.owner = ${owner} ORDER BY f.updated_at, f.id LIMIT 25 OFFSET ${offset}`
   const findingsPage = (owner: string, offset = 0) =>
-    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation,
+    sql`SELECT f.*, m.severity, m.cwe, m.cvss, m.cvss_score, m.confidence, m.dedupe_key, m.remediation, m.references_json,
+    (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation,
     (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
     (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
       'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
@@ -227,7 +239,8 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
     (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
       WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
-    FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 26 OFFSET ${offset}`.pipe(
+    FROM finding f LEFT JOIN finding_metadata m ON m.owner = f.owner AND m.finding = f.id
+    WHERE f.owner = ${owner} ORDER BY f.updated_at, f.id LIMIT 26 OFFSET ${offset}`.pipe(
       Effect.map((rows) => ForkCyberPagination.page(rows, offset)),
     )
   // A5 confirmed-reviews aggregate. The confirmation gate already refuses a confirmed finding without an
@@ -311,6 +324,9 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       COALESCE(json_extract(provenance, '$.operation_class'), 'unknown') AS operation_class, count(*) AS count
       FROM execution WHERE owner = ${owner} GROUP BY tool, status, termination, operation_class`
     const findings = yield* sql`SELECT status, count(*) AS count FROM finding WHERE owner = ${owner} GROUP BY status`
+    const findingsBySeverity = yield* sql`SELECT COALESCE(m.severity, 'unclassified') AS severity, count(*) AS count
+      FROM finding f LEFT JOIN finding_metadata m ON m.owner = f.owner AND m.finding = f.id
+      WHERE f.owner = ${owner} GROUP BY COALESCE(m.severity, 'unclassified') ORDER BY severity`
     const retries =
       yield* sql`SELECT r.predecessor, p.status AS predecessor_status, r.successor, s.status AS successor_status, r.reason
       FROM cyber_task_retry r JOIN cyber_task p ON p.owner = r.owner AND p.key = r.predecessor
@@ -403,6 +419,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       tasks,
       operations,
       findings,
+      findings_by_severity: findingsBySeverity,
       reviews: yield* reviewCoverage(owner),
       recovered_work: retries,
       validation_coverage: yield* Effect.gen(function* () {

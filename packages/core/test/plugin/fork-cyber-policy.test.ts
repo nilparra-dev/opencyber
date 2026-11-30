@@ -68,6 +68,8 @@ describe("fork-cyber mode tools", () => {
       "cyber_critic",
       "cyber_variants",
       "cyber_chain",
+      "cyber_interact",
+      "cyber_supply_chain",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(tools).not.toContain("http_request")
@@ -106,6 +108,9 @@ describe("fork-cyber mode tools", () => {
       "http_replay",
       "cyber_authz",
       "cyber_fuzz",
+      "http_sequence",
+      "cyber_interact",
+      "cyber_supply_chain",
       "finding_retest",
       "cyber_browser",
       "kali_run",

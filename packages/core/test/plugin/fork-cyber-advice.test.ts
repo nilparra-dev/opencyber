@@ -225,7 +225,7 @@ test("migration 15 opens an old database and applies the advice tables", async (
           database.run(`DROP TABLE ${table}`)
         database.run("PRAGMA user_version = 15")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 16 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 19 })
         expect((yield* store.notes(owner))[0]?.content).toBe("existing advice evidence")
         for (const table of ["finding_review", "finding_condition", "finding_variant", "finding_chain", "finding_chain_link"])
           expect(
