@@ -191,16 +191,17 @@ jobs:
           {
             echo "## Rootless Podman B2"
             echo ""
-            echo "- Engine: `podman $(podman --version)`"
+            version=$(podman --version)
             rootless=$(jq -r '.host.security.rootless // .host.rootless // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
             cgroup_version=$(jq -r '.host.cgroupVersion // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
             cgroup_manager=$(jq -r '.host.cgroupManager // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
             network_backend=$(jq -r '.host.networkBackend // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
             proven="${SCOPED_PROVEN:-unknown}"
-            echo "- Rootless: `${rootless}`"
-            echo "- Cgroup: `${cgroup_version}` / `${cgroup_manager}`"
-            echo "- Network backend: `${network_backend}`"
-            echo "- Scoped networking proven: `${proven}`"
+            echo "- Engine: $version"
+            echo "- Rootless: $rootless"
+            echo "- Cgroup: $cgroup_version / $cgroup_manager"
+            echo "- Network backend: $network_backend"
+            echo "- Scoped networking proven: $proven"
             echo "- Daemonless: Docker is stopped before the final conformance run."
           } >> "$GITHUB_STEP_SUMMARY"
 

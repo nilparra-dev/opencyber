@@ -326,8 +326,10 @@ export function createArgs(input: ForkCyberRuntimeEngine.CreateInput) {
     "128",
     "--ulimit",
     "nofile=1024:1024",
+    // Podman rejects uid/gid on tmpfs (containers/podman#29979). The container has one workload user, so a
+    // world-writable work tmpfs inside that single-tenant namespace preserves writability without a host mount.
     "--tmpfs",
-    `/work:rw,nosuid,nodev,${effective.executable_work ? "exec" : "noexec"},size=${effective.work_mb}m,mode=0700,uid=1000,gid=1000,notmpcopyup`,
+    `/work:rw,nosuid,nodev,${effective.executable_work ? "exec" : "noexec"},size=${effective.work_mb}m,mode=1777,notmpcopyup`,
     "--tmpfs",
     "/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777,notmpcopyup",
     "--shm-size",
