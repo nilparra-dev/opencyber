@@ -1,0 +1,135 @@
+{
+  "format": "opencyber-obligations-report-v1",
+  "compiled": true,
+  "total_obligations": 3,
+  "coverage": {
+    "totals": {
+      "applicable": 3,
+      "tested": 1,
+      "supported": 0,
+      "refuted": 1,
+      "observed": 0,
+      "inconclusive": 0,
+      "unknown": 2,
+      "blocked": 1,
+      "not_started": 1
+    },
+    "by_class": {
+      "authz_function": {
+        "applicable": 2,
+        "tested": 0,
+        "supported": 0,
+        "refuted": 0,
+        "observed": 0,
+        "inconclusive": 0,
+        "unknown": 2,
+        "blocked": 1,
+        "not_started": 1
+      },
+      "authz_object": {
+        "applicable": 1,
+        "tested": 1,
+        "supported": 0,
+        "refuted": 1,
+        "observed": 0,
+        "inconclusive": 0,
+        "unknown": 0,
+        "blocked": 0,
+        "not_started": 0
+      }
+    },
+    "cells": [
+      {
+        "asset": "fixture-api-items",
+        "locator": "GET https://fixture.test/items/{id}",
+        "label": "Items",
+        "class": "authz_object",
+        "applicable": 1,
+        "tested": 1,
+        "supported": 0,
+        "refuted": 1,
+        "observed": 0,
+        "inconclusive": 0,
+        "unknown": 0,
+        "blocked": 0,
+        "not_started": 0
+      },
+      {
+        "asset": "fixture-api-admin",
+        "locator": "GET https://fixture.test/admin",
+        "label": "Admin",
+        "class": "authz_function",
+        "applicable": 2,
+        "tested": 0,
+        "supported": 0,
+        "refuted": 0,
+        "observed": 0,
+        "inconclusive": 0,
+        "unknown": 2,
+        "blocked": 1,
+        "not_started": 1
+      }
+    ]
+  },
+  "rule_packs": [
+    {
+      "id": "fixture-rule-pack-v1",
+      "version": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "reviewed_by": "Fixture review",
+      "reviewed_at": "2026-11-30"
+    }
+  ],
+  "unknowns": {
+    "total": 2,
+    "by_reason": {
+      "blocked": 1,
+      "not_started": 1
+    },
+    "items": [
+      {
+        "seq": 2,
+        "owner": "fixture-owner",
+        "obligation": "fixture-obligation-bfla",
+        "asset": "fixture-api-admin",
+        "class": "authz_function",
+        "reason": "blocked",
+        "blocker": "No lower-privileged identity is declared for the admin route",
+        "next_action": "Add the lower role identity or record the operator's decision to keep this cell blocked",
+        "source": "execution",
+        "created_at": 1764547200000,
+        "locator": "GET https://fixture.test/admin",
+        "asset_label": "Admin"
+      },
+      {
+        "seq": 1,
+        "owner": "fixture-owner",
+        "obligation": "fixture-obligation-bfla-2",
+        "asset": "fixture-api-admin",
+        "class": "authz_function",
+        "reason": "not_started",
+        "blocker": "Obligation compiled but not executed",
+        "next_action": "Claim obligation:fixture-obligation-bfla-2 and run its recorded procedure.",
+        "source": "compiler",
+        "created_at": 1764547200000,
+        "locator": "GET https://fixture.test/admin",
+        "asset_label": "Admin"
+      }
+    ],
+    "offset": 0,
+    "limit": 25,
+    "has_more": false,
+    "next_offset": null
+  },
+  "limitations": [
+    "Coverage counts derive from compiled obligations and their cyber_task records. Applicable is not the whole attack surface.",
+    "Tested means the oracle returned supported, refuted or observed with accepted evidence. It is not proof that the asset is secure.",
+    "Unknown includes planned, claimed, running, blocked and inconclusive obligations. Hidden cells remain unknown."
+  ],
+  "reviews": {
+    "confirmed": 1,
+    "independently_supported": 1,
+    "missing_count": 0,
+    "missing": []
+  }
+}

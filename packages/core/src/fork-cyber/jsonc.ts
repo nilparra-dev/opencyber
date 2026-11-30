@@ -18,7 +18,11 @@ export type State<T> =
 
 // One JSONC reader for operator configuration. Values are validated once here, so callers receive typed data or a
 // path-qualified state and never re-check unknown input.
-export function read<T>(file: string, schema: Schema.Codec<T, unknown>): Effect.Effect<State<T>> {
+export function read<T>(
+  file: string,
+  schema: Schema.Codec<T, unknown>,
+  options?: { readonly onExcessProperty?: "ignore" | "error" },
+): Effect.Effect<State<T>> {
   return Effect.gen(function* () {
     const text = yield* Effect.tryPromise(() => Bun.file(file).text()).pipe(Effect.result)
     if (text._tag === "Failure") {
@@ -41,7 +45,7 @@ export function read<T>(file: string, schema: Schema.Codec<T, unknown>): Effect.
       }
     if (input !== null && typeof input === "object" && "enabled" in input && input.enabled === false)
       return { status: "disabled" as const, path: file }
-    const decoded = yield* Schema.decodeUnknownEffect(schema)(input).pipe(Effect.result)
+    const decoded = yield* Schema.decodeUnknownEffect(schema, options)(input).pipe(Effect.result)
     if (decoded._tag === "Failure")
       return {
         status: "invalid_schema" as const,

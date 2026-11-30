@@ -1,0 +1,22 @@
+id: opencyber-exposed-dotgit
+
+info:
+  name: Exposed .git/config
+  author: opencyber
+  severity: medium
+  description: Reads the well-known .git/config path and reports its presence. A match is an exposure observation, not a confirmed vulnerability.
+  tags: opencyber,exposure,git
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/config"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "[core]"
+      - type: status
+        status:
+          - 200

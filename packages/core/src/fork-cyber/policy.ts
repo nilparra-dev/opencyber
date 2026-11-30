@@ -28,6 +28,11 @@ const reviewTools = [
   "cyber_artifacts",
   "cyber_binary",
   "cyber_directory",
+  "cyber_surface_map",
+  "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
 ] as const
 
 const assessmentTools = [
@@ -58,12 +63,19 @@ const assessmentTools = [
   "cyber_container",
   "cyber_database",
   "http_replay",
+  "cyber_authz",
+  "cyber_fuzz",
   "finding_retest",
   "cyber_browser",
   "kali_run",
   "kali_environment",
   "cyber_code_review",
   "cyber_surface",
+  "cyber_surface_map",
+  "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
   "cyber_host",
   "cyber_local_validation",
 ] as const

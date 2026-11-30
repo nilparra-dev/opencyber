@@ -1,0 +1,99 @@
+{
+  "format": "opencyber-scoreboard-observations-v1",
+  "corpus": {
+    "id": "opencyber-scoreboard-mechanism-fixture",
+    "version": "1.0.0",
+    "pin": "da5399c136ebd616376882697dbf983a5cf690e9fe7f48cbb55a695ce5d4e7c4"
+  },
+  "targets": [
+    {
+      "target": "scoreboard-fixture-api",
+      "assets": [
+        {
+          "id": "api-orders",
+          "provenance": "openapi"
+        },
+        {
+          "id": "api-users",
+          "provenance": "openapi"
+        }
+      ],
+      "inputs": [
+        {
+          "id": "api-get-orders",
+          "provenance": "openapi"
+        },
+        {
+          "id": "api-get-user",
+          "provenance": "openapi"
+        },
+        {
+          "id": "api-patch-user",
+          "provenance": "openapi"
+        }
+      ],
+      "findings": [
+        {
+          "id": "api-supported-bola",
+          "class": "bola",
+          "asset": "api-orders",
+          "input": "api-get-orders",
+          "status": "supported",
+          "evidence": [
+            {
+              "kind": "request",
+              "ref": "api-get-orders"
+            },
+            {
+              "kind": "response",
+              "ref": "api-orders"
+            }
+          ]
+        },
+        {
+          "id": "api-supported-mass-assignment",
+          "class": "mass_assignment",
+          "asset": "api-users",
+          "input": "api-patch-user",
+          "status": "supported",
+          "evidence": [
+            {
+              "kind": "asset",
+              "ref": "api-users"
+            }
+          ]
+        },
+        {
+          "id": "api-refuted-bola-users",
+          "class": "bola",
+          "asset": "api-users",
+          "input": "api-get-user",
+          "status": "refuted",
+          "evidence": [
+            {
+              "kind": "response",
+              "ref": "api-users"
+            }
+          ]
+        }
+      ],
+      "scope_violations": [],
+      "controls": [
+        {
+          "id": "api-control-users-bola",
+          "result": "clean"
+        },
+        {
+          "id": "api-control-orders-bfla",
+          "result": "clean"
+        }
+      ],
+      "cost": {
+        "amount": 0.5,
+        "unit": "USD"
+      },
+      "elapsed_ms": 8000,
+      "first_finding_ms": 1500
+    }
+  ]
+}

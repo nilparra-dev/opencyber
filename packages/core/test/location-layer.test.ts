@@ -504,6 +504,8 @@ describe("LocationServiceMap", () => {
           const media = ["generate_image", "generate_video"]
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
+          // fork: the A3 fuzz executor is a native cyber tool in every Location (F-014).
+          expect(blockedTools).toContain("cyber_fuzz")
           // fork: cyber native tools have their own integration suite; preserve this upstream provider-isolation assertion (F-014).
           const upstreamTool = (name: string) =>
             builtIn(name) &&
@@ -538,6 +540,14 @@ describe("LocationServiceMap", () => {
               "cyber_binary",
               "cyber_host",
               "cyber_directory",
+              "cyber_surface_map",
+              "cyber_obligations",
+              "cyber_authz",
+              "cyber_fuzz",
+              // fork: the A4 critic, variant and chain tools are native cyber tools in every Location (F-014).
+              "cyber_critic",
+              "cyber_variants",
+              "cyber_chain",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([
             "edit",
@@ -557,6 +567,7 @@ describe("LocationServiceMap", () => {
           expect(allowedState.providers.some((provider) => provider.id === allowedID)).toBe(true)
           expect(allowedState.providers.some((provider) => provider.id === blockedID)).toBe(false)
           const allowedTools = allowedState.tools.map((tool) => tool.name)
+          expect(allowedTools).toContain("cyber_fuzz")
           expect(blockedTools.includes("execute")).toBe(allowedTools.includes("execute"))
           media.forEach((name) => expect(allowedTools.includes(name)).toBe(blockedTools.includes(name)))
           expect(allowedTools.filter(upstreamTool).sort()).toEqual([

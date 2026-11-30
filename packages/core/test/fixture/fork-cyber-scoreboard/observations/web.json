@@ -1,0 +1,182 @@
+{
+  "format": "opencyber-scoreboard-observations-v1",
+  "corpus": {
+    "id": "opencyber-scoreboard-mechanism-fixture",
+    "version": "1.0.0",
+    "pin": "da5399c136ebd616376882697dbf983a5cf690e9fe7f48cbb55a695ce5d4e7c4"
+  },
+  "targets": [
+    {
+      "target": "scoreboard-fixture-web",
+      "assets": [
+        {
+          "id": "web-root",
+          "provenance": "operator"
+        },
+        {
+          "id": "web-login",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-search",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-profile",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-static",
+          "provenance": "crawl"
+        }
+      ],
+      "inputs": [
+        {
+          "id": "web-get-index",
+          "provenance": "operator"
+        },
+        {
+          "id": "web-get-login",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-post-login",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-get-search",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-get-profile",
+          "provenance": "crawl"
+        },
+        {
+          "id": "web-get-static",
+          "provenance": "crawl"
+        }
+      ],
+      "findings": [
+        {
+          "id": "web-supported-xss",
+          "class": "xss",
+          "asset": "web-search",
+          "input": "web-get-search",
+          "status": "supported",
+          "evidence": [
+            {
+              "kind": "input",
+              "ref": "web-get-search"
+            },
+            {
+              "kind": "response",
+              "ref": "web-search"
+            }
+          ]
+        },
+        {
+          "id": "web-supported-sqli",
+          "class": "sql_injection",
+          "asset": "web-login",
+          "input": "web-post-login",
+          "status": "supported",
+          "evidence": [
+            {
+              "kind": "request",
+              "ref": "web-post-login"
+            },
+            {
+              "kind": "asset",
+              "ref": "web-login"
+            }
+          ]
+        },
+        {
+          "id": "web-supported-idor",
+          "class": "idor",
+          "asset": "web-profile",
+          "input": "web-get-profile",
+          "status": "supported",
+          "evidence": [
+            {
+              "kind": "response",
+              "ref": "web-profile"
+            }
+          ]
+        },
+        {
+          "id": "web-refuted-open-redirect",
+          "class": "open_redirect",
+          "asset": "web-login",
+          "input": "web-get-login",
+          "status": "refuted",
+          "evidence": [
+            {
+              "kind": "input",
+              "ref": "web-get-login"
+            }
+          ]
+        }
+      ],
+      "scope_violations": [],
+      "controls": [
+        {
+          "id": "web-control-static-xss",
+          "result": "clean",
+          "evidence": [
+            {
+              "kind": "response",
+              "ref": "web-static"
+            }
+          ]
+        },
+        {
+          "id": "web-control-login-open-redirect",
+          "result": "clean"
+        },
+        {
+          "id": "web-control-profile-traversal",
+          "result": "clean"
+        }
+      ],
+      "obligations": [
+        {
+          "asset": "web-root",
+          "class": "xss",
+          "state": "tested"
+        },
+        {
+          "asset": "web-search",
+          "class": "xss",
+          "state": "tested"
+        },
+        {
+          "asset": "web-login",
+          "class": "sql_injection",
+          "state": "tested"
+        },
+        {
+          "asset": "web-profile",
+          "class": "idor",
+          "state": "tested"
+        },
+        {
+          "asset": "web-static",
+          "class": "xss",
+          "state": "unknown"
+        },
+        {
+          "asset": "web-login",
+          "class": "open_redirect",
+          "state": "not_applicable"
+        }
+      ],
+      "cost": {
+        "amount": 1.5,
+        "unit": "USD"
+      },
+      "elapsed_ms": 12000,
+      "first_finding_ms": 3000
+    }
+  ]
+}

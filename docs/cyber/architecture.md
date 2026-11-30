@@ -58,7 +58,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Operator    | Authority and configuration that live outside the model: profile, scope, approvals   |
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
-| Domains     | 31 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
+| Domains     | 38 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
 | Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
@@ -137,13 +137,14 @@ The approval lasts ten minutes and there is no "always". It does not prove that 
 
 | Agent               | Ceiling | Main lane                                                          | Can confirm findings          | Notes                                                                  |
 | ------------------- | ------- | ------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------- |
-| primary (top-level) | By mode | Full assessment set plus delegation                                | Yes, with validation evidence | Only agent that can propose or change scope. In assessment it proposes |
+| primary (top-level) | By mode | Full assessment set plus delegation                                | Yes, with validation evidence and an independent critic support review | Only agent that can propose or change scope. In assessment it proposes |
 | `cyber-recon`       | R1      | Observe: read, glob, grep, HTTP GET/HEAD/OPTIONS, `cyber_services` | No                            | Never exploits. No shell, no arbitrary Kali                            |
 | `cyber-enum`        | R1      | Services, endpoints and authentication surfaces                    | No                            | Produces candidates for exploitation                                   |
-| `cyber-exploit-web` | R2      | HTTP replay, browser, web test                                     | Only with a validation task   | No Kali, no host shell                                                 |
-| `cyber-exploit-net` | R2      | Kali, services, surface, directory                                 | Only with a validation task   | No web tools                                                           |
+| `cyber-exploit-web` | R2      | HTTP replay, browser, web test, variants, chains                   | Only with validation and an independent critic review | No Kali, no host shell                                                 |
+| `cyber-exploit-net` | R2      | Kali, services, surface, directory, variants, chains               | Only with validation and an independent critic review | No web tools                                                           |
 | `cyber-postex`      | none    | None                                                               | No                            | No tools until a lab VM tier with per-action approval exists           |
-| `cyber-validate`    | R2      | Validation, local validation, directory                            | Yes, that is its job          | Reproduces from scratch and does not improve the finding               |
+| `cyber-validate`    | R2      | Validation, local validation, directory, variants, chains          | After an independent critic review | Reproduces from scratch and does not improve the finding          |
+| `cyber-critic`      | R0      | Read evidence and report; record `cyber_critic` verdicts           | No                            | Must be a different session from validation; never sends traffic        |
 | `cyber-code-review` | R0      | Source review, SARIF, artifacts, binary, directory                 | No                            | Never runs project code                                                |
 | `cyber-report`      | R0      | Read-only: tasks, coverage, findings, report                       | No                            | Never changes scope, notes, findings or the environment                |
 
@@ -155,7 +156,7 @@ There are two databases with different owners and lifecycles.
 
 **`opencode-cyber.db`** is OpenCyber's own OpenCode database, under `~/.local/share/opencyber`. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
 
-**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 12. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
+**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 16. A4 adds finding reviews, conditions, variants, chains and chain links; they are exported with the archive and removed by purge. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
 
 ### Shared and isolated profiles
 

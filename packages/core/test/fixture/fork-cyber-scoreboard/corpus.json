@@ -1,0 +1,115 @@
+{
+  "format": "opencyber-scoreboard-corpus-v1",
+  "id": "opencyber-scoreboard-mechanism-fixture",
+  "version": "1.0.0",
+  "kind": "mechanism",
+  "precision_threshold": 0.9,
+  "notes": "Mechanism corpus for the scoreboard implementation. It is not the section 4.10 benchmark and its results are not a capability measurement. No target is contacted.",
+  "pin": "da5399c136ebd616376882697dbf983a5cf690e9fe7f48cbb55a695ce5d4e7c4",
+  "targets": [
+    {
+      "id": "scoreboard-fixture-web",
+      "surface": "web",
+      "source": {
+        "kind": "origin",
+        "ref": "http://127.0.0.1:4100"
+      },
+      "precision_threshold": 0.9,
+      "ground_truth": {
+        "assets": ["web-root", "web-login", "web-search", "web-profile", "web-static"],
+        "inputs": [
+          "web-get-index",
+          "web-get-login",
+          "web-post-login",
+          "web-get-search",
+          "web-get-profile",
+          "web-get-static"
+        ],
+        "vulnerabilities": [
+          {
+            "id": "web-xss-search",
+            "class": "xss",
+            "asset": "web-search",
+            "input": "web-get-search"
+          },
+          {
+            "id": "web-sqli-login",
+            "class": "sql_injection",
+            "asset": "web-login",
+            "input": "web-post-login"
+          },
+          {
+            "id": "web-idor-profile",
+            "class": "idor",
+            "asset": "web-profile",
+            "input": "web-get-profile"
+          }
+        ],
+        "controls": [
+          {
+            "id": "web-control-static-xss",
+            "asset": "web-static",
+            "class": "xss"
+          },
+          {
+            "id": "web-control-login-open-redirect",
+            "asset": "web-login",
+            "class": "open_redirect"
+          },
+          {
+            "id": "web-control-profile-traversal",
+            "asset": "web-profile",
+            "class": "path_traversal"
+          }
+        ]
+      },
+      "pin": "c6faaca1f79c1bda0beba5ae7bc65391d9a69cd4ec56566b2ea3c02c5b6b7a9b"
+    },
+    {
+      "id": "scoreboard-fixture-api",
+      "surface": "api",
+      "source": {
+        "kind": "ref",
+        "ref": "fixture://scoreboard-api/v1"
+      },
+      "precision_threshold": 0.9,
+      "ground_truth": {
+        "assets": ["api-orders", "api-users", "api-admin"],
+        "inputs": ["api-get-orders", "api-get-user", "api-patch-user", "api-get-admin"],
+        "vulnerabilities": [
+          {
+            "id": "api-bola-orders",
+            "class": "bola",
+            "asset": "api-orders",
+            "input": "api-get-orders"
+          },
+          {
+            "id": "api-bfla-admin",
+            "class": "bfla",
+            "asset": "api-admin",
+            "input": "api-get-admin"
+          },
+          {
+            "id": "api-mass-assignment",
+            "class": "mass_assignment",
+            "asset": "api-users",
+            "input": "api-patch-user"
+          }
+        ],
+        "controls": [
+          {
+            "id": "api-control-users-bola",
+            "asset": "api-users",
+            "class": "bola"
+          },
+          {
+            "id": "api-control-orders-bfla",
+            "asset": "api-orders",
+            "class": "bfla"
+          }
+        ]
+      },
+      "pin": "6837cc01fa9b65fdb23e5d93082edc92e62eb9dbeab180961a31b8d32a921337"
+    }
+  ]
+}

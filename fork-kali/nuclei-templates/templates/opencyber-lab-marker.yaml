@@ -1,0 +1,22 @@
+id: opencyber-lab-marker
+
+info:
+  name: OpenCyber laboratory marker
+  author: opencyber
+  severity: info
+  description: Detects the explicit laboratory marker used by the OpenCyber A3 fixture. This is not a vulnerability check.
+  tags: opencyber,lab
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "OPENCYBER-FUZZ-MARKER"
+      - type: status
+        status:
+          - 200

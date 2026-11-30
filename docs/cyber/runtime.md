@@ -445,13 +445,15 @@ Legacy files keep working. Their digest and source fields are ignored, so a hand
 
 `.github/workflows/fork-runtime.yml` has three jobs:
 
-- `build` runs on pull requests and non-PR pushes: it builds `linux/amd64` locally with buildx, loads it, and runs the Kali, runtime, network and services labs with `OPENCYBER_TEST_KALI_IMAGE` set to the built image ID. It does not push.
+- `build` runs on pull requests and non-PR pushes: it builds `linux/amd64` locally with buildx, loads it, and runs the Kali, runtime, network and services labs with `OPENCYBER_TEST_KALI_IMAGE` set to the built image ID. With `OPENCYBER_TEST_FUZZ=1`, it also runs the fuzz image lab: version and template checks, Schemathesis against a loopback OpenAPI fixture, and Nuclei against a loopback marker. It does not push.
 - `publish` runs on non-PR pushes to `custom` and on manual dispatch from `custom`. Its permissions are `contents: read`, `packages: write`, `id-token: write` and `attestations: write`. It logs in to GHCR with `GITHUB_TOKEN`, builds `linux/amd64,linux/arm64` with SBOM and `provenance: mode=max`, pushes immutable SHA and `latest` tags, signs the pushed digest with cosign keyless, verifies it with the identity and issuer above, and writes the digest to the job summary and an artifact.
-- `verify` runs after publish with read-only permissions. It pulls the published digest, checks `RepoDigests`, re-runs the Kali and runtime labs against the published image, and runs `cosign verify` again.
+- `verify` runs after publish with read-only permissions. It pulls the published digest, checks `RepoDigests`, re-runs the Kali, runtime and fuzz labs against the published image, and runs `cosign verify` again.
 
 Pull-request jobs never receive package-write or OIDC permissions. The workflows pin action commits and set `persist-credentials: false` on checkout.
 
-The image is published as `ghcr.io/<owner>/opencyber-toolbox`. The `8` tag is a convenience label; jobs use the recorded digest, never a tag.
+Image version 9 contains the A3 fuzz tools: Schemathesis 3.39.16 in the venv, and Nuclei 3.11.1, `ffuf` 2.3.0 and `katana` 1.8.0 from Kali apt. The image also carries the curated `/opt/opencyber/nuclei-templates` set and `/opt/opencyber/fuzz-versions.txt`. See [fuzz](fuzz.md).
+
+The image is published as `ghcr.io/<owner>/opencyber-toolbox`. The `9` tag is a convenience label; jobs use the recorded digest, never a tag.
 
 ## Rollback
 
@@ -467,10 +469,11 @@ The installer pulls that digest, records its local image ID and replaces the con
 ## Limitations
 
 - B1-B5 implement Docker, Linux rootless Podman, Windows WSL2 Podman and macOS Lima Podman, plus the Docker per-engagement network, runtime SSRF callback and browser CDP attach path. A managed Chromium sidecar image and microVM or remote runners (B6) are not implemented.
-- The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the tool used for the real lifecycle was a local `python:3-slim` test image, not `opencyber-toolbox`. The toolbox image was not built, signed, published or pulled from GHCR during this change.
+- The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the B5 engagement/callback lab ran against a local Docker build of image 8, not `opencyber-toolbox`. Image 9 with the A3 fuzz tools was not built, signed, published or pulled from GHCR during this change.
 - The WSL2 installer requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro, and this change does not publish a signed rootfs artifact. A missing or invalid digest or detached signature is refused before import.
 - WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
 - The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped and per-engagement networking are refused for the same reasons as WSL2.
+- The B5 engagement network and callback sidecar ran against real Docker on this machine. Podman, WSL2 and Lima per-engagement networking, targets behind WSL2/Lima/VPN, external relays, a real Chromium sidecar/CDP attach and XSS/SSRF behind those networks were not executed and remain gated. `cyber_web_test` SSRF still uses its host listener.
 - Unit tests inject the Docker, Podman, WSL2, Lima and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, template mount validation, atomicity, status computation and the shared lifecycle through fake WSL2 and Lima Podman backends, not a real registry pull, signature, published rootfs, macOS VM or template install.
 - The Podman acceptance proof is `.github/workflows/fork-runtime-podman.yml`. Rootless scoped networking is unproven until its spike passes; by default the runtime refuses `kind: "scoped"` on Podman and `network: "none"` remains available. There is no scoped parity or byte-budget claim without that proof.
 - A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields. It is Docker-only.

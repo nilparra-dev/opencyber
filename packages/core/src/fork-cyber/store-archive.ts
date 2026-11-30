@@ -36,11 +36,29 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           findings: yield* sql`SELECT * FROM finding WHERE owner = ${owner} ORDER BY id`,
           evidence: yield* sql`SELECT * FROM finding_evidence WHERE owner = ${owner} ORDER BY finding, artifact`,
           finding_validation: yield* sql`SELECT * FROM finding_validation WHERE owner = ${owner} ORDER BY finding`,
+          finding_reviews: yield* sql`SELECT * FROM finding_review WHERE owner = ${owner} ORDER BY finding, created_at, reviewer_session`,
+          finding_conditions:
+            yield* sql`SELECT * FROM finding_condition WHERE owner = ${owner} ORDER BY finding, kind, predicate`,
+          finding_variants:
+            yield* sql`SELECT * FROM finding_variant WHERE owner = ${owner} ORDER BY finding, obligation`,
+          finding_chains: yield* sql`SELECT * FROM finding_chain WHERE owner = ${owner} ORDER BY created_at, id`,
+          finding_chain_links:
+            yield* sql`SELECT * FROM finding_chain_link WHERE owner = ${owner} ORDER BY chain, created_at`,
           task_retries: yield* sql`SELECT * FROM cyber_task_retry WHERE owner = ${owner} ORDER BY predecessor`,
           tasks: yield* sql`SELECT * FROM cyber_task WHERE owner = ${owner} ORDER BY key`,
           task_executions:
             yield* sql`SELECT * FROM cyber_task_execution WHERE owner = ${owner} ORDER BY task, execution`,
           task_evidence: yield* sql`SELECT * FROM cyber_task_evidence WHERE owner = ${owner} ORDER BY task, artifact`,
+          surface_assets: yield* sql`SELECT * FROM surface_asset WHERE owner = ${owner} ORDER BY id`,
+          surface_inputs: yield* sql`SELECT * FROM surface_input WHERE owner = ${owner} ORDER BY asset, location, name`,
+          surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
+          surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
+          surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
+          rule_packs: yield* sql`SELECT * FROM rule_pack ORDER BY id, version`,
+          obligations: yield* sql`SELECT * FROM obligation WHERE owner = ${owner} ORDER BY id`,
+          obligation_inputs:
+            yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
+          coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
         }
       }),
@@ -82,8 +100,21 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               JOIN execution e ON e.owner = a.owner AND e.id = a.execution
               WHERE t.owner = f.owner AND t.finding = f.id AND e.session IN (SELECT value FROM json_each(${selected}))))
             ORDER BY f.id`,
+          // The attack surface graph is engagement-level shared context, like scope and notes. A session filter
+          // never narrows it; its rows carry no artifact bytes beyond the source artifact ID.
+          surface_assets: yield* sql`SELECT * FROM surface_asset WHERE owner = ${owner} ORDER BY id`,
+          surface_inputs: yield* sql`SELECT * FROM surface_input WHERE owner = ${owner} ORDER BY asset, location, name`,
+          surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
+          surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
+          surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
+          rule_packs: yield* sql`SELECT * FROM rule_pack ORDER BY id, version`,
+          obligations: yield* sql`SELECT * FROM obligation WHERE owner = ${owner} ORDER BY id`,
+          obligation_inputs:
+            yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
+          coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
-          shared_context: "Engagement scope, notes and network budgets belong to the top-level engagement.",
+          shared_context:
+            "Engagement scope, notes, network budgets, the attack surface graph and compiled obligations belong to the top-level engagement.",
         }
       }),
     )
@@ -91,6 +122,21 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`INSERT INTO legacy_tombstone VALUES (${owner}) ON CONFLICT DO NOTHING`
+        // Advice rows reference findings and obligations, so they go before both.
+        yield* sql`DELETE FROM finding_chain_link WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_chain WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_variant WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_review WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_condition WHERE owner = ${owner}`
+        // Obligations and their unknowns must go before the surface assets and task rows they reference.
+        yield* sql`DELETE FROM coverage_unknown WHERE owner = ${owner}`
+        yield* sql`DELETE FROM obligation_input WHERE owner = ${owner}`
+        yield* sql`DELETE FROM obligation WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_edge WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_input WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_asset WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_gap WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_ingest WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_decision WHERE owner = ${owner}`
         yield* sql`DELETE FROM validation_approval WHERE owner = ${owner}`
         yield* sql`DELETE FROM finding_retest WHERE owner = ${owner}`

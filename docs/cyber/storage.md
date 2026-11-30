@@ -2,7 +2,7 @@
 
 The built-in cyber plugin stores its archive at `~/.local/share/opencyber/opencyber/evidence.sqlite` by default (the profile launcher keeps its own under the profile), outside the checkout and upstream session tables. The existing SQLite runtime adapter supplies the database, WAL and scoped connection lifetime. No new package dependencies or upstream database migrations are needed.
 
-[Phase 6](coordination.md) added tasks, hypotheses and execution-linked coverage. [CY-10](network.md) extends the archive to schema 4 with durable network byte reservations. Portable `opencyber-archive-v2` exports include coordination rows and a `network_budget` array; purge removes them too. Schema 5 adds operator approvals, finding validation and task successors. Exports also include `approvals`, `finding_validation` and `task_retries`. Schema 1/2/3/4 data migrates in place; previous confirmations become candidates with evidence retained and revision incremented. Earlier binaries reject schema 5. See [audit corrections](audit.md).
+[Phase 6](coordination.md) added tasks, hypotheses and execution-linked coverage. [CY-10](network.md) extends the archive to schema 4 with durable network byte reservations. Portable `opencyber-archive-v2` exports include coordination rows and a `network_budget` array; purge removes them too. Schema 5 adds operator approvals, finding validation and task successors. Exports also include `approvals`, `finding_validation` and `task_retries`. Schema 1/2/3/4 data migrates in place; previous confirmations become candidates with evidence retained and revision incremented. Earlier binaries reject schema 5. See [audit corrections](audit.md). The A1 attack surface graph adds `surface_assets`, `surface_inputs`, `surface_edges`, `surface_ingests` and `surface_gaps`; exports include them and purge removes them too. A2 adds `rule_pack`, `obligation`, `obligation_input` and the append-only `coverage_unknown` view inputs. A4 adds `finding_review`, `finding_condition`, `finding_variant`, `finding_chain` and `finding_chain_link` at schema 16; exports include them and purge removes them too. The current archive version is 16.
 
 An engagement archive belongs to a top-level Session ID. Descendants share it; unrelated sessions cannot retrieve or reference its artifacts through the cyber tools. This is tool-level separation within a local application, not an OS sandbox: an agent with unrestricted shell or file access can access the same user's files. The default install is already independent of the official `opencode` state; the optional launcher below adds a separate on-disk profile for engagements.
 
@@ -79,7 +79,7 @@ Windows/Bun 1.4.2 validation: the final Core regression run passed 95 tests acro
 
 ## Team review with Neon Postgres
 
-The local SQLite archive stays the source of truth. When a team needs a read-only review copy that several analysts can query, export the session with the `analysis` profile and load it into a private Neon Postgres branch. The analysis profile omits artifact bytes and carries the redacted views. Never import the raw `opencyber-archive-v2` export into a shared database, because it contains original artifact bytes.
+The local SQLite archive stays the source of truth. When a team needs a read-only review copy that several analysts can query, export the session with the `analysis` profile and load it into a private Neon Postgres branch. The analysis profile omits artifact bytes and carries the redacted views. Its `surface_*` arrays stay engagement-level shared context even when a session filter selects descendants; they contain no artifact bytes beyond source artifact IDs. Never import the raw `opencyber-archive-v2` export into a shared database, because it contains original artifact bytes.
 
 Export the engagement:
 
@@ -118,7 +118,7 @@ cross join lateral jsonb_to_recordset(r.payload->'analysis'->'evidence'->'findin
 select status, count(*) from opencyber_finding group by status;
 ```
 
-Use the same pattern for `notes`, `executions`, `tasks`, `task_evidence` and `network_budget` under `payload->'analysis'->'evidence'`. `payload->'analysis'->'children'` carries descendant traces and their redacted transcripts.
+Use the same pattern for `notes`, `executions`, `tasks`, `task_evidence`, `network_budget` and the `surface_*` arrays under `payload->'analysis'->'evidence'`. `payload->'analysis'->'children'` carries descendant traces and their redacted transcripts.
 
 Neon is the recommended managed Postgres for this mirror: a branch per engagement or CI review isolates imports, scale-to-zero fits sporadic review, and the serverless driver is the planned data layer for the team dashboard below. The branch is disposable; the local archive remains authoritative.
 

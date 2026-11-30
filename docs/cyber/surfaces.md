@@ -1,6 +1,6 @@
 # Phase 7 local surface workflows
 
-`cyber_surface` adds procedures and evidence-producing workflows for TLS, SSH, identity, AWS S3, Android APKs, ELF binaries, wireless captures and Modbus simulators. Existing local code review and TCP inventory remain available through their own tools. These are bounded starting workflows, with the supported checks and pending coverage below.
+`cyber_surface` adds procedures and evidence-producing workflows for TLS, SSH, identity, AWS S3, Android APKs, ELF binaries, wireless captures and Modbus simulators. Existing local code review and TCP inventory remain available through their own tools. These are bounded starting workflows, with the supported checks and pending coverage below. The inventory those workflows and their artifacts feed is the [attack surface graph](attack-surface.md), built statically by `cyber_surface_map`; authenticated areas and unimported services are recorded there as gaps.
 
 ## Service and resource scope
 
@@ -38,11 +38,11 @@ Cloud policies, APKs, binaries and PCAPs first need an explicit project file imp
 
 Imports require both `cyber_surface` and `read` permission, reject paths outside the project including escaping symlinks, and accept regular files of at most 2 MiB. The result includes an immutable source artifact ID and SHA-256. Subsequent analysis uses that engagement-owned artifact, rather than reading a mutable project path. Original bytes, parser reports, stdout/stderr, environment inventory, network policy and completed output IDs remain in the archive. Errors retain error evidence and never provide completed task evidence.
 
-Use image version 8 for the Docker labs:
+Use image version 9 for the Docker labs:
 
 ```sh
-docker build --tag opencyber-kali:8 fork-kali
-docker image inspect opencyber-kali:8 --format '{{.Id}}'
+docker build --tag opencyber-kali:9 fork-kali
+docker image inspect opencyber-kali:9 --format '{{.Id}}'
 ```
 
 Configure its immutable ID in `opencyber-kali.jsonc`, following [Kali setup](kali.md). TLS, SSH and Modbus require `network.kind = "scoped"`. APK, ELF and PCAP jobs always derive `network.kind = "none"` from the configured profile, so the same scoped profile can serve network and offline work without configuration changes. The image adds OpenSSH, binutils, GCC and Android packaging tools for reproducible labs, while retaining unprivileged Nmap. Package inventory records actual versions from the rolling repository.
@@ -102,7 +102,7 @@ The compiled smoke exercises reconnaissance, a candidate, separate validation wi
 From `packages/core`:
 
 ```sh
-export OPENCYBER_TEST_SURFACES_IMAGE="$(docker image inspect opencyber-kali:8 --format '{{.Id}}')"
+export OPENCYBER_TEST_SURFACES_IMAGE="$(docker image inspect opencyber-kali:9 --format '{{.Id}}')"
 bun test test/plugin/fork-cyber-surfaces.test.ts test/plugin/fork-cyber-integration.test.ts
 bun build --compile --format=esm --minify --bytecode test/fixture/fork-cyber-surfaces-smoke.ts --outfile /tmp/opencyber-surfaces-smoke
 cd /tmp
@@ -114,7 +114,7 @@ PowerShell sets the same environment variables with `$env:NAME = ...`. Without `
 The installed CLI delivery smoke uses a local deterministic protocol fixture with no provider credential, external target or model evaluation. It executes the real CLI, local service, tool registry, Kali inventory, candidate finding, task completion and coverage. Run from `packages/cli`:
 
 ```sh
-OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:8 --format '{{.Id}}')" bun script/fork-cyber-delivery.ts /path/to/opencyber
+OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:9 --format '{{.Id}}')" bun script/fork-cyber-delivery.ts /path/to/opencyber
 ```
 
 The script prints a retained isolated profile containing raw evidence and CLI output. Its temporary scope and configuration do not change the installed client's engagement data.

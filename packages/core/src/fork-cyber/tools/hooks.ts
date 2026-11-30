@@ -32,6 +32,11 @@ const administrative = new Set([
   "cyber_report",
   "cyber_credentials",
   "cyber_local_validation",
+  "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
+  "cyber_authz",
 ])
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
@@ -110,7 +115,16 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       if (outcome.decision === "deny") return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, outcome.reason))
       if (
         ForkCyberRoles.worker(event.agent) &&
-        ["http_request", "http_discover", "http_replay", "cyber_browser", "kali_run", "kali_environment"].includes(
+        [
+          "http_request",
+          "http_discover",
+          "http_replay",
+          "cyber_authz",
+          "cyber_fuzz",
+          "cyber_browser",
+          "kali_run",
+          "kali_environment",
+        ].includes(
           event.tool,
         )
       )

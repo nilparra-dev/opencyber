@@ -63,6 +63,11 @@ describe("fork-cyber mode tools", () => {
       "cyber_artifacts",
       "cyber_binary",
       "cyber_directory",
+      "cyber_surface_map",
+      "cyber_obligations",
+      "cyber_critic",
+      "cyber_variants",
+      "cyber_chain",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(tools).not.toContain("http_request")
@@ -99,12 +104,19 @@ describe("fork-cyber mode tools", () => {
       "cyber_container",
       "cyber_database",
       "http_replay",
+      "cyber_authz",
+      "cyber_fuzz",
       "finding_retest",
       "cyber_browser",
       "kali_run",
       "kali_environment",
       "cyber_code_review",
       "cyber_surface",
+      "cyber_surface_map",
+      "cyber_obligations",
+      "cyber_critic",
+      "cyber_variants",
+      "cyber_chain",
       "cyber_host",
       "cyber_local_validation",
     ])

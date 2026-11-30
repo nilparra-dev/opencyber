@@ -251,4 +251,160 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
       }),
     ),
   },
+  {
+    // Attack Surface Graph (coverage-runtime.md section 4.3). Assets and inputs merge by their deterministic
+    // identity; ingests and gaps are append-only history. No SQL newer than SQLite 3.39.4 is used.
+    version: 14,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_asset (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, locator TEXT NOT NULL,
+        label TEXT NOT NULL, provenance TEXT NOT NULL, confidence TEXT NOT NULL,
+        first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, attributes TEXT NOT NULL,
+        UNIQUE(owner, id), UNIQUE(owner, kind, locator))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_asset_kind ON surface_asset(owner, kind)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_asset_confidence ON surface_asset(owner, confidence)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_input (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, asset TEXT NOT NULL, location TEXT NOT NULL,
+        name TEXT NOT NULL, type TEXT NOT NULL, constraints TEXT NOT NULL, required INTEGER NOT NULL,
+        auth TEXT NOT NULL, ownership TEXT NOT NULL, sink TEXT NOT NULL, canonicalization TEXT NOT NULL,
+        provenance TEXT NOT NULL, confidence TEXT NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+        UNIQUE(owner, asset, location, name), UNIQUE(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_input_asset ON surface_input(owner, asset)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_input_confidence ON surface_input(owner, confidence)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_edge (
+        owner TEXT NOT NULL, from_asset TEXT NOT NULL, to_asset TEXT NOT NULL, kind TEXT NOT NULL,
+        provenance TEXT NOT NULL, confidence TEXT NOT NULL,
+        PRIMARY KEY(owner, from_asset, to_asset, kind),
+        FOREIGN KEY(owner, from_asset) REFERENCES surface_asset(owner, id),
+        FOREIGN KEY(owner, to_asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_edge_from ON surface_edge(owner, from_asset, kind)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_edge_to ON surface_edge(owner, to_asset, kind)`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_ingest (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, execution TEXT NOT NULL,
+        source TEXT NOT NULL, artifact TEXT, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL,
+        counts TEXT NOT NULL, created_at INTEGER NOT NULL)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_ingest_owner ON surface_ingest(owner, seq)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS surface_ingest_append_only BEFORE UPDATE ON surface_ingest
+        BEGIN SELECT RAISE(ABORT, 'surface ingests are append-only'); END`
+        yield* sql`CREATE TABLE IF NOT EXISTS surface_gap (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, source TEXT NOT NULL, asset TEXT,
+        reason TEXT NOT NULL, blocker TEXT NOT NULL, next_action TEXT NOT NULL, created_at INTEGER NOT NULL)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_gap_owner ON surface_gap(owner, seq)`
+        yield* sql`CREATE INDEX IF NOT EXISTS surface_gap_source ON surface_gap(owner, source, seq)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS surface_gap_append_only BEFORE UPDATE ON surface_gap
+        BEGIN SELECT RAISE(ABORT, 'surface gaps are append-only'); END`
+        yield* sql`PRAGMA user_version = 14`
+      }),
+    ),
+  },
+  {
+    // Obligation compiler and coverage (coverage-runtime.md sections 4.2 and 4.5; A2). Rule packs are global,
+    // reviewed manifests; obligations are owner-scoped and derive their state from cyber_task and its evidence.
+    // coverage_unknown is append-only history, and coverage_cell is a derived view. No SQL newer than 3.39.4.
+    version: 15,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS rule_pack (
+        id TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL, manifest TEXT NOT NULL,
+        reviewed_by TEXT NOT NULL, reviewed_at TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(id, version))`
+        yield* sql`CREATE TABLE IF NOT EXISTS obligation (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, asset TEXT NOT NULL,
+        rule_id TEXT NOT NULL, rule_version INTEGER NOT NULL, rule TEXT NOT NULL,
+        class TEXT NOT NULL, oracle TEXT NOT NULL, risk TEXT NOT NULL, phase TEXT NOT NULL,
+        priority INTEGER NOT NULL, equivalence_key TEXT NOT NULL, hypothesis TEXT NOT NULL,
+        procedure TEXT NOT NULL, created_at INTEGER NOT NULL, superseded_at INTEGER,
+        UNIQUE(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id),
+        FOREIGN KEY(rule_id, rule_version) REFERENCES rule_pack(id, version))`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_owner ON obligation(owner, priority, id)`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_asset ON obligation(owner, asset, class)`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_rule ON obligation(rule_id, rule_version)`
+        yield* sql`CREATE TABLE IF NOT EXISTS obligation_input (
+        owner TEXT NOT NULL, obligation TEXT NOT NULL, input TEXT NOT NULL,
+        PRIMARY KEY(owner, obligation, input),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id),
+        FOREIGN KEY(owner, input) REFERENCES surface_input(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_input_input ON obligation_input(owner, input)`
+        yield* sql`CREATE TABLE IF NOT EXISTS coverage_unknown (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, obligation TEXT, asset TEXT,
+        class TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK(reason IN ('not_started', 'blocked', 'inconclusive', 'control_failure')),
+        blocker TEXT NOT NULL, next_action TEXT NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('compiler', 'execution')), created_at INTEGER NOT NULL,
+        UNIQUE(owner, obligation, reason, blocker),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS coverage_unknown_owner ON coverage_unknown(owner, seq)`
+        yield* sql`CREATE INDEX IF NOT EXISTS coverage_unknown_obligation ON coverage_unknown(owner, obligation)`
+        // NULL columns are distinct in a UNIQUE table constraint, so IFNULL makes control-failure unknowns idempotent.
+        yield* sql`CREATE UNIQUE INDEX IF NOT EXISTS coverage_unknown_dedupe
+        ON coverage_unknown(owner, IFNULL(obligation, ''), reason, blocker)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS coverage_unknown_append_only BEFORE UPDATE ON coverage_unknown
+        BEGIN SELECT RAISE(ABORT, 'coverage unknowns are append-only'); END`
+        // A cell is derived: tested means the oracle returned supported, refuted or observed with evidence.
+        // unknown includes planned, claimed, running, blocked and inconclusive obligations.
+        yield* sql`CREATE VIEW IF NOT EXISTS coverage_cell AS
+        SELECT o.owner AS owner, o.asset AS asset, o.class AS class, COUNT(*) AS applicable,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome IN ('supported', 'refuted', 'observed') THEN 1 ELSE 0 END) AS tested,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'supported' THEN 1 ELSE 0 END) AS supported,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'refuted' THEN 1 ELSE 0 END) AS refuted,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'observed' THEN 1 ELSE 0 END) AS observed,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'inconclusive' THEN 1 ELSE 0 END) AS inconclusive,
+          SUM(CASE WHEN t.status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+          SUM(CASE WHEN t.status IS NULL OR t.status = 'pending' OR t.status = 'active' THEN 1 ELSE 0 END) AS not_started,
+          SUM(CASE WHEN t.status IS NULL OR t.status IN ('pending', 'active', 'blocked')
+            OR (t.status = 'completed' AND (t.outcome IS NULL OR t.outcome NOT IN ('supported', 'refuted', 'observed')))
+            THEN 1 ELSE 0 END) AS unknown
+        FROM obligation o
+        LEFT JOIN cyber_task t ON t.owner = o.owner AND t.key = 'obligation:' || o.id
+        WHERE o.superseded_at IS NULL
+        GROUP BY o.owner, o.asset, o.class`
+        yield* sql`PRAGMA user_version = 15`
+      }),
+    ),
+  },
+  {
+    // Model roles, variant analysis, chains and the critic (coverage-runtime.md sections 4.7 and 4.8; A4).
+    // Reviews bind to a store-computed subject, chains to ordered finding rows, and variants to compiled
+    // obligations. All SQL stays within SQLite 3.39.4.
+    version: 16,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_review (
+        owner TEXT NOT NULL, finding TEXT NOT NULL, subject TEXT NOT NULL,
+        verdict TEXT NOT NULL CHECK(verdict IN ('support', 'refute', 'inconclusive')),
+        reasons TEXT NOT NULL, control TEXT NOT NULL, control_evidence TEXT NOT NULL,
+        reviewer_session TEXT NOT NULL, reviewer_agent TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(owner, finding, subject, reviewer_session),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_review_finding ON finding_review(owner, finding, created_at)`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_condition (
+        owner TEXT NOT NULL, finding TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('precondition', 'postcondition')),
+        predicate TEXT NOT NULL, PRIMARY KEY(owner, finding, kind, predicate),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_condition_finding ON finding_condition(owner, finding, kind)`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_variant (
+        owner TEXT NOT NULL, finding TEXT NOT NULL, obligation TEXT NOT NULL, rule_id TEXT NOT NULL,
+        class TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(owner, finding, obligation),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id))`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_chain (
+        owner TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, PRIMARY KEY(owner, id))`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_chain_link (
+        owner TEXT NOT NULL, chain TEXT NOT NULL, from_finding TEXT NOT NULL, to_finding TEXT NOT NULL,
+        evidence TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(owner, chain, from_finding, to_finding),
+        FOREIGN KEY(owner, chain) REFERENCES finding_chain(owner, id),
+        FOREIGN KEY(owner, from_finding) REFERENCES finding(owner, id),
+        FOREIGN KEY(owner, to_finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_chain_link_chain ON finding_chain_link(owner, chain, created_at)`
+        yield* sql`PRAGMA user_version = 16`
+      }),
+    ),
+  },
 ]
