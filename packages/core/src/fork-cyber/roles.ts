@@ -35,11 +35,13 @@ const read = [
   "cyber_credentials",
   "cyber_report",
   "cyber_surface_map",
+  "cyber_obligations",
 ]
 const observe = [
   ...read,
   "http_request",
   "http_discover",
+  "cyber_authz",
   "cyber_services",
   "cyber_artifacts",
   "cyber_binary",

@@ -27,7 +27,14 @@ type IngestCapture = {
   bytes: number
   counts: { assets: number; inputs: number; edges: number; gaps: number; new_gaps: number; created: number; merged: number }
   gaps: ReadonlyArray<{ reason: string; blocker: string }>
-  obligations: "not_compiled"
+  obligations: {
+    format: string
+    compiled: boolean
+    total: number
+    tested: number
+    by_class: Record<string, number>
+    rule_packs: Array<{ id: string; version: number; sha256: string }>
+  }
 }
 type ListCapture = {
   items: Array<{ id: string; kind: string; locator: string; provenance: string; confidence: string }>
@@ -96,7 +103,7 @@ async function text(file: string) {
   return Bun.file(path.join(fixture, file)).text()
 }
 
-test("migration 14 creates the attack surface graph and preserves existing rows", async () => {
+test("migrations 14 and 15 create the attack surface graph and obligations and preserve existing rows", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -113,10 +120,14 @@ test("migration 14 creates the attack surface graph and preserves existing rows"
           database.run(`DROP TABLE ${table}`)
         database.run("PRAGMA user_version = 13")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 14 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 15 })
         expect((yield* store.notes("owner"))[0]?.content).toBe("existing evidence")
         expect(listing(yield* store.asg.list("owner"))).toMatchObject({ items: [], has_more: false, next_cursor: null })
-        expect((yield* store.asg.report("owner")).obligations).toBe("not_compiled")
+        expect((yield* store.asg.report("owner")).obligations).toMatchObject({
+          compiled: false,
+          total: 0,
+          rule_packs: [],
+        })
       }),
     ),
   )
@@ -478,7 +489,7 @@ test("parser gaps cover unsupported versions, missing servers, unresolved refs a
     expect(truncated.graph.gaps.map((item) => item.reason)).toContain("truncated")
 })
 
-test("report counts documentation coverage and says obligations are not compiled", async () => {
+test("report counts documentation coverage and the compiled obligation summary", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -501,7 +512,7 @@ test("report counts documentation coverage and says obligations are not compiled
         expect(captured.coverage.documented_route_ratio).toBeCloseTo(13 / 27, 10)
         expect(captured.coverage.documented_input_ratio).toBeCloseTo(33 / 48, 10)
         expect(captured.ingests.count).toBe(4)
-        expect(captured.obligations).toBe("not_compiled")
+        expect(captured.obligations).toMatchObject({ compiled: false, total: 0 })
         expect((yield* store.asg.report("owner")).gaps.total).toBe(0)
       }),
     ),
@@ -632,7 +643,7 @@ test("the tool exposes list, get, gaps and report over the recorded graph", asyn
         expect(gaps.items.map((item) => item.reason)).toContain("unreached")
         const summary = report(yield* ForkCyberSurfaceMapTools.run(store, assessment, { action: "report" }))
         expect(summary.coverage.total_routes).toBe(13)
-        expect(summary.obligations).toBe("not_compiled")
+        expect(summary.obligations).toMatchObject({ compiled: false, total: 0 })
       }),
     ),
   )
@@ -656,7 +667,10 @@ test("one execution and source artifact are recorded per ingest with completion 
         expect(source.media_type).toBe("application/json")
         const output = yield* store.readArtifact("owner", result.evidence)
         expect(output.status).toBe("completed")
-        expect(JSON.parse(output.bytes.toString())).toMatchObject({ counts: result.counts, obligations: "not_compiled" })
+        expect(JSON.parse(output.bytes.toString())).toMatchObject({
+          counts: result.counts,
+          obligations: { compiled: false, total: 0 },
+        })
         const ingests = (yield* store.asg.ingests("owner")).items
         expect(ingests).toHaveLength(1)
         expect(ingests[0]).toMatchObject({

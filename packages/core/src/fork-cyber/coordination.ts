@@ -142,9 +142,56 @@ export function make(sql: SqlClient.SqlClient) {
     const task = ForkCyberRoles.worker(actor.agent) ? yield* requireClaim(actor) : (yield* active(actor))[0]?.key
     if (task) yield* sql`INSERT INTO cyber_task_execution VALUES (${actor.owner}, ${task}, ${execution})`
   })
-  const run = Effect.fn(function* (actor: Actor, input: typeof Action.Type) {
+  type CreateInput = {
+    key: string
+    asset: string
+    procedure: string
+    phase: ForkCyberRoles.Phase
+    hypothesis?: string
+  }
+  // The obligation compiler writes its deterministic tasks through this same insert, so there is one claim
+  // mechanism and one conflict rule. Model-created tasks cannot use the reserved prefix (see run below).
+  const insertTask = Effect.fnUntraced(function* (owner: string, input: CreateInput) {
+    if (input.phase === "cyber-validate" && !input.hypothesis)
+      return yield* Effect.fail(new Error("Validation tasks require an explicit hypothesis"))
+    const inserted =
+      yield* sql`INSERT INTO cyber_task(owner, key, asset, procedure, phase, hypothesis, status, created_at, updated_at)
+      VALUES (${owner}, ${input.key}, ${input.asset}, ${input.procedure}, ${input.phase}, ${input.hypothesis ?? null}, 'pending', ${Date.now()}, ${Date.now()})
+      ON CONFLICT(owner, key) DO NOTHING RETURNING key`
+    const rows = yield* sql`SELECT * FROM cyber_task WHERE owner = ${owner} AND key = ${input.key}`
+    if (
+      rows[0]?.asset !== input.asset ||
+      rows[0]?.procedure !== input.procedure ||
+      rows[0]?.phase !== input.phase ||
+      rows[0]?.hypothesis !== (input.hypothesis ?? null)
+    )
+      return yield* Effect.fail(new Error("Task key already describes different work; read the existing task"))
+    return { created: inserted.length === 1, task: rows[0]! }
+  })
+  const reserved = (key: string) => key.startsWith("obligation:")
+  const reserveCreate = Effect.fn(function* (owner: string, input: CreateInput) {
+    if (!reserved(input.key))
+      return yield* Effect.fail(new Error("Reserved task creation is limited to compiled obligations"))
+    return yield* insertTask(owner, input)
+  })
+  const run = Effect.fn(function* (actor: Actor, input: typeof Action.Type, options: { reserved?: boolean } = {}) {
     if (input.action === "list") return yield* listPage(actor.owner, input.offset)
     if (input.action === "get") return yield* get(actor.owner, input.key, input.offset)
+    // Obligation tasks are compiled, reserved and completed through cyber_obligations. A model-created task with
+    // this prefix could otherwise impersonate coverage work or bypass the authz summary gate on completion.
+    if (!options.reserved && reserved(input.key))
+      return yield* Effect.fail(
+        new ForkCyberDiagnostics.Failure({
+          category: "capability",
+          operation: `cyber_tasks.${input.action}`,
+          message: "Obligation tasks are reserved for the obligation compiler",
+          target_started: false,
+          effects: "not_started",
+          recovery:
+            "Use cyber_obligations to compile, claim, complete or block an obligation. cyber_tasks only reads them.",
+          details: { task: input.key },
+        }),
+      )
     if (actor.agent === "cyber-report") return yield* Effect.fail(new Error("The reporting agent can only read tasks"))
     if (input.action === "handoff")
       return yield* sql.withTransaction(
@@ -173,19 +220,7 @@ export function make(sql: SqlClient.SqlClient) {
         }),
       )
     if (input.action === "create") {
-      if (input.phase === "cyber-validate" && !input.hypothesis)
-        return yield* Effect.fail(new Error("Validation tasks require an explicit hypothesis"))
-      yield* sql`INSERT INTO cyber_task(owner, key, asset, procedure, phase, hypothesis, status, created_at, updated_at)
-        VALUES (${actor.owner}, ${input.key}, ${input.asset}, ${input.procedure}, ${input.phase}, ${input.hypothesis ?? null}, 'pending', ${Date.now()}, ${Date.now()})
-        ON CONFLICT(owner, key) DO NOTHING`
-      const rows = yield* sql`SELECT * FROM cyber_task WHERE owner = ${actor.owner} AND key = ${input.key}`
-      if (
-        rows[0]?.asset !== input.asset ||
-        rows[0]?.procedure !== input.procedure ||
-        rows[0]?.phase !== input.phase ||
-        rows[0]?.hypothesis !== (input.hypothesis ?? null)
-      )
-        return yield* Effect.fail(new Error("Task key already describes different work; read the existing task"))
+      yield* insertTask(actor.owner, input)
       return yield* get(actor.owner, input.key)
     }
     if (input.action === "claim") {
@@ -496,5 +531,6 @@ export function make(sql: SqlClient.SqlClient) {
     coveragePage,
     eligible,
     validationEvidence,
+    createReserved: reserveCreate,
   }
 }

@@ -15,6 +15,7 @@ import { ForkCyberStoreMigrations } from "./store-migrations.js"
 import { ForkCyberStoreCredentials } from "./store-credentials.js"
 import { ForkCyberStoreFindings } from "./store-findings.js"
 import { ForkCyberStoreAsg } from "./store-asg.js"
+import { ForkCyberStoreObligations } from "./store-obligations.js"
 import { ForkCyberStoreArchive } from "./store-archive.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
@@ -325,7 +326,8 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
 
   const credentials = ForkCyberStoreCredentials.make(sql)
   const findings = ForkCyberStoreFindings.make(sql, { coordination, readArtifact, executionsPage })
-  const asg = ForkCyberStoreAsg.make(sql)
+  const obligations = ForkCyberStoreObligations.make(sql, { coordination })
+  const asg = ForkCyberStoreAsg.make(sql, { obligations: obligations.summary })
   const archive = ForkCyberStoreArchive.make(sql, { digest, manifest })
   return {
     decision: credentials.decision,
@@ -343,6 +345,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     retests: findings.retests,
     findingRecord: findings.findingRecord,
     asg,
+    obligations,
     manifest,
     saveManifest,
     approvedManifest,
