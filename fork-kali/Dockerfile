@@ -40,7 +40,7 @@ COPY --from=builder /opt/opencyber/rules/semgrep /opt/opencyber/rules/semgrep
 COPY nuclei-templates /opt/opencyber/nuclei-templates
 RUN dpkg-query -W -f='${Package} ${Version}\n' ffuf katana nuclei > /opt/opencyber/fuzz-versions.txt && \
     printf 'schemathesis %s\n' "$(sed -n 's/^schemathesis==//p' /opt/opencyber/pip-freeze.txt)" >> /opt/opencyber/fuzz-versions.txt && \
-    nuclei -validate -duc -nc -t /opt/opencyber/nuclei-templates > /opt/opencyber/nuclei-validation.txt 2>&1 && \
+    nuclei -validate -duc -nc -t /opt/opencyber/nuclei-templates/templates > /opt/opencyber/nuclei-validation.txt 2>&1 && \
     chmod 0644 /opt/opencyber/fuzz-versions.txt /opt/opencyber/nuclei-validation.txt
 # The workload runs as UID/GID 1000. Without an account for it, Python pwd lookups fail and binwalk extraction aborts.
 RUN groupadd --gid 1000 opencyber && useradd --uid 1000 --gid 1000 --home-dir /work --no-create-home --shell /usr/sbin/nologin opencyber

@@ -141,7 +141,7 @@ Oracle:
 
 ```
 nuclei -target <target>
-  -t /opt/opencyber/nuclei-templates
+  -t /opt/opencyber/nuclei-templates/templates
   -jsonl -o /work/nuclei.jsonl
   -rl <limits.max_rps>
   -timeout <derived, 1 to 30 seconds>
@@ -298,7 +298,7 @@ Image version 9 adds:
 | `katana` | 1.8.0 | Kali rolling apt | installed for later phases, not invoked by `cyber_fuzz` |
 
 The build records the package versions in `/opt/opencyber/fuzz-versions.txt`, copies
-`fork-kali/nuclei-templates` to `/opt/opencyber/nuclei-templates`, and runs `nuclei -validate` over it. The
+`fork-kali/nuclei-templates` to `/opt/opencyber/nuclei-templates`, and runs `nuclei -validate` over `templates/`. The
 curated template manifest is the template-set contract. A broken template fails the image, not a job.
 
 `ffuf` and `katana` are not on the `kali_run` allowlist and are not exposed as model commands.

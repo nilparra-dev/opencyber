@@ -4,8 +4,8 @@
   "reviewed_by": "OpenCyber security review",
   "reviewed_at": "2026-11-30",
   "templates": [
-    "opencyber-lab-marker.yaml",
-    "exposed-dotgit.yaml"
+    "templates/opencyber-lab-marker.yaml",
+    "templates/exposed-dotgit.yaml"
   ],
   "methods": ["GET"],
   "limits": [
