@@ -9,6 +9,17 @@ const integer = (minimum: number, maximum: number) =>
 export const FileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/))
 export const Config = Schema.Struct({
   image: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
+  // A managed installation records the signed registry digest and reference next to the local image ID.
+  digest: Schema.optional(Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))),
+  source: Schema.optional(
+    Schema.String.check(
+      Schema.makeFilter<string>(
+        (value) =>
+          ForkCyberScope.imageReference(value) !== undefined ||
+          "Expected a registry host, repository and sha256 digest, without a tag",
+      ),
+    ),
+  ),
   network: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("none") }),
     Schema.Struct({

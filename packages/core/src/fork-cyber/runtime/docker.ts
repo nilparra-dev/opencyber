@@ -150,6 +150,8 @@ export function make(
                   ? "validation"
                   : "unknown",
               image: config.image,
+              ...(config.digest === undefined ? {} : { image_digest: config.digest }),
+              ...(config.source === undefined ? {} : { image_source: config.source }),
               policy: config,
               scope: assessment.manifest,
             },

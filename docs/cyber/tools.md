@@ -66,6 +66,8 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `kali_run`         | R1   | Runs an allowlisted binary in a Kali Docker job. Other binaries, shells and interpreters are refused. | [kali](kali.md), [network controls](network.md) |
 | `kali_environment` | R0   | Shows this engagement's Kali containers, or stops them and clears stale locks.                        | [kali](kali.md)                                        |
 
+The toolbox image is installed and verified by the operator with `opencyber runtime install`; the model cannot choose the image, digest, signature or backend. See the [signed runtime](runtime.md).
+
 ## Errors
 
 Every cyber tool reports failures with one of seven categories: `not_configured`, `invalid_input`, `outside_scope`, `target_unreachable`, `budget_exceeded`, `tool_failure` and `refused_by_policy`. Each category has a recovery step in `packages/core/src/fork-cyber/diagnostics.ts`. The specific cause is in `kind`.

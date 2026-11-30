@@ -6,26 +6,38 @@ The implementation uses a fresh container per job, associated with the top-level
 
 ## Runtime interface
 
-Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`) and delegates to the default Docker adapter in `runtime/docker.ts`. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are unchanged; `opencyber-kali.jsonc` is still the configuration file.
+Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`) and delegates to the default Docker adapter in `runtime/docker.ts`. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are unchanged.
+
+Phase B1 adds the managed configuration in [runtime](runtime.md). `opencyber-runtime.jsonc` records the signed registry digest, the local image ID and the cosign keyless signature; the manager receives the local image ID and copies the digest and reference into execution provenance. An installation with only `opencyber-kali.jsonc` still works as a legacy, unmanaged configuration.
 
 `runtime/fake.ts` is an in-memory backend for tests and future adapters. It never spawns a process and needs no Docker. It mirrors the manager contract: idempotent `ensure`, per-owner single-job admission, stdout/stderr and declared-file evidence, `stop` scoped to one owner, and idle `shutdown`. Select it explicitly with `ForkCyberKali.manager(store, profile, config, { backend: "fake" })`; it is never the default. A fake result proves the interface and manager-level behavior, not container isolation, cgroups or network enforcement, which still require the Docker suite. Contract checks live in `packages/core/test/plugin/fork-cyber-runtime.test.ts`; its Docker half follows the same `OPENCYBER_TEST_KALI_IMAGE` opt-in.
 
-## Build and enable
+## Install and enable
 
-Use Docker with Linux containers and a Docker CLI accessible to the OpenCyber service. Build from the repository root:
+Use Docker with Linux containers and a Docker CLI accessible to the OpenCyber service. The operator installs the signed image with the runtime command; there is no image-ID edit:
 
-```sh
-docker build --tag opencyber-kali:6 fork-kali
-docker image inspect opencyber-kali:6 --format '{{.Id}}'
+```bash
+opencyber runtime install \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>
+opencyber runtime doctor
 ```
 
-Version 6 adds pinned analyzers for the typed tools: Semgrep 1.178.0 and Checkov 3.3.26 in `/opt/opencyber/venv`, with their versions in `/opt/opencyber/pip-freeze.txt`; the `python3-pefile` and `binwalk` packages from the Kali repository. Semgrep reads only the curated rules in `fork-kali/rules/semgrep`, which the build validates. The rules are a small reviewed set, not the full public rule registry, so an empty result does not prove that no weakness exists.
+See [signed runtime](runtime.md) for the signature identity, configuration format, rollback and limitations. For development or a laboratory build, the multi-stage recipe still builds locally:
+
+```sh
+docker build --tag opencyber-kali:8 fork-kali
+docker image inspect opencyber-kali:8 --format '{{.Id}}'
+```
+
+Version 8 adds pinned analyzers for the typed tools: Semgrep 1.178.0 and Checkov 3.3.26 in `/opt/opencyber/venv`, built in a separate stage and copied into the final image. Their versions are in `/opt/opencyber/pip-freeze.txt`; the `python3-pefile` and `binwalk` packages come from the Kali repository. Semgrep reads only the curated rules in `fork-kali/rules/semgrep`, which the build validates. The rules are a small reviewed set, not the full public rule registry, so an empty result does not prove that no weakness exists.
 
 The Dockerfile pins the official Kali base by digest. Its package repository is rolling, so a rebuild can install newer package versions. The resulting image ID and `/opt/opencyber/packages.txt` identify what actually ran; this is not a claim of bit-for-bit reproducible builds. Keep/export the built image if exact replay matters. The initial selection includes curl, nmap, DNS utilities, sqlmap, Python, jq, ripgrep and OpenSSL. Installed is not the same as allowed: `kali_run` runs only the binaries listed in [Binary allowlist and typed wrappers](#binary-allowlist-and-typed-wrappers). Extend the Dockerfile deliberately; the base image does not contain every Kali tool.
 
-Image version 3 removes Nmap's packaged file capabilities so it can run under the existing capability-free workload. The [TCP inventory module](services.md) invokes the underlying binary with `--unprivileged`; arbitrary privileged/raw scans remain unavailable.
+The recipe removes Nmap's packaged file capabilities so it can run under the existing capability-free workload. The [TCP inventory module](services.md) invokes the underlying binary with `--unprivileged`; arbitrary privileged/raw scans remain unavailable.
 
-Create `opencyber-kali.jsonc` in the service's operator configuration directory, `Global.config`. With the optional profile launcher this is that profile's configuration directory. This file is not loaded from the assessed project's `.opencode` directory. Replace the sample image value with the full local ID printed above:
+The installer writes `opencyber-runtime.jsonc` in the service's operator configuration directory, `Global.config`. With the optional profile launcher this is that profile's configuration directory. Neither file is loaded from the assessed project's `.opencode` directory.
+
+A legacy installation keeps its existing `opencyber-kali.jsonc` in the same directory:
 
 ```jsonc
 {
@@ -38,7 +50,9 @@ Create `opencyber-kali.jsonc` in the service's operator configuration directory,
 }
 ```
 
-An absent or malformed file disables Kali execution. Image tags are rejected; execution uses the immutable local image ID. The model cannot supply an image, host mount, Docker socket, privileged flag, device, capability or network override through these tools. Docker is not contacted during normal plugin activation.
+Legacy mode still runs, but it is unmanaged: no recorded digest and no signature. The loader reads the managed file first; it falls back to the legacy file only when the managed file is missing. An unreadable, disabled or invalid managed file is reported instead of silently falling back.
+
+An absent or malformed configuration disables Kali execution. Image tags are rejected; execution uses the immutable local image ID. The model cannot supply an image, host mount, Docker socket, privileged flag, device, capability or network override through these tools. Docker is not contacted during normal plugin activation.
 
 Record an explicit engagement with the existing `engagement` tool, then call:
 
@@ -63,7 +77,7 @@ To preserve a generated file, copy an input artifact to an output name:
 
 ## Binary allowlist and typed wrappers
 
-`kali_run` accepts a free-form `argv`, so its first element is checked before anything starts. `argv[0]` must be a bare name from this list, which is versioned with the image recipe (`org.opencyber.kali.version`, currently 5):
+`kali_run` accepts a free-form `argv`, so its first element is checked before anything starts. `argv[0]` must be a bare name from this list, which is versioned with the image recipe (`org.opencyber.kali.version`, currently 8):
 
 `base64`, `cat`, `cp`, `cut`, `file`, `grep`, `head`, `jq`, `md5sum`, `sha256sum`, `strings`, `tail`, `tr`, `uniq`, `wc`
 
@@ -122,12 +136,14 @@ The Docker suite builds no mocks. It executes the selected Kali image, transfers
 PowerShell:
 
 ```powershell
-$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:6 --format '{{.Id}}'
+$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:8 --format '{{.Id}}'
 Set-Location packages/core
 bun test test/plugin/fork-cyber-kali.test.ts test/plugin/fork-cyber-network.test.ts
 ```
 
 Without `OPENCYBER_TEST_KALI_IMAGE`, the ordinary test run skips the real-Docker cases. `.github/workflows/fork-kali.yml` builds the image and sets this variable on Linux. Its `docker` check complements the existing fork CI; it is not automatically added to GitHub branch protection. No image is published by this workflow.
+
+Phase B1 adds `packages/core/test/plugin/fork-cyber-runtime-config.test.ts`. Its installer, status and doctor cases inject the Docker and cosign executors, so they run without a daemon, cosign or network. `.github/workflows/fork-runtime.yml` builds and tests the multi-arch image and publishes the signed digest; that workflow has not been executed locally.
 
 Local validation used Bun 1.4.2 and Docker Desktop's Linux engine on Windows: 114 tests passed across 11 Core files, including all seven Kali tests; five existing Windows-specific skips remained. Root `bun run check` passed all 35 typecheck tasks and lint. The image was built and the fixtures ran locally; no external assessment targets or compiled CLI smoke test were used.
 
