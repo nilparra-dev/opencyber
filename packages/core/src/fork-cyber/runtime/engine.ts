@@ -68,6 +68,11 @@ export type Adapter = {
 
 const limit = ForkCyberRuntimeContract.INPUT_LIMIT
 
+// The container name is the cross-process admission lock. Podman can accept a second create with the same name
+// before the first one is fully registered, so a process-local guard makes same-process admission deterministic.
+// It is keyed by profile + owner and released when the job ends, including failures and interruption.
+const active = new Set<string>()
+
 // A job is one ephemeral container; artifacts and evidence stay on the host.
 export function make(
   store: ForkCyberRuntimeContract.Store,
@@ -79,6 +84,7 @@ export function make(
   const policy = ForkCyberStore.digest(Buffer.from(JSON.stringify(config)))
   const identity = (owner: string) => ForkCyberStore.digest(Buffer.from(JSON.stringify([profile, owner])))
   const name = (owner: string) => `opencyber-${identity(owner).slice(0, 32)}`
+  const admission = (owner: string) => `${profile}\u0000${owner}`
   const owned = Effect.fn(function* (owner: string, target: string) {
     const container = yield* adapter.inspect(target)
     if (container.labels[label] !== identity(owner))
@@ -126,6 +132,12 @@ export function make(
   ) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
+        const owner = assessment.owner
+        const lock = admission(owner)
+        if (active.has(lock))
+          return yield* Effect.fail(new Error("A Kali environment is already running for this engagement"))
+        active.add(lock)
+        return yield* Effect.gen(function* () {
         // File names become argv paths under /work, so they must be plain names.
         yield* Effect.forEach(leases, (lease) => Schema.decodeUnknownEffect(ForkCyberRuntimeContract.FileName)(lease.name))
         const values = leases.map((lease) => lease.value)
@@ -146,7 +158,6 @@ export function make(
             new Error("Scoped Kali networking requires explicit network budgets in the engagement"),
           )
         const id = crypto.randomUUID()
-        const owner = assessment.owner
         const timeout = Math.min(
           input.timeout_ms ?? ForkCyberRuntimeContract.limits(config).default_job_timeout_ms,
           ForkCyberRuntimeContract.limits(config).profile_timeout_ms,
@@ -444,6 +455,7 @@ export function make(
             ),
           ),
         )
+        }).pipe(Effect.ensuring(Effect.sync(() => active.delete(lock))))
       }),
     )
   const runtimeStatus = adapter.diagnose(config).pipe(Effect.map(toStatus(adapter)))
