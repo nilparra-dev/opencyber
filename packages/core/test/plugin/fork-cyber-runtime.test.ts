@@ -94,9 +94,9 @@ test("fake runtime runs a scripted job, writes the same evidence kinds and clear
         expect((yield* store.executions(assessment.owner)).find((item) => item.id === result.execution)!.status).toBe(
           "completed",
         )
-        expect(
-          (yield* store.artifacts(assessment.owner, result.execution)).map((item) => item.kind).sort(),
-        ).toEqual(["input", "kali.file", "kali.stderr", "kali.stdout", "output"].sort())
+        expect((yield* store.artifacts(assessment.owner, result.execution)).map((item) => item.kind).sort()).toEqual(
+          ["input", "kali.file", "kali.stderr", "kali.stdout", "output"].sort(),
+        )
         expect(yield* runtime.status(assessment.owner)).toEqual([])
       }),
     ),
@@ -140,8 +140,7 @@ test("fake runtime scrubs leased values and exposes the capture hook", () =>
           { argv: ["true"], outputs: ["copy.bin"] },
           {
             tool: "cyber_services",
-            parse: ({ execution, exit_code, files }) =>
-              Effect.succeed({ execution, exit_code, files: files.length }),
+            parse: ({ execution, exit_code, files }) => Effect.succeed({ execution, exit_code, files: files.length }),
           },
           [{ name: "secret.txt", value: Buffer.from("secret-value") }],
         )
@@ -215,7 +214,9 @@ test("fake runtime refuses shutdown while a job is active and clears idle state 
       Effect.gen(function* () {
         const { runtime } = yield* fakeFixture({
           handler: ({ input }) =>
-            input.argv[0] === "sh" ? Effect.sleep(30000).pipe(Effect.as({ exit_code: 0 })) : Effect.succeed({ exit_code: 0 }),
+            input.argv[0] === "sh"
+              ? Effect.sleep(30000).pipe(Effect.as({ exit_code: 0 }))
+              : Effect.succeed({ exit_code: 0 }),
         })
         yield* runtime.ensure()
         const job = yield* runtime
@@ -265,7 +266,11 @@ test("manager returns the Docker runtime by default and selects the fake backend
   ))
 
 // Shared contract checks. The fake half runs everywhere; the Docker half is opt-in through OPENCYBER_TEST_KALI_IMAGE.
-const conformance = (runtime: ForkCyberKali.Runtime, store: ForkCyberKali.Store, owners: { owner: string; other: string }) =>
+const conformance = (
+  runtime: ForkCyberKali.Runtime,
+  store: ForkCyberKali.Store,
+  owners: { owner: string; other: string },
+) =>
   Effect.gen(function* () {
     const ensured = yield* runtime.ensure()
     expect(ensured.ready).toBe(true)
@@ -288,9 +293,10 @@ const conformance = (runtime: ForkCyberKali.Runtime, store: ForkCyberKali.Store,
       .pipe(Effect.forkChild({ startImmediately: true }))
     yield* waitForRunning(runtime, owners.owner)
     const early = yield* Effect.exit(Fiber.await(job).pipe(Effect.timeout("1 second")))
-    if (Exit.isSuccess(early)) console.log("runtime conformance long job ended before admission", early.value)
     expect(Exit.isSuccess(early)).toBe(false)
-    expect(Exit.isFailure(yield* runtime.run({ ...assessment, owner: owners.owner }, { argv: ["true"] }).pipe(Effect.exit))).toBe(true)
+    expect(
+      Exit.isFailure(yield* runtime.run({ ...assessment, owner: owners.owner }, { argv: ["true"] }).pipe(Effect.exit)),
+    ).toBe(true)
     const other = yield* runtime.run({ ...assessment, owner: owners.other }, { argv: ["true"] })
     expect(other.exit_code).toBe(0)
     const stopped = yield* runtime.stop(owners.owner)
@@ -325,7 +331,10 @@ RuntimeFixture.real(
           const tmp = yield* tmpdirScoped()
           const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
           const runtime = RuntimeFixture.manager(store, tmp.path)
-          const owners = { owner: `runtime-${RuntimeFixture.engine}-${crypto.randomUUID()}`, other: `runtime-other-${crypto.randomUUID()}` }
+          const owners = {
+            owner: `runtime-${RuntimeFixture.engine}-${crypto.randomUUID()}`,
+            other: `runtime-other-${crypto.randomUUID()}`,
+          }
           yield* Effect.addFinalizer(() =>
             Effect.all([runtime.stop(owners.owner), runtime.stop(owners.other)], { discard: true }).pipe(Effect.orDie),
           )

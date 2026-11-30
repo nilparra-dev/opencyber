@@ -132,11 +132,9 @@ const check = (report: ForkCyberRuntimeConfig.Report, name: string) =>
 
 // Every Effect test below may acquire a temporary directory or a store scope. This keeps the tests on the plain
 // Bun runner while still releasing those resources.
-const scopedRun = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-  Effect.runPromise(Effect.scoped(effect))
+const scopedRun = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) => Effect.runPromise(Effect.scoped(effect))
 
-const podmanTest =
-  process.env.OPENCYBER_TEST_RUNTIME === "podman" && RuntimeFixture.image ? test : test.skip
+const podmanTest = process.env.OPENCYBER_TEST_RUNTIME === "podman" && RuntimeFixture.image ? test : test.skip
 
 test("Podman normalizes bare image IDs and tolerates missing RepoDigests", () => {
   expect(ForkCyberRuntimePodman.normalizeImageID(bareImageId)).toBe(imageId)
@@ -144,16 +142,11 @@ test("Podman normalizes bare image IDs and tolerates missing RepoDigests", () =>
   expect(ForkCyberRuntimePodman.imageArgument(imageId)).toBe(bareImageId)
   expect(ForkCyberRuntimePodman.normalizeImageID("sha256:not-hex")).toBe("sha256:not-hex")
   const parsed = Effect.runSync(
-    ForkCyberRuntimeProbe.parseInspect(
-      Buffer.from(JSON.stringify([{ Id: bareImageId, RepoDigests: null }])),
-      "podman",
-    ),
+    ForkCyberRuntimeProbe.parseInspect(Buffer.from(JSON.stringify([{ Id: bareImageId, RepoDigests: null }])), "podman"),
   )
   expect(parsed).toEqual({ Id: imageId, RepoDigests: [] })
   expect(
-    Effect.runSync(
-      ForkCyberRuntimeProbe.parseInspect(Buffer.from(JSON.stringify([{ Id: imageId }])), "podman"),
-    ),
+    Effect.runSync(ForkCyberRuntimeProbe.parseInspect(Buffer.from(JSON.stringify([{ Id: imageId }])), "podman")),
   ).toEqual({ Id: imageId, RepoDigests: [] })
 })
 
@@ -349,7 +342,11 @@ test("a managed config selects Podman and effective() carries the backend", () =
       if (loaded.status !== "ready") return
       expect(loaded.config.backend).toBe("podman")
       expect(ForkCyberRuntimeConfig.effective(managed()).backend).toBe("podman")
-      const runtime = ForkCyberKali.manager(yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite")), tmp.path, loaded.config)
+      const runtime = ForkCyberKali.manager(
+        yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite")),
+        tmp.path,
+        loaded.config,
+      )
       expect(runtime.backend).toBe("podman")
     }),
   ))
@@ -373,7 +370,10 @@ test("a configured Podman that is missing is a hard error with a doctor repair",
       const file = path.join(tmp.path, "opencyber-runtime.jsonc")
       yield* write(file, managed())
       const probe = podmanProbe({ info: { code: 1, stderr: "podman: command not found" } })
-      const report = yield* ForkCyberRuntimeConfig.status(tmp.path, { podman: probe.podman, verify: verifyProbe().verify })
+      const report = yield* ForkCyberRuntimeConfig.status(tmp.path, {
+        podman: probe.podman,
+        verify: verifyProbe().verify,
+      })
       expect(report).toMatchObject({
         backend: "podman",
         ok: false,
@@ -412,11 +412,7 @@ doctorCase("a missing subuid mapping", { idMappings: { uidmap: [], gidmap: [] } 
 doctorCase("cgroup v1", { cgroupVersion: "v1" }, "cgroup-v2")
 doctorCase("missing memory and pids controllers", { cgroupControllers: ["cpu"] }, "cgroup-controllers")
 doctorCase("CNI instead of netavark", { networkBackend: "cni" }, "netavark")
-doctorCase(
-  "no aardvark DNS backend",
-  { networkBackendInfo: { backend: "netavark" } },
-  "aardvark-dns",
-)
+doctorCase("no aardvark DNS backend", { networkBackendInfo: { backend: "netavark" } }, "aardvark-dns")
 doctorCase("no pasta or slirp4netns", { rootlessNetworkCmd: "none" }, "rootless-network")
 doctorCase("a remote Podman service", { serviceIsRemote: true }, "local")
 doctorCase("a rootful Podman service", { security: { rootless: false, seccompEnabled: true } }, "rootless")
@@ -434,7 +430,11 @@ test("doctor runs one disclosed capability probe; status never starts a containe
         verify: verifyProbe().verify,
       })
       expect(status.ready).toBe(true)
-      expect(status.local_effects).not.toContain("disposable Podman capability probe (one short-lived container, no network)")
+      expect(status.podman.rootless).toBe(true)
+      expect(status.podman.seccomp).toBe(true)
+      expect(status.local_effects).not.toContain(
+        "disposable Podman capability probe (one short-lived container, no network)",
+      )
       expect(statusProbe.calls.some((args) => args[0] === "run")).toBe(false)
 
       const doctorProbe = podmanProbe()
@@ -443,7 +443,10 @@ test("doctor runs one disclosed capability probe; status never starts a containe
         verify: verifyProbe().verify,
       })
       expect(doctor.ready).toBe(true)
-      expect(doctor.local_effects).toContain("disposable Podman capability probe (one short-lived container, no network)")
+      expect(doctor.podman.rootless).toBe(true)
+      expect(doctor.local_effects).toContain(
+        "disposable Podman capability probe (one short-lived container, no network)",
+      )
       expect(doctorProbe.calls.some((args) => args[0] === "run")).toBe(true)
       expect(check(doctor, "capability")?.status).toBe("pass")
       expect(doctor.podman.log_driver).toBe("none")
@@ -516,7 +519,7 @@ test("rootless Podman refuses scoped networking before a lock, budget or executi
         const runtime = ForkCyberRuntimePodman.make(store, tmp.path, config, { scoped: false })
         const error = yield* runtime.run(assessment, { argv: ["true"] }).pipe(Effect.flip)
         expect(error.message).toContain("unsupported")
-        expect((yield* store.executions(assessment.owner))).toEqual([])
+        expect(yield* store.executions(assessment.owner)).toEqual([])
         expect((yield* store.exportArchive(assessment.owner)).network_budget).toEqual([])
         expect(runtime.backend).toBe("podman")
         // The refusal is before every container command, so this test needs no Podman executable.
@@ -592,45 +595,45 @@ test("the installer records the Podman backend, normalizes a bare image ID and r
     }),
   ))
 
-podmanTest("the real Podman backend runs the daemonless none lifecycle, evidence, admission, cleanup and shutdown", () =>
-  Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const tmp = yield* tmpdirScoped()
-        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-        const runtime = ForkCyberKali.manager(store, tmp.path, RuntimeFixture.config())
-        const owner = `podman-conformance-${crypto.randomUUID()}`
-        const ensured = yield* runtime.ensure()
-        expect(ensured).toMatchObject({ backend: "podman", engine: "podman", ready: true })
-        expect(yield* runtime.ensure()).toEqual(ensured)
+podmanTest(
+  "the real Podman backend runs the daemonless none lifecycle, evidence, admission, cleanup and shutdown",
+  () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const tmp = yield* tmpdirScoped()
+          const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+          const runtime = ForkCyberKali.manager(store, tmp.path, RuntimeFixture.config())
+          const owner = `podman-conformance-${crypto.randomUUID()}`
+          const ensured = yield* runtime.ensure()
+          expect(ensured).toMatchObject({ backend: "podman", engine: "podman", ready: true })
+          expect(yield* runtime.ensure()).toEqual(ensured)
 
-        const result = yield* runtime.run({ ...assessment, owner }, { argv: ["true"] })
-        expect(result.exit_code).toBe(0)
-        expect((yield* store.executions(owner)).find((item) => item.id === result.execution)!.status).toBe("completed")
-        expect((yield* store.artifacts(owner, result.execution)).map((item) => item.kind)).toContain("kali.stdout")
-        expect(yield* runtime.status(owner)).toEqual([])
+          const result = yield* runtime.run({ ...assessment, owner }, { argv: ["true"] })
+          expect(result.exit_code).toBe(0)
+          expect((yield* store.executions(owner)).find((item) => item.id === result.execution)!.status).toBe(
+            "completed",
+          )
+          expect((yield* store.artifacts(owner, result.execution)).map((item) => item.kind)).toContain("kali.stdout")
+          expect(yield* runtime.status(owner)).toEqual([])
 
-        const job = yield* runtime
-          .run({ ...assessment, owner }, { argv: ["sleep", "60"] })
-          .pipe(Effect.forkChild({ startImmediately: true }))
-        yield* Effect.gen(function* () {
-          while (!(yield* runtime.status(owner)).some((item) => item.kind === "environment" && item.running))
-            yield* Effect.sleep("100 millis")
-        }).pipe(Effect.timeout("20 seconds"))
-        const early = yield* Effect.exit(Fiber.await(job).pipe(Effect.timeout("1 second")))
-        if (Exit.isSuccess(early)) console.log("podman long job ended before admission", early.value)
-        expect(Exit.isSuccess(early)).toBe(false)
-        console.log("podman status before admission", yield* runtime.status(owner))
-        const second = yield* runtime.run({ ...assessment, owner }, { argv: ["true"] }).pipe(Effect.exit)
-        console.log("podman second run", second._tag)
-        console.log("podman status after admission", yield* runtime.status(owner))
-        expect(Exit.isFailure(second)).toBe(true)
-        expect((yield* runtime.stop(owner)).removed.length).toBeGreaterThan(0)
-        expect(Exit.isFailure(yield* Fiber.await(job))).toBe(true)
-        expect(yield* runtime.status(owner)).toEqual([])
-        yield* runtime.shutdown()
-      }),
+          const job = yield* runtime
+            .run({ ...assessment, owner }, { argv: ["sleep", "60"] })
+            .pipe(Effect.forkChild({ startImmediately: true }))
+          yield* Effect.gen(function* () {
+            while (!(yield* runtime.status(owner)).some((item) => item.kind === "environment" && item.running))
+              yield* Effect.sleep("100 millis")
+          }).pipe(Effect.timeout("20 seconds"))
+          const early = yield* Effect.exit(Fiber.await(job).pipe(Effect.timeout("1 second")))
+          expect(Exit.isSuccess(early)).toBe(false)
+          const second = yield* runtime.run({ ...assessment, owner }, { argv: ["true"] }).pipe(Effect.exit)
+          expect(Exit.isFailure(second)).toBe(true)
+          expect((yield* runtime.stop(owner)).removed.length).toBeGreaterThan(0)
+          expect(Exit.isFailure(yield* Fiber.await(job))).toBe(true)
+          expect(yield* runtime.status(owner)).toEqual([])
+          yield* runtime.shutdown()
+        }),
+      ),
     ),
-  ),
   120000,
 )

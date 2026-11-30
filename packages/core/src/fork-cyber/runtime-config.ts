@@ -284,7 +284,12 @@ export type Report = {
   // `docker` stays for clients of the B1 report shape. It names the configured engine probe even when that engine is
   // Podman; `engine` and `backend` are the explicit fields.
   docker: { status: EngineStatus; error: string | null }
-  engine: { name: "docker" | "podman" | null; cli: "docker" | "podman" | null; status: EngineStatus; error: string | null }
+  engine: {
+    name: "docker" | "podman" | null
+    cli: "docker" | "podman" | null
+    status: EngineStatus
+    error: string | null
+  }
   podman: {
     status: EngineStatus
     error: string | null
@@ -358,10 +363,10 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
   const repair: string[] = []
   const local_effects: string[] = []
   const backend = loaded.status === "ready" ? (loaded.config.backend ?? "docker") : null
-  const probe =
-    backend === "podman" ? options.podman : backend === "docker" ? options.docker : undefined
+  const probe = backend === "podman" ? options.podman : backend === "docker" ? options.docker : undefined
   const scoped = loaded.status === "ready" && loaded.config.network.kind === "scoped"
-  const networkName = loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
+  const networkName =
+    loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
   const checked = probe !== undefined && loaded.status === "ready"
   let engine: Report["engine"] = {
     name: backend,
@@ -397,31 +402,31 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         ? { status: "not_checked", reference: loaded.reference, digest: loaded.digest }
         : { status: "unrecorded", reference: null, digest: null }
       : { status: "not_checked", reference: null, digest: null }
-  let network: Report["network"] =
-    scoped
-      ? { status: "not_checked", kind: "scoped", name: networkName, error: null }
-      : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
-  let signature: Report["signature"] = loaded.status === "ready" && loaded.signature
-    ? {
-        status: loaded.managed ? "recorded" : "missing",
-        type: loaded.signature.type,
-        issuer: loaded.signature.issuer,
-        identity: loaded.signature.identity,
-        verified_at: loaded.signature.verified_at,
-        image_id: loaded.signature.image_id,
-        digest: loaded.signature.digest,
-        error: null,
-      }
-    : {
-        status: loaded.status === "ready" ? "missing" : "not_checked",
-        type: null,
-        issuer: null,
-        identity: null,
-        verified_at: null,
-        image_id: null,
-        digest: null,
-        error: null,
-      }
+  let network: Report["network"] = scoped
+    ? { status: "not_checked", kind: "scoped", name: networkName, error: null }
+    : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
+  let signature: Report["signature"] =
+    loaded.status === "ready" && loaded.signature
+      ? {
+          status: loaded.managed ? "recorded" : "missing",
+          type: loaded.signature.type,
+          issuer: loaded.signature.issuer,
+          identity: loaded.signature.identity,
+          verified_at: loaded.signature.verified_at,
+          image_id: loaded.signature.image_id,
+          digest: loaded.signature.digest,
+          error: null,
+        }
+      : {
+          status: loaded.status === "ready" ? "missing" : "not_checked",
+          type: null,
+          issuer: null,
+          identity: null,
+          verified_at: null,
+          image_id: null,
+          digest: null,
+          error: null,
+        }
 
   if (loaded.status !== "ready") {
     repair.push(
@@ -452,10 +457,15 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       verified._tag === "Success"
         ? { ...signature, status: "verified" }
         : { ...signature, status: "failed", error: String(verified.failure) }
-    if (verified._tag === "Failure") repair.push(`Signature verification failed. Install cosign and re-check; if it still fails, reinstall the recorded digest. ${String(verified.failure)}`)
+    if (verified._tag === "Failure")
+      repair.push(
+        `Signature verification failed. Install cosign and re-check; if it still fails, reinstall the recorded digest. ${String(verified.failure)}`,
+      )
   } else if (loaded.signature) {
-    warnings.push("The signature record is present but cosign did not re-verify it (runtime probes were not requested).")
-    repair.push("Run \"opencyber runtime doctor\" with cosign installed to re-verify the recorded signature.")
+    warnings.push(
+      "The signature record is present but cosign did not re-verify it (runtime probes were not requested).",
+    )
+    repair.push('Run "opencyber runtime doctor" with cosign installed to re-verify the recorded signature.')
   }
 
   if (loaded.status === "ready" && probe && backend === "podman") {
@@ -468,7 +478,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         error: info._tag === "Failure" ? String(info.failure) : info.success.stderr.toString().trim() || null,
       }
       podman = { ...podman, status: "unavailable", error: engine.error }
-      repair.push('Install rootless Podman, then run "opencyber runtime doctor". OpenCyber never falls back to Docker automatically.')
+      repair.push(
+        'Install rootless Podman, then run "opencyber runtime doctor". OpenCyber never falls back to Docker automatically.',
+      )
     } else {
       const parsed = yield* ForkCyberRuntimePodman.parseInfo(info.success.stdout).pipe(Effect.result)
       if (parsed._tag === "Failure") {
@@ -483,7 +495,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       } else {
         engine = { name: backend, cli: backend, status: "available", error: null }
         const unshare = yield* probe(["unshare", "--", "true"]).pipe(Effect.result)
-        const checks = [...ForkCyberRuntimePodman.readiness(parsed.success, unshare._tag === "Success" && unshare.success.code === 0)]
+        const checks = [
+          ...ForkCyberRuntimePodman.readiness(parsed.success, unshare._tag === "Success" && unshare.success.code === 0),
+        ]
         const scopedCheck: PodmanCheck | undefined = scoped
           ? {
               name: "scoped",
@@ -497,7 +511,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         podman = {
           status: "available",
           error: null,
-          rootless: parsed.success.host.rootless ?? null,
+          rootless: parsed.success.host.rootless ?? parsed.success.host.security?.rootless ?? null,
           remote: parsed.success.host.serviceIsRemote ?? null,
           cgroup_version: parsed.success.host.cgroupVersion ?? null,
           cgroup_manager: parsed.success.host.cgroupManager ?? null,
@@ -505,7 +519,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           network_backend: parsed.success.host.networkBackend ?? null,
           dns_backend: parsed.success.host.networkBackendInfo?.dns?.package ?? null,
           rootless_network: parsed.success.host.rootlessNetworkCmd ?? null,
-          seccomp: parsed.success.host.seccompEnabled ?? null,
+          seccomp: parsed.success.host.seccompEnabled ?? parsed.success.host.security?.seccompEnabled ?? null,
           log_driver: parsed.success.host.logDriver ?? null,
           scoped: scoped ? (scopedEnabled(options) ? "available" : "unsupported") : "not_checked",
           checks,
@@ -513,14 +527,26 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         for (const check of checks.filter((item) => item.status === "fail"))
           repair.push(`Podman ${check.name}: ${check.detail}`)
         if (scoped && !scopedEnabled(options)) {
-          network = { status: "unsupported", kind: "scoped", name: networkName, error: "Rootless Podman scoped networking is unproven on this host" }
-          repair.push('Use network: "none", or run the fork-runtime-podman CI spike and set OPENCYBER_PODMAN_SCOPED=1 only after it passes.')
+          network = {
+            status: "unsupported",
+            kind: "scoped",
+            name: networkName,
+            error: "Rootless Podman scoped networking is unproven on this host",
+          }
+          repair.push(
+            'Use network: "none", or run the fork-runtime-podman CI spike and set OPENCYBER_PODMAN_SCOPED=1 only after it passes.',
+          )
         }
       }
     }
   }
 
-  if (loaded.status === "ready" && probe && engine.status !== "unavailable" && !(backend === "podman" && engine.status !== "available")) {
+  if (
+    loaded.status === "ready" &&
+    probe &&
+    engine.status !== "unavailable" &&
+    !(backend === "podman" && engine.status !== "available")
+  ) {
     if (backend === "docker") {
       const daemon = yield* options.docker!(["info", "--format", "{{.ServerVersion}}"]).pipe(Effect.result)
       if (daemon._tag === "Failure" || daemon.success.code !== 0) {
@@ -547,7 +573,10 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           status: "missing",
           expected: loaded.config.image,
           actual: null,
-          error: inspected._tag === "Failure" ? String(inspected.failure) : inspected.success.stderr.toString().trim() || null,
+          error:
+            inspected._tag === "Failure"
+              ? String(inspected.failure)
+              : inspected.success.stderr.toString().trim() || null,
         }
         repair.push(`The recorded image ${loaded.config.image} is not present. Reinstall the recorded digest.`)
       } else {
@@ -556,27 +585,30 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         )
         if (parsed._tag === "Failure") {
           image = { status: "mismatch", expected: loaded.config.image, actual: null, error: String(parsed.failure) }
-          repair.push(`${engine.name === "podman" ? "Podman" : "Docker"} returned an image record that could not be read. Reinstall the recorded digest.`)
+          repair.push(
+            `${engine.name === "podman" ? "Podman" : "Docker"} returned an image record that could not be read. Reinstall the recorded digest.`,
+          )
         } else {
           const found = parsed.success
           image =
             found.Id === loaded.config.image
               ? { status: "available", expected: loaded.config.image, actual: found.Id, error: null }
               : { status: "mismatch", expected: loaded.config.image, actual: found.Id, error: null }
-          if (image.status === "mismatch") repair.push("The local image ID does not match the recorded ID. Reinstall the recorded digest.")
+          if (image.status === "mismatch")
+            repair.push("The local image ID does not match the recorded ID. Reinstall the recorded digest.")
           if (loaded.managed && loaded.reference) {
             digest = found.RepoDigests.includes(loaded.reference)
               ? { status: "match", reference: loaded.reference, digest: loaded.digest }
               : { status: "mismatch", reference: loaded.reference, digest: loaded.digest }
             if (digest.status === "mismatch")
-              repair.push("The local image does not carry the recorded registry digest. Reinstall the recorded digest; do not use a tag.")
+              repair.push(
+                "The local image does not carry the recorded registry digest. Reinstall the recorded digest; do not use a tag.",
+              )
           }
         }
       }
       if (scoped && network.status !== "unsupported") {
-        const found = yield* probe(["network", "inspect", "--format", "{{.Name}}", networkName!]).pipe(
-          Effect.result,
-        )
+        const found = yield* probe(["network", "inspect", "--format", "{{.Name}}", networkName!]).pipe(Effect.result)
         network =
           found._tag === "Success" && found.success.code === 0
             ? { status: "available", kind: "scoped", name: networkName, error: null }
@@ -584,10 +616,13 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
                 status: "missing",
                 kind: "scoped",
                 name: networkName,
-                error: found._tag === "Failure" ? String(found.failure) : found.success.stderr.toString().trim() || null,
+                error:
+                  found._tag === "Failure" ? String(found.failure) : found.success.stderr.toString().trim() || null,
               }
         if (network.status === "missing")
-          repair.push(`Create the ${engine.name === "podman" ? "Podman" : "Docker"} network "${networkName}" or change the scoped network in the runtime configuration.`)
+          repair.push(
+            `Create the ${engine.name === "podman" ? "Podman" : "Docker"} network "${networkName}" or change the scoped network in the runtime configuration.`,
+          )
       }
 
       // Doctor only: one disposable container that proves the configured image runs under the B2 limits and the
@@ -641,7 +676,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           ],
         }
         if (!passed)
-          repair.push("The Podman capability probe failed; run \"opencyber runtime doctor\" after fixing the reported check.")
+          repair.push(
+            'The Podman capability probe failed; run "opencyber runtime doctor" after fixing the reported check.',
+          )
       }
     }
   }
@@ -716,7 +753,9 @@ export function write(directory: string, config: Config): Effect.Effect<string, 
     const issues = bindings(decoded)
     if (issues.length)
       return yield* Effect.fail(
-        new Error(`The runtime configuration is invalid: ${issues.map((issue) => `${issue.field}: ${issue.reason}`).join("; ")}`),
+        new Error(
+          `The runtime configuration is invalid: ${issues.map((issue) => `${issue.field}: ${issue.reason}`).join("; ")}`,
+        ),
       )
     const target = runtimePath(directory)
     yield* Effect.tryPromise(() => mkdir(directory, { recursive: true, mode: 0o700 }))
