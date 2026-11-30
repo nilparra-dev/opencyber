@@ -1,0 +1,2 @@
+# The scoreboard test compares the recorded baseline byte for byte on every platform.
+*.json text eol=lf

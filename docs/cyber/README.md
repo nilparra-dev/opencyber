@@ -10,6 +10,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | --- | --- |
 | [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, optional backends and exports |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
+| [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Tool reference](tools.md) | The 31 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
@@ -27,6 +28,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Credentials](credentials.md) | Brokered labels and credential custody |
 | [Network](network.md) | Destinations, exclusions, rates and byte budgets |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |
+| [Scoreboard](scoreboard.md) | Pinned corpus, coverage metrics, gates and baseline recording |
 
 ## Web
 
