@@ -1,6 +1,6 @@
 # Phase 7 local surface workflows
 
-`cyber_surface` adds procedures and evidence-producing workflows for TLS, SSH, identity, AWS S3, Android APKs, ELF binaries, wireless captures and Modbus simulators. Existing local code review and TCP inventory remain available through their own tools. These are bounded starting workflows, with the supported checks and pending coverage below.
+`cyber_surface` adds procedures and evidence-producing workflows for TLS, SSH, identity, AWS S3, Android APKs, ELF binaries, wireless captures and Modbus simulators. Existing local code review and TCP inventory remain available through their own tools. These are bounded starting workflows, with the supported checks and pending coverage below. The inventory those workflows and their artifacts feed is the [attack surface graph](attack-surface.md), built statically by `cyber_surface_map`; authenticated areas and unimported services are recorded there as gaps.
 
 ## Service and resource scope
 

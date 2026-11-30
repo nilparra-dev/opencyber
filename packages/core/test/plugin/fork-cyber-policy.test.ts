@@ -63,6 +63,7 @@ describe("fork-cyber mode tools", () => {
       "cyber_artifacts",
       "cyber_binary",
       "cyber_directory",
+      "cyber_surface_map",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(tools).not.toContain("http_request")
@@ -105,6 +106,7 @@ describe("fork-cyber mode tools", () => {
       "kali_environment",
       "cyber_code_review",
       "cyber_surface",
+      "cyber_surface_map",
       "cyber_host",
       "cyber_local_validation",
     ])
