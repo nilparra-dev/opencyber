@@ -6,7 +6,7 @@ OpenCyber is a terminal agent for authorized security testing. The [project READ
 
 - [Getting started](cyber/getting-started.md): install, isolated profiles, scope and a first assessment.
 - [Architecture](cyber/architecture.md): runtime, the cyber layer, the decision chain, roles and data ownership.
-- [Tool reference](cyber/tools.md): the 32 native tools with their risk class per action.
+- [Tool reference](cyber/tools.md): the 34 native tools with their risk class per action.
 - [Guides and roadmap](cyber/README.md): active roadmap, module guides, evidence, approvals and evaluation.
 - [FORK.md](../FORK.md): branch model, upstream sync, ledger and conflict procedure.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): development workflow, checks and pull request rules.

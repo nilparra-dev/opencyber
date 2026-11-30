@@ -299,4 +299,71 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
       }),
     ),
   },
+  {
+    // Obligation compiler and coverage (coverage-runtime.md sections 4.2 and 4.5; A2). Rule packs are global,
+    // reviewed manifests; obligations are owner-scoped and derive their state from cyber_task and its evidence.
+    // coverage_unknown is append-only history, and coverage_cell is a derived view. No SQL newer than 3.39.4.
+    version: 15,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS rule_pack (
+        id TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL, manifest TEXT NOT NULL,
+        reviewed_by TEXT NOT NULL, reviewed_at TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(id, version))`
+        yield* sql`CREATE TABLE IF NOT EXISTS obligation (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, asset TEXT NOT NULL,
+        rule_id TEXT NOT NULL, rule_version INTEGER NOT NULL, rule TEXT NOT NULL,
+        class TEXT NOT NULL, oracle TEXT NOT NULL, risk TEXT NOT NULL, phase TEXT NOT NULL,
+        priority INTEGER NOT NULL, equivalence_key TEXT NOT NULL, hypothesis TEXT NOT NULL,
+        procedure TEXT NOT NULL, created_at INTEGER NOT NULL, superseded_at INTEGER,
+        UNIQUE(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id),
+        FOREIGN KEY(rule_id, rule_version) REFERENCES rule_pack(id, version))`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_owner ON obligation(owner, priority, id)`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_asset ON obligation(owner, asset, class)`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_rule ON obligation(rule_id, rule_version)`
+        yield* sql`CREATE TABLE IF NOT EXISTS obligation_input (
+        owner TEXT NOT NULL, obligation TEXT NOT NULL, input TEXT NOT NULL,
+        PRIMARY KEY(owner, obligation, input),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id),
+        FOREIGN KEY(owner, input) REFERENCES surface_input(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS obligation_input_input ON obligation_input(owner, input)`
+        yield* sql`CREATE TABLE IF NOT EXISTS coverage_unknown (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, obligation TEXT, asset TEXT,
+        class TEXT NOT NULL,
+        reason TEXT NOT NULL CHECK(reason IN ('not_started', 'blocked', 'inconclusive', 'control_failure')),
+        blocker TEXT NOT NULL, next_action TEXT NOT NULL,
+        source TEXT NOT NULL CHECK(source IN ('compiler', 'execution')), created_at INTEGER NOT NULL,
+        UNIQUE(owner, obligation, reason, blocker),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id),
+        FOREIGN KEY(owner, asset) REFERENCES surface_asset(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS coverage_unknown_owner ON coverage_unknown(owner, seq)`
+        yield* sql`CREATE INDEX IF NOT EXISTS coverage_unknown_obligation ON coverage_unknown(owner, obligation)`
+        // NULL columns are distinct in a UNIQUE table constraint, so IFNULL makes control-failure unknowns idempotent.
+        yield* sql`CREATE UNIQUE INDEX IF NOT EXISTS coverage_unknown_dedupe
+        ON coverage_unknown(owner, IFNULL(obligation, ''), reason, blocker)`
+        yield* sql`CREATE TRIGGER IF NOT EXISTS coverage_unknown_append_only BEFORE UPDATE ON coverage_unknown
+        BEGIN SELECT RAISE(ABORT, 'coverage unknowns are append-only'); END`
+        // A cell is derived: tested means the oracle returned supported, refuted or observed with evidence.
+        // unknown includes planned, claimed, running, blocked and inconclusive obligations.
+        yield* sql`CREATE VIEW IF NOT EXISTS coverage_cell AS
+        SELECT o.owner AS owner, o.asset AS asset, o.class AS class, COUNT(*) AS applicable,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome IN ('supported', 'refuted', 'observed') THEN 1 ELSE 0 END) AS tested,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'supported' THEN 1 ELSE 0 END) AS supported,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'refuted' THEN 1 ELSE 0 END) AS refuted,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'observed' THEN 1 ELSE 0 END) AS observed,
+          SUM(CASE WHEN t.status = 'completed' AND t.outcome = 'inconclusive' THEN 1 ELSE 0 END) AS inconclusive,
+          SUM(CASE WHEN t.status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+          SUM(CASE WHEN t.status IS NULL OR t.status = 'pending' OR t.status = 'active' THEN 1 ELSE 0 END) AS not_started,
+          SUM(CASE WHEN t.status IS NULL OR t.status IN ('pending', 'active', 'blocked')
+            OR (t.status = 'completed' AND (t.outcome IS NULL OR t.outcome NOT IN ('supported', 'refuted', 'observed')))
+            THEN 1 ELSE 0 END) AS unknown
+        FROM obligation o
+        LEFT JOIN cyber_task t ON t.owner = o.owner AND t.key = 'obligation:' || o.id
+        WHERE o.superseded_at IS NULL
+        GROUP BY o.owner, o.asset, o.class`
+        yield* sql`PRAGMA user_version = 15`
+      }),
+    ),
+  },
 ]

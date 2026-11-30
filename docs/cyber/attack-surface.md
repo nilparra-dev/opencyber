@@ -1,6 +1,6 @@
 # Attack surface graph
 
-The attack surface graph (ASG) is the durable inventory of what an engagement can address: hosts, services, applications, routes, inputs and the relationships between them. It is the A1 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). The graph is built from static artifacts only; the obligation compiler and coverage cells arrive in A2, so the report carries `obligations: "not_compiled"`.
+The attack surface graph (ASG) is the durable inventory of what an engagement can address: hosts, services, applications, routes, inputs and the relationships between them. It is the A1 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). The graph is built from static artifacts only. A2 reads it with [`cyber_obligations`](obligations.md); `report.obligations` carries the compiled summary and rule-pack hashes when obligations exist.
 
 The model does not enumerate from memory. `cyber_surface_map` reads a specification or capture, writes assets and inputs with provenance, and records explicit gaps for what the artifact could not show. The tool sends no target traffic.
 
@@ -131,7 +131,7 @@ Gaps are stored in `surface_gap` and listed by `cyber_surface_map.gaps`. They ar
 | `unreached` | Operator-supplied area that was not imported | Obtain access or an artifact before claiming coverage |
 | `empty_document` | The artifact declares no paths, HAR entries or forms | Confirm the export |
 
-A gap does not lower a count silently. The report always includes gaps by source and by reason.
+A gap does not lower a count silently. The report always includes gaps by source and by reason. A `surface_gap` is an ingestion limitation; it is not a `coverage_unknown`, which records a compiled obligation that could not be tested.
 
 ## `cyber_surface_map`
 
@@ -143,7 +143,7 @@ Risk class **R0**. It sends no traffic, needs no engagement network scope and no
 | `list`   | Optional `kind`, `provenance`, `confidence`, `limit`, `cursor` | Assets with a bounded page and `next_cursor` |
 | `get`    | `id` | Asset, inputs, incoming and outgoing edges, and provenance sources |
 | `gaps`   | Optional `source`, `limit`, `cursor` | Gap rows with a bounded page and `next_cursor` |
-| `report` | None | Counts by kind, provenance, confidence, input location/type and gap source, documentation ratios, ingest count and `obligations: "not_compiled"` |
+| `report` | None | Counts by kind, provenance, confidence, input location/type and gap source, documentation ratios, ingest count and the compiled obligation summary |
 
 Ingest constraints:
 
@@ -173,7 +173,7 @@ The fixture proves parser recall against a hand-derived ground truth. It does no
 - Body flattening stops at depth 3; deeper properties are a gap, not silently dropped.
 - `$ref` resolution is local. External references are never fetched.
 - Authenticated areas, JavaScript without source maps, templates and scope-filtered services are gaps unless imported or listed with `unreached`.
-- There is no obligation compiler, coverage cell, authz matrix or model role in A1. `report.obligations` is always `not_compiled`.
+- A1 does not compile obligations. A2 adds the compiler, rule packs, coverage cells, the unknown register and the bodyless authorization matrix; see [obligations](obligations.md) and [authorization](authz.md). `report.obligations` shows what has been compiled, not every applicable class.
 - Confidence describes how the asset was observed, not its exploitability. A candidate is not a target.
-- Portable `opencyber-archive-v2` and analysis exports include `surface_assets`, `surface_inputs`, `surface_edges`, `surface_ingests` and `surface_gaps`. Purge removes them with the rest of that owner's data. The analysis archive keeps the graph as engagement-level shared context and adds no raw source bytes.
+- Portable `opencyber-archive-v2` and analysis exports include `surface_assets`, `surface_inputs`, `surface_edges`, `surface_ingests` and `surface_gaps`, plus the compiled obligations, their input links, rule packs and coverage unknowns. Purge removes them with the rest of that owner's data; rule packs stay as global reviewed manifests. The analysis archive keeps the graph and obligations as engagement-level shared context and adds no raw source bytes.
 - Target names, paths and form options are untrusted data. They are recorded and returned as data, never executed.

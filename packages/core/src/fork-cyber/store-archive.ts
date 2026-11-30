@@ -46,6 +46,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
           surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
           surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
+          rule_packs: yield* sql`SELECT * FROM rule_pack ORDER BY id, version`,
+          obligations: yield* sql`SELECT * FROM obligation WHERE owner = ${owner} ORDER BY id`,
+          obligation_inputs:
+            yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
+          coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
         }
       }),
@@ -94,9 +99,14 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           surface_edges: yield* sql`SELECT * FROM surface_edge WHERE owner = ${owner} ORDER BY from_asset, to_asset, kind`,
           surface_ingests: yield* sql`SELECT * FROM surface_ingest WHERE owner = ${owner} ORDER BY seq`,
           surface_gaps: yield* sql`SELECT * FROM surface_gap WHERE owner = ${owner} ORDER BY seq`,
+          rule_packs: yield* sql`SELECT * FROM rule_pack ORDER BY id, version`,
+          obligations: yield* sql`SELECT * FROM obligation WHERE owner = ${owner} ORDER BY id`,
+          obligation_inputs:
+            yield* sql`SELECT * FROM obligation_input WHERE owner = ${owner} ORDER BY obligation, input`,
+          coverage_unknowns: yield* sql`SELECT * FROM coverage_unknown WHERE owner = ${owner} ORDER BY seq`,
           network_budget: yield* sql`SELECT * FROM network_budget WHERE owner = ${owner}`,
           shared_context:
-            "Engagement scope, notes, network budgets and the attack surface graph belong to the top-level engagement.",
+            "Engagement scope, notes, network budgets, the attack surface graph and compiled obligations belong to the top-level engagement.",
         }
       }),
     )
@@ -104,6 +114,10 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`INSERT INTO legacy_tombstone VALUES (${owner}) ON CONFLICT DO NOTHING`
+        // Obligations and their unknowns must go before the surface assets and task rows they reference.
+        yield* sql`DELETE FROM coverage_unknown WHERE owner = ${owner}`
+        yield* sql`DELETE FROM obligation_input WHERE owner = ${owner}`
+        yield* sql`DELETE FROM obligation WHERE owner = ${owner}`
         yield* sql`DELETE FROM surface_edge WHERE owner = ${owner}`
         yield* sql`DELETE FROM surface_input WHERE owner = ${owner}`
         yield* sql`DELETE FROM surface_asset WHERE owner = ${owner}`

@@ -1,6 +1,6 @@
 # Exhaustive coverage and managed runtime
 
-Status: proposed. This document extends [toolset.md](toolset.md) and [plan.md](plan.md); it does not change current behavior until the phases land. It is written for implementation agents and reviewers, not as a capability claim.
+Status: A1 and A2 implemented; A3–A5 and Track B remain proposed. A2 is verified against a loopback laboratory. crAPI was not run, and R2 state-changing authorization is deferred, so the A2 acceptance is not claimed on crAPI. This document is written for implementation agents and reviewers, not as a capability claim.
 
 Scope: authorized security testing only. The existing rules for scope, risk classes, approvals, evidence and operator authority remain in force. Nothing here lets the model choose a target, a scope, a runtime image or an approval.
 
@@ -513,6 +513,13 @@ Two tracks, run in parallel. One phase per PR, with tests and docs.
 | B4    | macOS Lima backend                                                | Same tests; no admin required                                         |
 | B5    | Browser sidecar, SSRF listener in runtime, per-engagement network | XSS and SSRF work with a target behind WSL2/VPN                       |
 | B6    | MicroVM and remote runner (optional)                              | Untrusted artifact runs isolated; remote burst is opt-in and scoped   |
+
+Implementation status:
+
+- **A0**: scoreboard, pinned corpus, metrics and local baseline are recorded in [scoreboard](scoreboard.md).
+- **A1**: ASG schema, OpenAPI/HAR/HTML/JS ingestion, `cyber_surface_map` and the coverage report are implemented; the corpus benchmark is in [attack surface](attack-surface.md).
+- **A2**: reviewed rule packs, the deterministic compiler, `cyber_obligations`, the derived coverage cells and append-only unknowns are implemented; `cyber_authz.matrix` implements the bodyless BOLA/BFLA oracle. The loopback laboratory proves supported/refuted, anonymous-as-observation and control-failure behavior. **crAPI was not run**, so the crAPI acceptance and M2/M3 are not claimed. State-changing authorization stays gated behind R2.
+- **A3–A5** and **Track B** are not started in this change. No model planner, critic, chain engine or external fuzz adapter is included.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
 

@@ -222,7 +222,10 @@ function gapFrom(row: GapRow): SurfaceGap {
   }
 }
 
-export function make(sql: SqlClient.SqlClient) {
+export function make(
+  sql: SqlClient.SqlClient,
+  dependencies: { obligations: (owner: string) => Effect.Effect<unknown, unknown> },
+) {
   const upsertAsset = Effect.fnUntraced(function* (
     owner: string,
     draft: ForkCyberAsg.AssetDraft,
@@ -539,12 +542,12 @@ export function make(sql: SqlClient.SqlClient) {
         by_reason: Object.fromEntries(gapsByReason.map((row) => [row.reason, Number(row.count)])),
       },
       ingests: { count: Number(ingests[0]?.count ?? 0), last_at: ingests[0]?.last_at ?? null },
-      obligations: "not_compiled" as const,
+      obligations: yield* dependencies.obligations(owner),
       limitations: [
         "Counts describe recorded static ingestion. They are not a measurement of tested application coverage.",
         "Documented routes and inputs carry spec provenance; routes observed only in captures or code are not documented by a specification.",
         "Candidate assets are not authorized targets and do not establish a request was made.",
-        "Obligations are not compiled in A1. The obligation compiler arrives in A2.",
+        "Obligations are compiled separately with cyber_obligations. This report shows what is compiled, not every applicable class.",
         "Gaps list known unknowns only. Unrecorded blind spots remain unknown.",
       ],
     }
