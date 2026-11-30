@@ -13,7 +13,7 @@ export type Probes = { docker?: Docker; verify?: Verify }
 
 // A failed Docker operation is a value, not an exception: the caller decides whether a missing image is expected.
 export const docker: Docker = (args) =>
-  ForkCyberKali.command([...args], undefined, 120000, undefined, true).pipe(
+  ForkCyberKali.command([...args], undefined, 300000, undefined, true).pipe(
     Effect.map((result) => ({ stdout: result.stdout, stderr: result.stderr, code: result.code })),
   )
 
@@ -89,7 +89,7 @@ export const Inspect = Schema.Array(
     Id: Schema.String,
     RepoDigests: Schema.Array(Schema.String),
   }),
-)
+).check(Schema.isMinLength(1))
 export type Inspect = typeof Inspect.Type
 
 export function parseInspect(stdout: Buffer): Effect.Effect<Inspect, Error> {

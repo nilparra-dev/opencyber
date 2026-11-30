@@ -1,8 +1,7 @@
 ARG KALI_BASE=kalilinux/kali-rolling@sha256:d1d7e581ed60b0bbf9cb8a4bc853526355978f3b943d3a1d7dc7ce209e4231b6
 
-# Builder stage: the pinned Python analyzers live in a virtualenv here and are copied into the final image. Keeping
-# the compiler toolchain out of the final stage keeps the runtime image smaller without removing runtime packages the
-# labs use.
+# Builder stage: the pinned Python analyzers and their build dependencies live in a virtualenv here. Only the
+# virtualenv and the validated rules are copied into the final image; the runtime packages the labs use stay.
 FROM ${KALI_BASE} AS builder
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
