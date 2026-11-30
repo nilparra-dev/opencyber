@@ -38,8 +38,7 @@ const config = {
   timeout_ms: 60000,
 }
 const assessment = { owner, session: owner, agent: "build", manifest }
-const resolve = () =>
-  Effect.succeed({ owner, session: owner, agent: "build", manifest, permission: () => Effect.void })
+const resolve = () => Effect.succeed({ owner, session: owner, agent: "build", manifest, permission: () => Effect.void })
 
 const schema = JSON.stringify({
   openapi: "3.0.0",
@@ -533,7 +532,12 @@ test("unknown profiles, out-of-scope targets and artifact limits send no traffic
           },
         })
         const options = { profiles: ForkCyberFuzzProfiles.builtin, config, manager: engine }
-        const unknown = yield* ForkCyberFuzz.profile(store, assessment, { profile: "missing", target, artifact }, options).pipe(Effect.flip)
+        const unknown = yield* ForkCyberFuzz.profile(
+          store,
+          assessment,
+          { profile: "missing", target, artifact },
+          options,
+        ).pipe(Effect.flip)
         expect(String(unknown)).toContain("Unknown fuzz profile")
         const scope = yield* ForkCyberFuzz.profile(
           store,
@@ -544,19 +548,42 @@ test("unknown profiles, out-of-scope targets and artifact limits send no traffic
         expect(String(scope)).toContain("outside the recorded scope")
         const oversized = yield* Effect.gen(function* () {
           yield* store.start({ id: "large", owner, session: owner, agent: "build", tool: "http_request", input: {} })
-          const created = yield* store.artifact(owner, "large", "input", Buffer.alloc(2 * 1024 * 1024 + 1), "application/json")
+          const created = yield* store.artifact(
+            owner,
+            "large",
+            "input",
+            Buffer.alloc(2 * 1024 * 1024 + 1),
+            "application/json",
+          )
           yield* store.finish(owner, "large", "completed", {})
           return created[0]!.id
         })
-        const size = yield* ForkCyberFuzz.profile(store, assessment, { profile, target, artifact: oversized }, options).pipe(Effect.flip)
+        const size = yield* ForkCyberFuzz.profile(
+          store,
+          assessment,
+          { profile, target, artifact: oversized },
+          options,
+        ).pipe(Effect.flip)
         expect(String(size)).toContain("2 MiB")
         const other = yield* Effect.gen(function* () {
-          yield* store.start({ id: "other", owner: "other", session: "other", agent: "build", tool: "http_request", input: {} })
+          yield* store.start({
+            id: "other",
+            owner: "other",
+            session: "other",
+            agent: "build",
+            tool: "http_request",
+            input: {},
+          })
           const created = yield* store.artifact("other", "other", "input", Buffer.from("{}"), "application/json")
           yield* store.finish("other", "other", "completed", {})
           return created[0]!.id
         })
-        const ownership = yield* ForkCyberFuzz.profile(store, assessment, { profile, target, artifact: other }, options).pipe(Effect.flip)
+        const ownership = yield* ForkCyberFuzz.profile(
+          store,
+          assessment,
+          { profile, target, artifact: other },
+          options,
+        ).pipe(Effect.flip)
         expect(String(ownership)).toContain("Artifact not found in this engagement")
         expect(calls).toBe(0)
         expect((yield* store.executionsPage(owner, { tool: "cyber_fuzz" })).items).toHaveLength(0)
@@ -574,16 +601,24 @@ test("a worker needs a claim, and an obligation is linked through the normal cla
         const artifact = yield* seedArtifact(store, schema)
         const api = ForkCyberFuzzProfiles.builtin[0]!
         const command = ForkCyberFuzz.commandFor(api, target)
-        const engine = fake(store, scripted([
-          { name: "schemathesis.xml", bytes: junit },
-          { name: "fuzz-engine.json", bytes: engineReport("schemathesis", "3.39.16", command.engine, 1) },
-        ]))
+        const engine = fake(
+          store,
+          scripted([
+            { name: "schemathesis.xml", bytes: junit },
+            { name: "fuzz-engine.json", bytes: engineReport("schemathesis", "3.39.16", command.engine, 1) },
+          ]),
+        )
         const validator = { owner, session: "validator", agent: "cyber-validate" }
-        const denied = yield* ForkCyberFuzz.profile(store, { ...validator, manifest }, { profile, target, artifact }, {
-          profiles: ForkCyberFuzzProfiles.builtin,
-          config,
-          manager: engine,
-        }).pipe(Effect.flip)
+        const denied = yield* ForkCyberFuzz.profile(
+          store,
+          { ...validator, manifest },
+          { profile, target, artifact },
+          {
+            profiles: ForkCyberFuzzProfiles.builtin,
+            config,
+            manager: engine,
+          },
+        ).pipe(Effect.flip)
         expect(String(denied)).toContain("Claim a cyber_tasks task")
         yield* store.asg.ingest({
           owner,
@@ -664,10 +699,14 @@ test("imports are offline and never carry an oracle", async () => {
       Effect.gen(function* () {
         const { store } = yield* laboratory
         const artifact = yield* seedArtifact(store, zap)
-        const result = yield* ForkCyberFuzz.importReport(store, { owner, session: owner, agent: "build" }, {
-          source: "zap",
-          artifact,
-        })
+        const result = yield* ForkCyberFuzz.importReport(
+          store,
+          { owner, session: owner, agent: "build" },
+          {
+            source: "zap",
+            artifact,
+          },
+        )
         expect(result).toMatchObject({
           action: "import",
           engine: "zap",
@@ -737,10 +776,13 @@ test("the two-step lab returns supported, refuted and inconclusive with both evi
           const base = server.url.href.replace(/\/$/, "")
           const api = ForkCyberFuzzProfiles.builtin[0]!
           const command = ForkCyberFuzz.commandFor(api, base)
-          const engine = fake(store, scripted([
-            { name: "schemathesis.xml", bytes: junit },
-            { name: "fuzz-engine.json", bytes: engineReport("schemathesis", "3.39.16", command.engine, 1) },
-          ]))
+          const engine = fake(
+            store,
+            scripted([
+              { name: "schemathesis.xml", bytes: junit },
+              { name: "fuzz-engine.json", bytes: engineReport("schemathesis", "3.39.16", command.engine, 1) },
+            ]),
+          )
           const recorded = yield* ForkCyberFuzz.profile(
             store,
             assessment,
@@ -778,10 +820,14 @@ test("the two-step lab returns supported, refuted and inconclusive with both evi
           expect(inconclusive.oracle).toBe("inconclusive")
           expect(inconclusive.evidence).toHaveLength(2)
 
-          const imported = yield* ForkCyberFuzz.importReport(store, { owner, session: owner, agent: "build" }, {
-            source: "zap",
-            artifact: yield* seedArtifact(store, zap),
-          })
+          const imported = yield* ForkCyberFuzz.importReport(
+            store,
+            { owner, session: owner, agent: "build" },
+            {
+              source: "zap",
+              artifact: yield* seedArtifact(store, zap),
+            },
+          )
           const importedSequence = yield* ForkCyberFuzz.sequence(store, resolve, {
             action: "sequence",
             observation: imported.evidence[0]!,
@@ -846,7 +892,8 @@ gated(
       port: 0,
       fetch(request) {
         const url = new URL(request.url)
-        if (url.pathname === "/openapi.json") return new Response(schema, { headers: { "content-type": "application/json" } })
+        if (url.pathname === "/openapi.json")
+          return new Response(schema, { headers: { "content-type": "application/json" } })
         if (url.pathname === "/marker") return new Response("OPENCYBER-FUZZ-MARKER", { status: 200 })
         if (url.pathname.startsWith("/items/")) return new Response("boom", { status: 500 })
         return new Response("ok", { status: 200 })
@@ -854,95 +901,98 @@ gated(
     })
     try {
       const base = server.url.href.replace(/\/$/, "")
-      const schemathesis = Bun.spawnSync({
-        cmd: [
-          "docker",
-          "run",
-          "--rm",
-          "--pull",
-          "never",
-          "--user",
-          `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-          "--network",
-          "host",
-          "-v",
-          root + ":/work",
-          "-e",
-          "HOME=/work",
-          image!,
-          "/opt/opencyber/venv/bin/schemathesis",
-          "run",
-          "/work/schema.json",
-          "--base-url",
-          base,
-          "--checks",
-          "all",
-          "--hypothesis-max-examples",
-          "3",
-          "--hypothesis-seed",
-          "0",
-          "--workers",
-          "1",
-          "--max-failures",
-          "10",
-          "--rate-limit",
-          "5/s",
-          "--request-timeout",
-          "5000",
-          "--method",
-          "GET",
-          "--junit-xml",
-          "/work/schemathesis.xml",
-          "--no-color",
-        ],
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 150000,
-      })
+      const runContainer = async (cmd: string[]) => {
+        const child = Bun.spawn({ cmd, stdout: "pipe", stderr: "pipe" })
+        const output = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+        const exitCode = await Promise.race([
+          child.exited,
+          Bun.sleep(150000).then(() => {
+            child.kill()
+            return -1
+          }),
+        ])
+        const [stdout, stderr] = await output
+        return { exitCode, stdout, stderr }
+      }
+      const schemathesis = await runContainer([
+        "docker",
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--user",
+        `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
+        "--network",
+        "host",
+        "-v",
+        root + ":/work",
+        "-e",
+        "HOME=/work",
+        image!,
+        "/opt/opencyber/venv/bin/schemathesis",
+        "run",
+        "/work/schema.json",
+        "--base-url",
+        base,
+        "--checks",
+        "all",
+        "--hypothesis-max-examples",
+        "3",
+        "--hypothesis-seed",
+        "0",
+        "--workers",
+        "1",
+        "--max-failures",
+        "10",
+        "--rate-limit",
+        "5/s",
+        "--request-timeout",
+        "5000",
+        "--method",
+        "GET",
+        "--junit-xml",
+        "/work/schemathesis.xml",
+        "--no-color",
+      ])
       expect([0, 1]).toContain(schemathesis.exitCode)
       const parsed = ForkCyberFuzz.parseSchemathesis(await Bun.file(path.join(root, "schemathesis.xml")).text())
       expect(parsed.observations.length).toBeGreaterThan(0)
       expect(parsed.observations[0]!.method).toBe("GET")
       expect(parsed.observations[0]!.path).not.toBeNull()
 
-      const nucleiRun = Bun.spawnSync({
-        cmd: [
-          "docker",
-          "run",
-          "--rm",
-          "--pull",
-          "never",
-          "--user",
-          `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-          "--network",
-          "host",
-          "-v",
-          root + ":/work",
-          "-e",
-          "HOME=/work",
-          image!,
-          "nuclei",
-          "-target",
-          base + "/marker",
-          "-t",
-          "/opt/opencyber/nuclei-templates/templates",
-          "-jsonl",
-          "-o",
-          "/work/nuclei.jsonl",
-          "-rl",
-          "5",
-          "-timeout",
-          "5",
-          "-retries",
-          "0",
-          "-ni",
-          "-duc",
-          "-nc",
-        ],
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 150000,
-      })
+      const nucleiRun = await runContainer([
+        "docker",
+        "run",
+        "--rm",
+        "--pull",
+        "never",
+        "--user",
+        `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
+        "--network",
+        "host",
+        "-v",
+        root + ":/work",
+        "-e",
+        "HOME=/work",
+        image!,
+        "nuclei",
+        "-target",
+        base + "/marker",
+        "-t",
+        "/opt/opencyber/nuclei-templates/templates",
+        "-jsonl",
+        "-o",
+        "/work/nuclei.jsonl",
+        "-rl",
+        "5",
+        "-timeout",
+        "5",
+        "-retries",
+        "0",
+        "-ni",
+        "-duc",
+        "-nc",
+      ])
       expect(nucleiRun.exitCode).toBe(0)
       const nodes = ForkCyberFuzz.parseNuclei(
         await Bun.file(path.join(root, "nuclei.jsonl")).text(),
