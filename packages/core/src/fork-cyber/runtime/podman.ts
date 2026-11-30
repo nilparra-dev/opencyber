@@ -52,9 +52,14 @@ const NetworkBackendInfo = Schema.Struct({
 })
 // Podman has changed field names across 4.x and 5.x. Parse the fields the readiness checks need and leave the rest
 // untouched, so an older or newer release fails a named check instead of making every probe unreadable.
+const Security = Schema.Struct({
+  rootless: Schema.optional(Schema.Boolean),
+  seccompEnabled: Schema.optional(Schema.Boolean),
+})
 export const Info = Schema.Struct({
   host: Schema.Struct({
     rootless: Schema.optional(Schema.Boolean),
+    security: Schema.optional(Schema.NullOr(Security)),
     serviceIsRemote: Schema.optional(Schema.Boolean),
     cgroupVersion: Schema.optional(Schema.String),
     cgroupManager: Schema.optional(Schema.String),
@@ -109,8 +114,8 @@ export function readiness(info: Info, unshare: boolean): readonly Check[] {
     },
     {
       name: "rootless",
-      status: host.rootless ? "pass" : "fail",
-      detail: host.rootless ? "rootless" : "rootful Podman is not the B2 backend",
+      status: (host.rootless ?? host.security?.rootless) ? "pass" : "fail",
+      detail: (host.rootless ?? host.security?.rootless) ? "rootless" : "rootful Podman is not the B2 backend",
     },
     {
       name: "subuid",
@@ -160,8 +165,11 @@ export function readiness(info: Info, unshare: boolean): readonly Check[] {
     },
     {
       name: "seccomp",
-      status: host.seccompEnabled ? "pass" : "fail",
-      detail: host.seccompEnabled ? "seccomp enabled" : "seccomp is disabled in the kernel or Podman build",
+      status: (host.seccompEnabled ?? host.security?.seccompEnabled) ? "pass" : "fail",
+      detail:
+        (host.seccompEnabled ?? host.security?.seccompEnabled)
+          ? "seccomp enabled"
+          : "seccomp is disabled in the kernel or Podman build",
     },
   ]
 }

@@ -87,7 +87,7 @@ jobs:
           set -eux
           podman version
           podman info --format json > /tmp/podman-info.json
-          jq -e '.host.rootless == true' /tmp/podman-info.json
+          jq -e '.host.security.rootless == true' /tmp/podman-info.json
           jq -e '.host.serviceIsRemote != true' /tmp/podman-info.json
           jq -e '.host.cgroupVersion == "v2"' /tmp/podman-info.json
           jq -e '.host.cgroupManager == "systemd"' /tmp/podman-info.json
@@ -97,7 +97,7 @@ jobs:
           jq -e '.host.networkBackend == "netavark"' /tmp/podman-info.json
           jq -e '.host.networkBackendInfo.dns.package == "aardvark-dns"' /tmp/podman-info.json
           jq -e '.host.rootlessNetworkCmd == "pasta" or .host.rootlessNetworkCmd == "slirp4netns"' /tmp/podman-info.json
-          jq -e '.host.seccompEnabled == true' /tmp/podman-info.json
+          jq -e '.host.security.seccompEnabled == true' /tmp/podman-info.json
           podman unshare -- true
 
       - name: Build the toolbox with Podman
@@ -174,15 +174,22 @@ jobs:
 
       - name: Record the scoped outcome
         if: always()
+        env:
+          SCOPED_PROVEN: ${{ steps.scoped.outputs.proven }}
         run: |
           {
             echo "## Rootless Podman B2"
             echo ""
-            echo "- Engine: `podman` $(podman --version)"
-            echo "- Rootless: `$(jq -r '.host.rootless' /tmp/podman-info.json 2>/dev/null || echo unknown)`"
-            echo "- Cgroup: `$(jq -r '.host.cgroupVersion' /tmp/podman-info.json 2>/dev/null || echo unknown)` / `$(jq -r '.host.cgroupManager' /tmp/podman-info.json 2>/dev/null || echo unknown)`"
-            echo "- Network backend: `$(jq -r '.host.networkBackend' /tmp/podman-info.json 2>/dev/null || echo unknown)`"
-            echo "- Scoped networking proven: `${{ steps.scoped.outputs.proven }}`"
+            echo "- Engine: `podman $(podman --version)`"
+            rootless=$(jq -r '.host.security.rootless // .host.rootless // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            cgroup_version=$(jq -r '.host.cgroupVersion // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            cgroup_manager=$(jq -r '.host.cgroupManager // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            network_backend=$(jq -r '.host.networkBackend // "unknown"' /tmp/podman-info.json 2>/dev/null || echo unknown)
+            proven="${SCOPED_PROVEN:-unknown}"
+            echo "- Rootless: `${rootless}`"
+            echo "- Cgroup: `${cgroup_version}` / `${cgroup_manager}`"
+            echo "- Network backend: `${network_backend}`"
+            echo "- Scoped networking proven: `${proven}`"
             echo "- Daemonless: Docker is stopped before the final conformance run."
           } >> "$GITHUB_STEP_SUMMARY"
 

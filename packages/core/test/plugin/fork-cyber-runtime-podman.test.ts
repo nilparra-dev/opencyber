@@ -72,7 +72,7 @@ const result = (value: { code?: number; stdout?: string; stderr?: string }) => (
 const podmanInfo = (host: Record<string, unknown> = {}) =>
   JSON.stringify({
     host: {
-      rootless: true,
+      security: { rootless: true, seccompEnabled: true },
       serviceIsRemote: false,
       cgroupVersion: "v2",
       cgroupManager: "systemd",
@@ -84,7 +84,6 @@ const podmanInfo = (host: Record<string, unknown> = {}) =>
       networkBackend: "netavark",
       networkBackendInfo: { backend: "netavark", dns: { package: "aardvark-dns", version: "1.12.0" } },
       rootlessNetworkCmd: "pasta",
-      seccompEnabled: true,
       seccompProfilePath: "/usr/share/containers/seccomp.json",
       logDriver: "journald",
       ...host,
@@ -420,6 +419,8 @@ doctorCase(
 )
 doctorCase("no pasta or slirp4netns", { rootlessNetworkCmd: "none" }, "rootless-network")
 doctorCase("a remote Podman service", { serviceIsRemote: true }, "local")
+doctorCase("a rootful Podman service", { security: { rootless: false, seccompEnabled: true } }, "rootless")
+doctorCase("disabled seccomp", { security: { rootless: true, seccompEnabled: false } }, "seccomp")
 doctorCase("missing newuidmap/newgidmap", {}, "newuidmap", true)
 
 test("doctor runs one disclosed capability probe; status never starts a container", () =>
