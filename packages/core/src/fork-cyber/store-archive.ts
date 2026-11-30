@@ -91,6 +91,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`INSERT INTO legacy_tombstone VALUES (${owner}) ON CONFLICT DO NOTHING`
+        yield* sql`DELETE FROM surface_edge WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_input WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_asset WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_gap WHERE owner = ${owner}`
+        yield* sql`DELETE FROM surface_ingest WHERE owner = ${owner}`
         yield* sql`DELETE FROM cyber_decision WHERE owner = ${owner}`
         yield* sql`DELETE FROM validation_approval WHERE owner = ${owner}`
         yield* sql`DELETE FROM finding_retest WHERE owner = ${owner}`
