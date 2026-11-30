@@ -17,8 +17,8 @@ This page is a mechanism description, not a capability claim for any target.
 - It does not fuzz state-changing operations. Profiles declare `mode: "read_only"` and only `GET`, `HEAD` or
   `OPTIONS`. The built-in Schemathesis profile uses GET.
 - It does not execute RESTler. RESTler reports are an offline import.
-- It does not chain findings. The sequence action is one recorded observation plus one bodyless GET. A general chain
-  engine belongs to A4.
+- It does not chain findings. The sequence action is one recorded observation plus one bodyless GET. The general
+  chain engine is A4; see [advice](advice.md).
 - It does not write coverage cells or findings. `cyber_obligations.complete` decides whether an execution is enough
   for an obligation.
 

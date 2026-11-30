@@ -370,6 +370,8 @@ Updated with each merge. "Done" means the acceptance criteria in the work item's
 | OC-404 | Partial                  | `cyber_database` `auth_test` (R2, disabled by default; one attempt per label and target each minute, three in thirty minutes). Redis is a real lab; elasticsearch is a protocol stand-in. Open: a real engine laboratory for Elasticsearch                                                                                                                                                             |
 | OC-405 | Done                     | #79: one validator record (`validation.ts`) for `cyber_local_validation`: pre-state, action, oracle result, cleanup and effects. Failed runs and cleanup are unknown effects, never a reproduction                                                                                                                   |
 
+Track A added the coverage layer after this catalog: A1 `cyber_surface_map`; A2 `cyber_obligations` and `cyber_authz`; A3 `cyber_fuzz`; A4 `cyber_critic`, `cyber_variants` and `cyber_chain`. The current catalog is 38 native tools. The [tool reference](tools.md) is authoritative, and [advice](advice.md) covers the A4 roles, variants, chains and critic.
+
 Deviations from the tables above, recorded where they were made:
 
 - `http_compare` is R0. Its description states it makes no network activity; the table grouped it with R1.

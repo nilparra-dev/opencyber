@@ -604,7 +604,7 @@ it.live("requires English operational writing across primary, worker, reporting 
       }
       const agents = yield* Agent.Service
       const workers = (yield* agents.list()).filter((agent) => agent.id.startsWith("cyber-"))
-      expect(workers).toHaveLength(8)
+      expect(workers).toHaveLength(9)
       workers.forEach((agent) => expect(agent.system).toContain("Require subagent replies and handoffs in English"))
       expect(yield* context(env.root.id, "generate", "summary")).toContain("session titles and summaries in English")
       const hooks = yield* PluginHooks.Service

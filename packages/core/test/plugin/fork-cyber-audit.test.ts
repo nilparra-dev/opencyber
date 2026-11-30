@@ -127,6 +127,19 @@ test("primary validation retains its executor and checks task/session provenance
               key,
             ])
           }
+          yield* store.advice.review(
+            "owner",
+            { session: "critic", agent: "cyber-critic" },
+            {
+              finding: key,
+              revision: 1,
+              validation: confirmation.validation,
+              evidence: [output],
+              verdict: "support",
+              reasons: "Reproduced the protected fixture read and checked the healthy control",
+              control: "The healthy control denied the second identity",
+            },
+          )
           yield* store.finding("owner", confirmation)
           expect((yield* store.executions("owner")).find((execution) => execution.id === key)?.agent).toBe(actor.agent)
           expect((yield* store.coordination.get("owner", key)).confirmation_evidence).toEqual([output])
@@ -288,6 +301,19 @@ test("confirmation requires a candidate, a supported validation task, matching a
         ])
           expect(yield* store.finding("owner", input).pipe(Effect.isFailure)).toBe(true)
         expect((yield* store.findings("owner"))[0]?.status).toBe("candidate")
+        yield* store.advice.review(
+          "owner",
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "claim",
+            revision: 1,
+            validation,
+            evidence: [output],
+            verdict: "support",
+            reasons: "Traced the source interpolation and checked the parameterized control",
+            control: "The parameterized healthy route binds the value",
+          },
+        )
         yield* store.finding("owner", { ...finding, revision: 1, status: "confirmed", evidence: [output], validation })
         expect((yield* store.findings("owner"))[0]).toMatchObject({
           status: "confirmed",

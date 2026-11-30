@@ -30,6 +30,9 @@ const reviewTools = [
   "cyber_directory",
   "cyber_surface_map",
   "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
 ] as const
 
 const assessmentTools = [
@@ -70,6 +73,9 @@ const assessmentTools = [
   "cyber_surface",
   "cyber_surface_map",
   "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
   "cyber_host",
   "cyber_local_validation",
 ] as const

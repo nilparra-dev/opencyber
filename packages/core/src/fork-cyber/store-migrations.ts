@@ -366,4 +366,45 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
       }),
     ),
   },
+  {
+    // Model roles, variant analysis, chains and the critic (coverage-runtime.md sections 4.7 and 4.8; A4).
+    // Reviews bind to a store-computed subject, chains to ordered finding rows, and variants to compiled
+    // obligations. All SQL stays within SQLite 3.39.4.
+    version: 16,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_review (
+        owner TEXT NOT NULL, finding TEXT NOT NULL, subject TEXT NOT NULL,
+        verdict TEXT NOT NULL CHECK(verdict IN ('support', 'refute', 'inconclusive')),
+        reasons TEXT NOT NULL, control TEXT NOT NULL, control_evidence TEXT NOT NULL,
+        reviewer_session TEXT NOT NULL, reviewer_agent TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(owner, finding, subject, reviewer_session),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_review_finding ON finding_review(owner, finding, created_at)`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_condition (
+        owner TEXT NOT NULL, finding TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('precondition', 'postcondition')),
+        predicate TEXT NOT NULL, PRIMARY KEY(owner, finding, kind, predicate),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_condition_finding ON finding_condition(owner, finding, kind)`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_variant (
+        owner TEXT NOT NULL, finding TEXT NOT NULL, obligation TEXT NOT NULL, rule_id TEXT NOT NULL,
+        class TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(owner, finding, obligation),
+        FOREIGN KEY(owner, finding) REFERENCES finding(owner, id),
+        FOREIGN KEY(owner, obligation) REFERENCES obligation(owner, id))`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_chain (
+        owner TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, PRIMARY KEY(owner, id))`
+        yield* sql`CREATE TABLE IF NOT EXISTS finding_chain_link (
+        owner TEXT NOT NULL, chain TEXT NOT NULL, from_finding TEXT NOT NULL, to_finding TEXT NOT NULL,
+        evidence TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY(owner, chain, from_finding, to_finding),
+        FOREIGN KEY(owner, chain) REFERENCES finding_chain(owner, id),
+        FOREIGN KEY(owner, from_finding) REFERENCES finding(owner, id),
+        FOREIGN KEY(owner, to_finding) REFERENCES finding(owner, id))`
+        yield* sql`CREATE INDEX IF NOT EXISTS finding_chain_link_chain ON finding_chain_link(owner, chain, created_at)`
+        yield* sql`PRAGMA user_version = 16`
+      }),
+    ),
+  },
 ]

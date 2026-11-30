@@ -15,8 +15,9 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Obligations](obligations.md) | Rule packs, the deterministic compiler, coverage cells and the unknown register |
 | [Authorization](authz.md) | The bodyless BOLA/BFLA matrix, its oracle, controls and the crAPI procedure |
 | [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
+| [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
 | [Signed runtime](runtime.md) | Digest-pinned toolbox installation, cosign identity, status and doctor, publishing and rollback |
-| [Tool reference](tools.md) | The 35 native tools with their risk class per action and the guide for each |
+| [Tool reference](tools.md) | The 38 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides

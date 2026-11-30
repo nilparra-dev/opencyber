@@ -57,6 +57,8 @@ const observe = [
 const enumerate = [...observe, "cyber_host"]
 const assess = [
   ...observe,
+  "cyber_variants",
+  "cyber_chain",
   "http_replay",
   "finding_retest",
   "cyber_browser",
@@ -73,6 +75,8 @@ const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directo
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return [...assess, "cyber_local_validation"]
+  // The critic reads the engagement and records verdicts. It never confirms findings or touches a target.
+  if (agent === "cyber-critic") return [...read, "cyber_critic"]
   if (agent === "cyber-report") return read
   if (agent === "cyber-code-review") return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_directory"]
   if (agent === "cyber-enum") return enumerate
@@ -97,6 +101,7 @@ const ceilings: Readonly<Record<string, "none" | "R0" | "R1" | "R2">> = {
   "cyber-validate": "R2",
   "cyber-code-review": "R0",
   "cyber-report": "R0",
+  "cyber-critic": "R0",
 }
 
 export function ceiling(agent: string) {
@@ -120,5 +125,7 @@ export function permissions(agent: string) {
 }
 
 export function observeOnly(agent: string) {
-  return agent === "cyber-recon" || agent === "cyber-enum" || agent === "cyber-code-review"
+  return (
+    agent === "cyber-recon" || agent === "cyber-enum" || agent === "cyber-code-review" || agent === "cyber-critic"
+  )
 }

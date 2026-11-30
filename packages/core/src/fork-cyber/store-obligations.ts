@@ -258,6 +258,27 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     return rows[0]?.superseded_at === null ? rows[0] : undefined
   })
 
+  // Variant analysis selects current obligations with one reviewed rule and class on other assets. It is
+  // exhaustive for that rule at the call site: no page limit hides a sibling.
+  const variants = Effect.fnUntraced(function* (
+    owner: string,
+    filter: { rule_id: string; class: string; asset: string },
+  ) {
+    const rows = yield* sql<ObligationRow>`SELECT o.*, a.locator AS asset_locator, a.label AS asset_label,
+      t.status AS task_status, t.outcome AS task_outcome, t.revision AS task_revision,
+      t.session AS task_session, t.agent AS task_agent,
+      (SELECT COUNT(*) FROM cyber_task_execution x JOIN execution e ON e.owner = x.owner AND e.id = x.execution
+        WHERE x.owner = o.owner AND x.task = t.key AND e.status = 'running') AS running_executions,
+      (SELECT COUNT(*) FROM cyber_task_evidence v WHERE v.owner = o.owner AND v.task = t.key) AS evidence_count
+      FROM obligation o
+      JOIN surface_asset a ON a.owner = o.owner AND a.id = o.asset
+      LEFT JOIN cyber_task t ON t.owner = o.owner AND t.key = 'obligation:' || o.id
+      WHERE o.owner = ${owner} AND o.rule_id = ${filter.rule_id} AND o.class = ${filter.class}
+      AND o.asset != ${filter.asset} AND o.superseded_at IS NULL
+      ORDER BY o.priority DESC, o.id`
+    return rows.map(obligationFrom)
+  })
+
   const find = Effect.fnUntraced(function* (owner: string, id: string) {
     const rows = yield* obligationRows(owner, { id, includeSuperseded: true, limit: 1 })
     if (!rows[0]) return yield* Effect.fail(new Error("Obligation not found in this engagement"))
@@ -565,6 +586,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     get,
     find,
     current,
+    variants,
     summary,
     unknowns,
     report,

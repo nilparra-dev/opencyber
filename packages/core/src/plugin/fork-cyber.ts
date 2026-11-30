@@ -17,6 +17,7 @@ import { ForkCyberPolicy } from "../fork-cyber/policy.js"
 import { ForkCyberRoles } from "../fork-cyber/roles.js"
 import { ForkCyberScope } from "../fork-cyber/scope.js"
 import { ForkCyberStore } from "../fork-cyber/store.js"
+import { ForkCyberAdviceTools } from "../fork-cyber/tools/advice.js"
 import { ForkCyberAnalysisTools } from "../fork-cyber/tools/analysis.js"
 import { ForkCyberAuthzTools } from "../fork-cyber/tools/authz.js"
 import { ForkCyberFuzzTools } from "../fork-cyber/tools/fuzz.js"
@@ -138,6 +139,7 @@ export const Plugin = define({
     yield* ForkCyberAnalysisTools.register(runtime)
     yield* ForkCyberSurfaceMapTools.register(runtime)
     yield* ForkCyberObligationsTools.register(runtime)
+    yield* ForkCyberAdviceTools.register(runtime)
     yield* ForkCyberAuthzTools.register(runtime)
     yield* ForkCyberFuzzTools.register(runtime)
     yield* ForkCyberToolHooks.register(runtime)

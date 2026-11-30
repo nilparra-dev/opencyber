@@ -147,7 +147,7 @@ test("migration 15 adds rule packs, obligations, inputs, unknown history and the
           database.run(`DROP TABLE ${table}`)
         database.run("PRAGMA user_version = 14")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 15 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 16 })
         expect((yield* store.notes(owner))[0]?.content).toBe("existing evidence")
         expect(
           database.query("SELECT name FROM sqlite_master WHERE type = 'view' AND name = 'coverage_cell'").get(),

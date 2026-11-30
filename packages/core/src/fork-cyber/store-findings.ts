@@ -33,6 +33,17 @@ type Dependencies = {
   coordination: ReturnType<typeof ForkCyberCoordination.make>
   readArtifact: (owner: string, id: string) => Effect.Effect<{ bytes: Uint8Array }, Error | SqlError>
   executionsPage: (owner: string, input: { offset?: number }) => Effect.Effect<ExecutionPage, SqlError>
+  // The critic gate belongs to the store: confirmation is refused until an independent support review exists for
+  // the exact finding revision, validation and evidence ids.
+  assertConfirmable: (
+    owner: string,
+    input: {
+      finding: string
+      revision: number
+      validation: ForkCyberFindings.Validation
+      evidence: readonly string[]
+    },
+  ) => Effect.Effect<void, Error>
 }
 
 export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
@@ -164,6 +175,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               )
             }
           }
+          yield* dependencies.assertConfirmable(owner, {
+            finding: input.id,
+            revision: input.revision,
+            validation: input.validation,
+            evidence: input.evidence,
+          })
           yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.id}, ${JSON.stringify(input.validation)})`
         }
         for (const id of new Set(input.evidence)) {
@@ -186,10 +203,29 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       }),
     )
   const findings = (owner: string, offset = 0) =>
-    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 25 OFFSET ${offset}`
+    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
+    (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
+      'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
+      'created_at', r.created_at)
+      FROM finding_review r WHERE r.owner = f.owner AND r.finding = f.id
+      ORDER BY r.created_at DESC, r.reviewer_session LIMIT 1) AS review,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
+    FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 25 OFFSET ${offset}`
   const findingsPage = (owner: string, offset = 0) =>
     sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation,
-    (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence
+    (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
+    (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
+      'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
+      'created_at', r.created_at)
+      FROM finding_review r WHERE r.owner = f.owner AND r.finding = f.id
+      ORDER BY r.created_at DESC, r.reviewer_session LIMIT 1) AS review,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
     FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 26 OFFSET ${offset}`.pipe(
       Effect.map((rows) => ForkCyberPagination.page(rows, offset)),
     )
@@ -341,6 +377,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         "Completed validation tasks and confirmation-eligible evidence are distinct counts. Eligibility checks provenance, not impact or severity.",
         "Interrupted executions are errors with termination:interrupted and unknown effects. They do not establish provider failure.",
         "CORS headers on public resources do not establish authenticated protected-data exposure. A 403 does not establish directory-listing configuration. A 301 does not establish safe HSTS deployment across subdomains.",
+        "Finding reviews bind to an exact revision, validation and evidence subject. A support verdict is process evidence, not proof of impact; chain links record provenance, not semantic exploitation.",
       ],
     }
   })

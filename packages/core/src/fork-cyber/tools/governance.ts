@@ -375,6 +375,10 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           if (input.write) {
             if (context.agent === "cyber-report")
               return yield* new Tool.Error({ message: "The reporting agent can only read findings." })
+            if (context.agent === "cyber-critic")
+              return yield* new Tool.Error({
+                message: "The critic agent can only read findings; record a verdict with cyber_critic.",
+              })
             // Observation lanes bind delegated workers; the primary confirms under the
             // store's validation-evidence gates regardless of its claimed phase.
             if (ForkCyberRoles.observeOnly(context.agent) && input.write.status === "confirmed")
