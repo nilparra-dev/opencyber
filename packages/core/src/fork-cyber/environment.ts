@@ -1,73 +1,72 @@
 export * as ForkCyberEnvironment from "./environment.js"
 
-import { Effect, Schema, SchemaIssue } from "effect"
-import { parse, type ParseError } from "jsonc-parser"
-import { ForkCyberKali } from "./kali.js"
+import { Effect } from "effect"
+import path from "node:path"
 import { ForkCyberBrowser } from "./browser.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
-import path from "node:path"
+import { ForkCyberJsonc } from "./jsonc.js"
+import { ForkCyberKali } from "./kali.js"
+import { ForkCyberRuntimeConfig } from "./runtime-config.js"
 
-const issues = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) => issue._tag,
-  checkHook: () => "Invalid field",
-})
-
-export const configuration = Effect.fn(function* <T>(file: string, schema: Schema.Codec<T, unknown>) {
-  const read = yield* Effect.tryPromise(() => Bun.file(file).text()).pipe(Effect.result)
-  if (read._tag === "Failure") {
-    const cause = read.failure.cause
-    return {
-      status:
-        cause instanceof Error && "code" in cause && cause.code === "ENOENT"
-          ? ("missing" as const)
-          : ("unreadable" as const),
-      path: file,
-    }
-  }
-  const errors: ParseError[] = []
-  const input: unknown = parse(read.success, errors, { allowTrailingComma: true })
-  if (errors.length)
-    return {
-      status: "invalid_jsonc" as const,
-      path: file,
-      errors: errors.map((error) => ({ code: error.error, offset: error.offset })),
-    }
-  if (input !== null && typeof input === "object" && "enabled" in input && input.enabled === false)
-    return { status: "disabled" as const, path: file }
-  const decoded = yield* Schema.decodeUnknownEffect(schema)(input).pipe(Effect.result)
-  if (decoded._tag === "Failure")
-    return {
-      status: "invalid_schema" as const,
-      path: file,
-      errors: issues(decoded.failure.issue).issues.map((issue) => ({
-        field: (issue.path ?? []).map(String).join("."),
-        reason: issue.message,
-      })),
-    }
-  return { status: "ready" as const, path: file, value: decoded.success }
-})
+export const configuration = ForkCyberJsonc.read
 
 export const doctor = Effect.fn(function* (directory: string, runtime = false) {
-  const kali = yield* configuration(path.join(directory, "opencyber-kali.jsonc"), ForkCyberKali.Config)
+  const kali = yield* ForkCyberRuntimeConfig.load(directory)
+  const report = yield* ForkCyberRuntimeConfig.status(
+    directory,
+    runtime ? ForkCyberRuntimeConfig.probes() : {},
+  )
   const browser = yield* configuration(path.join(directory, "opencyber-browser.jsonc"), ForkCyberBrowser.Config)
-  const checks = kali.status === "ready" && runtime ? yield* ForkCyberKali.diagnose(kali.value) : { checked: false }
+  const configured = browser.status === "ready" ? browser.value : undefined
+  const executable = configured?.executable
   const installed =
-    browser.status === "ready" ? yield* Effect.promise(() => Bun.file(browser.value.executable).exists()) : null
+    executable === undefined ? null : yield* Effect.promise(() => Bun.file(executable).exists())
   return {
     kali: {
-      ...kali,
-      limits: kali.status === "ready" ? ForkCyberKali.limits(kali.value) : null,
-      runtime: checks,
-      repair: `Configure ${kali.path}. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --image sha256:<digest> [--network <dedicated-network>]. The operator installs Docker and the pinned image; setup does not install or launch them.`,
+      status: kali.status,
+      path: kali.path,
+      runtime_path: kali.runtime_path,
+      legacy_path: kali.legacy_path,
+      source: kali.status === "ready" ? kali.source : null,
+      managed: kali.status === "ready" ? kali.managed : false,
+      legacy: kali.status === "ready" ? kali.legacy : false,
+      backend: report.backend,
+      engine: report.engine.name,
+      wsl: report.wsl,
+      lima: report.lima,
+      remote: report.remote,
+      rootless: report.podman.rootless,
+      digest: kali.status === "ready" ? kali.digest : null,
+      signature:
+        kali.status === "ready" && kali.signature
+          ? {
+              type: kali.signature.type,
+              issuer: kali.signature.issuer,
+              identity: kali.signature.identity,
+              verified_at: kali.signature.verified_at,
+              image_id: kali.signature.image_id,
+              digest: kali.signature.digest,
+            }
+          : null,
+      errors: kali.status === "ready" ? [] : kali.errors,
+      limits: kali.status === "ready" ? ForkCyberKali.limits(kali.config) : null,
+      runtime: report.runtime,
+      checks: report.podman.checks,
+      ok: report.ok,
+      ready: report.ready,
+      warnings: report.warnings,
+      repair: report.repair.join(" "),
     },
     browser: {
       ...browser,
       installed,
       launch: "not_checked",
-      repair: `Configure ${browser.path} with an installed Chromium executable. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --chromium <executable>. Browser launching is an explicit assessment action.`,
+      repair: `Configure ${browser.path} with an installed Chromium executable, or a cdp endpoint for an operator-provided browser sidecar. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --chromium <executable>. Browser launching is an explicit assessment action.`,
     },
     target_contacted: false,
-    local_effects: runtime ? ["read-only Docker daemon/image/network inspection"] : [],
+    local_effects: report.checked
+      ? [`read-only ${report.engine.name ?? "runtime"} engine/image/network inspection`, ...report.local_effects]
+      : [],
   }
 })
 

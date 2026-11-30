@@ -84,7 +84,9 @@ describe("fork-cyber architecture", () => {
     expect(registered.length).toBeGreaterThan(20)
     const assessment = new Set(ForkCyberPolicy.modeTools("assessment") ?? [])
     const roles = new Set(
-      [...ForkCyberRoles.Phase.literals, "cyber-report"].flatMap((role) => ForkCyberRoles.tools(role) ?? []),
+      [...ForkCyberRoles.Phase.literals, "cyber-report", "cyber-critic"].flatMap(
+        (role) => ForkCyberRoles.tools(role) ?? [],
+      ),
     )
     expect(registered.filter((tool) => ForkCyberDecision.declaration(tool) === undefined)).toEqual([])
     expect(registered.filter((tool) => !assessment.has(tool))).toEqual([])

@@ -64,6 +64,7 @@ A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; `
 - `unknown`: planned, claimed, running, blocked or inconclusive. Unknown is the union, not a fourth finding state.
 - `not_started` and `blocked` are subsets of unknown and are reported separately.
 - `applicable` is the number of current obligations, not the whole attack surface.
+- `compiled` is explicit, and `total_obligations` is a separate count of current obligation rows. The report uses that count to anchor the cell projection, so an empty report is distinguishable from a report whose cells were dropped.
 
 `coverage_unknown` is append-only. The compiler inserts a `not_started` row for each pending obligation; `complete(inconclusive)` and `block` insert execution rows; a failing healthy control inserts a `control_failure` row linked to the claimed obligation. The report hides historical `not_started` rows once the task completes or blocks (an active task keeps its row visible), but never rewrites or deletes them. A `surface_gap` (an ASG ingest limitation) is a different table and is never reported as a coverage unknown.
 
@@ -79,9 +80,13 @@ Risk class **R0**. It sends no target traffic.
 | `claim` | `id`, `revision` | Delegates to `cyber_tasks.claim` for the reserved task |
 | `complete` | `id`, `revision`, `outcome`, `rationale`, `evidence` | Requires task-owned completed output evidence; authz classes also require a passing `opencyber-authz-v1` summary whose oracle matches the outcome |
 | `block` | `id`, `revision`, `reason` | Delegates to `cyber_tasks.block` and appends a blocked unknown |
-| `report` | none | Totals, by-class aggregates, asset/class cells, rule packs and hashes, current unknowns |
+| `report` | optional `offset` | `compiled`, `total_obligations`, totals, by-class aggregates, asset/class cells, rule packs and hashes, current unknowns with page offsets |
 
 Completion is transactional. A stale revision, another session's claim, a running execution, missing evidence, evidence from another task, a summary without a passing healthy control, or an outcome that disagrees with the authorization oracle all fail without changing the task. The model cannot write a coverage cell or choose a pack.
+
+## Unknown register and report gate
+
+`cyber_report` merges this report as `obligation_coverage` and adds `coverage_gate`. The existing `cyber_report.coverage` field remains the `cyber_task` coverage page; the obligation register is a separate projection. The gate checks cell and total sums, an explicit compiled empty state anchored to `total_obligations`, unknown dispositions and the independent review of every confirmed finding. It never measures recall and never replaces the [scoreboard](scoreboard.md) gates. See [coverage gates](coverage.md) for the field list, gate definitions, fixture and CLI.
 
 ## Limits
 
@@ -97,8 +102,8 @@ Completion is transactional. A stale revision, another session's claim, a runnin
 From `packages/core`:
 
 ```sh
-bun test test/plugin/fork-cyber-obligations.test.ts test/plugin/fork-cyber-authz.test.ts test/plugin/fork-cyber-architecture.test.ts
+bun test test/plugin/fork-cyber-obligations.test.ts test/plugin/fork-cyber-coverage-gate.test.ts test/plugin/fork-cyber-authz.test.ts test/plugin/fork-cyber-architecture.test.ts
 bun typecheck
 ```
 
-The obligation test covers migration 14→15, pack hashes and supersession, applicability and idempotence, reserved keys, evidence gates, stale/running rejection, unknowns, coverage cells and archive/purge. The authz test uses a loopback `Bun.serve` lab with a broken object route, a protected control, a broken function route and a protected control.
+The obligation test covers migration 14→15, pack hashes and supersession, applicability and idempotence, reserved keys, evidence gates, stale/running rejection, unknowns, coverage cells, the report anchor and the coverage gate over real store output. The coverage-gate test covers the committed fixture, every gate failure mode, strict decoding and the CLI. The authz test uses a loopback `Bun.serve` lab with a broken object route, a protected control, a broken function route and a protected control.

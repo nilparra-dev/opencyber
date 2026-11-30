@@ -6,10 +6,12 @@ import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { ForkCyberServicesLab } from "../fixture/fork-cyber-services/lab"
+import * as RuntimeFixture from "../fixture/fork-cyber-runtime"
 import { tmpdirScoped } from "../fixture/tmpdir"
 
-const image = process.env.OPENCYBER_TEST_KALI_IMAGE
-const dockerTest = image ? test : test.skip
+const image = RuntimeFixture.image
+// The services lab joins a scoped network, so it follows the same capability gate as the Kali network suite.
+const dockerTest = RuntimeFixture.scopedTest
 const assessment = {
   ...ForkCyberServicesLab.assessment,
   agent: "build",
@@ -183,7 +185,7 @@ dockerTest(
         Effect.gen(function* () {
           const tmp = yield* tmpdirScoped()
           const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-          const manager = ForkCyberKali.manager(store, tmp.path, {
+          const manager = RuntimeFixture.manager(store, tmp.path, {
             image: image!,
             network: { kind: "none" },
           })
@@ -240,7 +242,7 @@ dockerTest(
                 "--network",
                 "none",
                 "--cap-drop",
-                "ALL",
+                "all",
                 "--security-opt",
                 "no-new-privileges",
                 "--entrypoint",

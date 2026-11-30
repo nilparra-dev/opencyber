@@ -11,6 +11,7 @@ import { KV } from "@opencode/core/kv"
 import { Job } from "@opencode/core/job"
 import { Plugin } from "@opencode/core/plugin"
 import { ForkCyberPlugin } from "@opencode/core/plugin/fork-cyber"
+import { ForkCyberAsg } from "@opencode/core/fork-cyber/asg"
 import { ForkCyberCoordination } from "@opencode/core/fork-cyber/coordination"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
@@ -604,7 +605,7 @@ it.live("requires English operational writing across primary, worker, reporting 
       }
       const agents = yield* Agent.Service
       const workers = (yield* agents.list()).filter((agent) => agent.id.startsWith("cyber-"))
-      expect(workers).toHaveLength(8)
+      expect(workers).toHaveLength(9)
       workers.forEach((agent) => expect(agent.system).toContain("Require subagent replies and handoffs in English"))
       expect(yield* context(env.root.id, "generate", "summary")).toContain("session titles and summaries in English")
       const hooks = yield* PluginHooks.Service
@@ -1543,4 +1544,113 @@ it.live(
         expect(active[0]?.expires_at).toBeGreaterThan(Date.now())
       }).pipe(env.provide)
     }),
+)
+
+it.live("cyber_report carries the compiled unknown register and a passing coverage gate", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const global = yield* Global.Service
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      const route = (locator: string): ForkCyberAsg.AssetDraft => ({
+        kind: "route",
+        locator,
+        label: locator,
+        provenance: "spec",
+        confidence: "confirmed",
+        attributes: { auth: "bearerAuth" },
+      })
+      const pathInput = (locator: string, name: string): ForkCyberAsg.InputDraft => ({
+        asset: { kind: "route", locator },
+        location: "path",
+        name,
+        type: "string",
+        constraints: {},
+        required: true,
+        auth: "bearerAuth",
+        ownership: "candidate_object",
+        sink: "",
+        provenance: "spec",
+        confidence: "confirmed",
+      })
+      const items = "GET https://fixture.test/items/{id}"
+      yield* store.asg.ingest({
+        owner: env.root.id,
+        execution: "fixture",
+        source: "openapi",
+        artifact: null,
+        sha256: "0".repeat(64),
+        bytes: 0,
+        graph: {
+          assets: [route(items)],
+          inputs: [pathInput(items, "id")],
+          edges: [],
+          gaps: [],
+        },
+      })
+      yield* store.obligations.compile(env.root.id)
+      const parsed = Schema.decodeUnknownSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            coverage: Schema.Struct({ items: Schema.Array(Schema.Unknown), has_more: Schema.Boolean }),
+            obligation_coverage: Schema.Struct({
+              format: Schema.Literal("opencyber-obligations-report-v1"),
+              compiled: Schema.Boolean,
+              total_obligations: Schema.Number,
+              coverage: Schema.Struct({
+                totals: Schema.Struct({
+                  applicable: Schema.Number,
+                  tested: Schema.Number,
+                  unknown: Schema.Number,
+                }),
+                cells: Schema.Array(
+                  Schema.Struct({
+                    asset: Schema.String,
+                    class: Schema.String,
+                    applicable: Schema.Number,
+                    tested: Schema.Number,
+                    unknown: Schema.Number,
+                  }),
+                ),
+              }),
+              unknowns: Schema.Struct({
+                total: Schema.Number,
+                by_reason: Schema.Record(Schema.String, Schema.Number),
+              }),
+            }),
+            coverage_gate: Schema.Struct({
+              passed: Schema.Boolean,
+              gates: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
+            }),
+          }),
+        ),
+      )(yield* call(env.root.id, "cyber_report", {}))
+      // The existing task coverage page is still present.
+      expect(parsed.coverage).toMatchObject({ items: expect.any(Array), has_more: false })
+      expect(parsed.obligation_coverage).toMatchObject({
+        format: "opencyber-obligations-report-v1",
+        compiled: true,
+        total_obligations: 2,
+      })
+      expect(parsed.obligation_coverage.coverage.totals).toMatchObject({
+        applicable: 2,
+        tested: 0,
+        unknown: 2,
+      })
+      expect(parsed.obligation_coverage.coverage.cells).toHaveLength(2)
+      expect(parsed.obligation_coverage.unknowns).toMatchObject({
+        total: 2,
+        by_reason: { not_started: 2 },
+      })
+      expect(parsed.coverage_gate.passed).toBe(true)
+      expect(parsed.coverage_gate.gates.map((gate) => gate.id)).toEqual([
+        "cells-sums",
+        "totals-sums",
+        "no-hidden-zero",
+        "unknown-dispositions",
+        "confirmed-reviews",
+      ])
+      expect(parsed.coverage_gate.gates.every((gate) => gate.status === "pass")).toBe(true)
+    }).pipe(env.provide)
+  }),
 )

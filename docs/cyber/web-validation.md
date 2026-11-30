@@ -40,6 +40,8 @@ The harness starts a listener on the host and port of the `callback` URL (defaul
 
 The target must be able to reach the callback host. A callback host on a machine the operator does not control is a human decision and is not checked beyond scope.
 
+This class still uses the host-side listener. It is not connected to the runtime SSRF callback in [network controls](network.md#runtime-ssrf-callback): that listener belongs to a Kali job on the per-engagement Docker network, and `cyber_web_test` sends HTTP from the harness. Connecting the two would require the web class to observe the target from the engagement network and is not part of this phase. For a target behind WSL2, Lima or a VPN, the runtime callback is also unreachable; use an operator-provided relay and record the reachability check.
+
 ## Output
 
 The result follows the validation record: `validator`, `pre_state`, `action`, `oracle` with `result` and `basis`, `cleanup`, `effects`, `completion_evidence` and `artifacts`. The model sees digests, URLs, statuses, callback counts and source addresses. It does not see response bodies, page text or secret values.

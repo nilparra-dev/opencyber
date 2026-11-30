@@ -65,6 +65,9 @@ describe("fork-cyber mode tools", () => {
       "cyber_directory",
       "cyber_surface_map",
       "cyber_obligations",
+      "cyber_critic",
+      "cyber_variants",
+      "cyber_chain",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(tools).not.toContain("http_request")
@@ -102,6 +105,7 @@ describe("fork-cyber mode tools", () => {
       "cyber_database",
       "http_replay",
       "cyber_authz",
+      "cyber_fuzz",
       "finding_retest",
       "cyber_browser",
       "kali_run",
@@ -110,6 +114,9 @@ describe("fork-cyber mode tools", () => {
       "cyber_surface",
       "cyber_surface_map",
       "cyber_obligations",
+      "cyber_critic",
+      "cyber_variants",
+      "cyber_chain",
       "cyber_host",
       "cyber_local_validation",
     ])

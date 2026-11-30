@@ -13,6 +13,7 @@ import { ForkCyberRedaction } from "./redaction.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberStoreMigrations } from "./store-migrations.js"
 import { ForkCyberStoreCredentials } from "./store-credentials.js"
+import { ForkCyberStoreAdvice } from "./store-advice.js"
 import { ForkCyberStoreFindings } from "./store-findings.js"
 import { ForkCyberStoreAsg } from "./store-asg.js"
 import { ForkCyberStoreObligations } from "./store-obligations.js"
@@ -325,8 +326,14 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
   })
 
   const credentials = ForkCyberStoreCredentials.make(sql)
-  const findings = ForkCyberStoreFindings.make(sql, { coordination, readArtifact, executionsPage })
   const obligations = ForkCyberStoreObligations.make(sql, { coordination })
+  const advice = ForkCyberStoreAdvice.make(sql, { obligations })
+  const findings = ForkCyberStoreFindings.make(sql, {
+    coordination,
+    readArtifact,
+    executionsPage,
+    assertConfirmable: advice.assertConfirmable,
+  })
   const asg = ForkCyberStoreAsg.make(sql, { obligations: obligations.summary })
   const archive = ForkCyberStoreArchive.make(sql, { digest, manifest })
   return {
@@ -345,6 +352,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     retests: findings.retests,
     findingRecord: findings.findingRecord,
     asg,
+    advice,
     obligations,
     manifest,
     saveManifest,

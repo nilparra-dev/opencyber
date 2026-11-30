@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
 import path from "node:path"
 import { ForkCyberAsg } from "@opencode/core/fork-cyber/asg"
+import { ForkCyberCoverageGate } from "@opencode/core/fork-cyber/coverage-gate"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberAuthz } from "@opencode/core/fork-cyber/authz"
 import { ForkCyberObligations } from "@opencode/core/fork-cyber/obligations"
@@ -147,12 +148,24 @@ test("migration 15 adds rule packs, obligations, inputs, unknown history and the
           database.run(`DROP TABLE ${table}`)
         database.run("PRAGMA user_version = 14")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 15 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 16 })
         expect((yield* store.notes(owner))[0]?.content).toBe("existing evidence")
         expect(
           database.query("SELECT name FROM sqlite_master WHERE type = 'view' AND name = 'coverage_cell'").get(),
         ).toBeTruthy()
         expect((yield* store.obligations.summary(owner)).compiled).toBe(false)
+        const empty = yield* store.obligations.report(owner)
+        expect(empty).toMatchObject({ compiled: false, total_obligations: 0 })
+        expect(empty.coverage.cells).toEqual([])
+        expect(ForkCyberCoverageGate.evaluate(empty)).toMatchObject({
+          passed: true,
+          gates: [
+            { id: "cells-sums", status: "pass" },
+            { id: "totals-sums", status: "pass" },
+            { id: "no-hidden-zero", status: "pass" },
+            { id: "unknown-dispositions", status: "pass" },
+          ],
+        })
         expect((yield* store.asg.report(owner)).obligations).toMatchObject({ compiled: false, total: 0 })
       }),
     ),
@@ -263,12 +276,14 @@ test("compiler emits only applicable classes, groups equivalence and is idempote
         ])
         expect(detail.unknowns.map((item) => item.reason)).toEqual(["not_started"])
         const report = yield* store.obligations.report(owner)
+        expect(report).toMatchObject({ compiled: true, total_obligations: 5 })
         expect(report.coverage.totals).toMatchObject({
           applicable: 5,
           tested: 0,
           unknown: 5,
           not_started: 5,
         })
+        expect(ForkCyberCoverageGate.evaluate(report)).toMatchObject({ passed: true })
         expect(report.coverage.cells).toHaveLength(5)
         expect(report.coverage.by_class).toMatchObject({
           authz_function: { applicable: 2 },
@@ -276,6 +291,17 @@ test("compiler emits only applicable classes, groups equivalence and is idempote
           mass_assignment: { applicable: 1 },
         })
         expect(report.unknowns.total).toBe(5)
+        const secondPage = yield* store.obligations.report(owner, 2)
+        expect(secondPage.coverage.cells).toEqual(report.coverage.cells)
+        expect(secondPage.unknowns).toMatchObject({
+          total: 5,
+          offset: 2,
+          limit: 25,
+          has_more: false,
+          next_offset: null,
+        })
+        expect(secondPage.unknowns.items).toHaveLength(3)
+        expect(ForkCyberCoverageGate.evaluate(secondPage)).toMatchObject({ passed: true })
         expect(report.rule_packs).toHaveLength(3)
         expect((yield* store.asg.report(owner)).obligations).toMatchObject({
           compiled: true,

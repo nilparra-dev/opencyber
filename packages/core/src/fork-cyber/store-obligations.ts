@@ -49,19 +49,22 @@ type ObligationRow = {
   evidence_count: number
 }
 
-type CellRow = {
-  owner: string
-  asset: string
-  class: string
+type CoverageCount = {
   applicable: number
   tested: number
   supported: number
   refuted: number
   observed: number
   inconclusive: number
+  unknown: number
   blocked: number
   not_started: number
-  unknown: number
+}
+
+type CellRow = CoverageCount & {
+  owner: string
+  asset: string
+  class: string
   locator: string
   label: string
 }
@@ -258,6 +261,27 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     return rows[0]?.superseded_at === null ? rows[0] : undefined
   })
 
+  // Variant analysis selects current obligations with one reviewed rule and class on other assets. It is
+  // exhaustive for that rule at the call site: no page limit hides a sibling.
+  const variants = Effect.fnUntraced(function* (
+    owner: string,
+    filter: { rule_id: string; class: string; asset: string },
+  ) {
+    const rows = yield* sql<ObligationRow>`SELECT o.*, a.locator AS asset_locator, a.label AS asset_label,
+      t.status AS task_status, t.outcome AS task_outcome, t.revision AS task_revision,
+      t.session AS task_session, t.agent AS task_agent,
+      (SELECT COUNT(*) FROM cyber_task_execution x JOIN execution e ON e.owner = x.owner AND e.id = x.execution
+        WHERE x.owner = o.owner AND x.task = t.key AND e.status = 'running') AS running_executions,
+      (SELECT COUNT(*) FROM cyber_task_evidence v WHERE v.owner = o.owner AND v.task = t.key) AS evidence_count
+      FROM obligation o
+      JOIN surface_asset a ON a.owner = o.owner AND a.id = o.asset
+      LEFT JOIN cyber_task t ON t.owner = o.owner AND t.key = 'obligation:' || o.id
+      WHERE o.owner = ${owner} AND o.rule_id = ${filter.rule_id} AND o.class = ${filter.class}
+      AND o.asset != ${filter.asset} AND o.superseded_at IS NULL
+      ORDER BY o.priority DESC, o.id`
+    return rows.map(obligationFrom)
+  })
+
   const find = Effect.fnUntraced(function* (owner: string, id: string) {
     const rows = yield* obligationRows(owner, { id, includeSuperseded: true, limit: 1 })
     if (!rows[0]) return yield* Effect.fail(new Error("Obligation not found in this engagement"))
@@ -433,12 +457,17 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     }
   })
 
-  const report = Effect.fnUntraced(function* (owner: string) {
+  const report = Effect.fnUntraced(function* (owner: string, offset = 0) {
     const cells = yield* sql<CellRow>`SELECT c.*, a.locator, a.label FROM coverage_cell c
       JOIN surface_asset a ON a.owner = c.owner AND a.id = c.asset
       WHERE c.owner = ${owner} ORDER BY a.locator, c.class`
-    const page = yield* unknowns(owner, 0)
-    const byClass = new Map<string, Record<string, number>>()
+    const page = yield* unknowns(owner, offset)
+    // The cell view is the projection. This separate count is the anchor the coverage gate compares it against, so
+    // a report cannot drop a cell and keep totals that still look complete.
+    const counted = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM obligation
+      WHERE owner = ${owner} AND superseded_at IS NULL`
+    const totalObligations = Number(counted[0]?.total ?? 0)
+    const byClass = new Map<string, CoverageCount>()
     for (const cell of cells) {
       const current = byClass.get(cell.class) ?? {
         applicable: 0,
@@ -484,6 +513,10 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     )
     return {
       format: "opencyber-obligations-report-v1" as const,
+      // compiled is explicit even when the report is empty; total_obligations anchors the cell projection to the
+      // current obligation rows. The coverage gate checks both.
+      compiled: totalObligations > 0,
+      total_obligations: totalObligations,
       coverage: {
         totals,
         by_class: Object.fromEntries([...byClass.entries()].sort(([left], [right]) => left.localeCompare(right))),
@@ -508,6 +541,8 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
         total: page.total,
         by_reason: page.by_reason,
         items: page.items,
+        offset: page.offset,
+        limit: page.limit,
         has_more: page.has_more,
         next_offset: page.next_offset,
       },
@@ -565,6 +600,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     get,
     find,
     current,
+    variants,
     summary,
     unknowns,
     report,

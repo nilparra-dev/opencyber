@@ -36,6 +36,14 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           findings: yield* sql`SELECT * FROM finding WHERE owner = ${owner} ORDER BY id`,
           evidence: yield* sql`SELECT * FROM finding_evidence WHERE owner = ${owner} ORDER BY finding, artifact`,
           finding_validation: yield* sql`SELECT * FROM finding_validation WHERE owner = ${owner} ORDER BY finding`,
+          finding_reviews: yield* sql`SELECT * FROM finding_review WHERE owner = ${owner} ORDER BY finding, created_at, reviewer_session`,
+          finding_conditions:
+            yield* sql`SELECT * FROM finding_condition WHERE owner = ${owner} ORDER BY finding, kind, predicate`,
+          finding_variants:
+            yield* sql`SELECT * FROM finding_variant WHERE owner = ${owner} ORDER BY finding, obligation`,
+          finding_chains: yield* sql`SELECT * FROM finding_chain WHERE owner = ${owner} ORDER BY created_at, id`,
+          finding_chain_links:
+            yield* sql`SELECT * FROM finding_chain_link WHERE owner = ${owner} ORDER BY chain, created_at`,
           task_retries: yield* sql`SELECT * FROM cyber_task_retry WHERE owner = ${owner} ORDER BY predecessor`,
           tasks: yield* sql`SELECT * FROM cyber_task WHERE owner = ${owner} ORDER BY key`,
           task_executions:
@@ -114,6 +122,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     sql.withTransaction(
       Effect.gen(function* () {
         yield* sql`INSERT INTO legacy_tombstone VALUES (${owner}) ON CONFLICT DO NOTHING`
+        // Advice rows reference findings and obligations, so they go before both.
+        yield* sql`DELETE FROM finding_chain_link WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_chain WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_variant WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_review WHERE owner = ${owner}`
+        yield* sql`DELETE FROM finding_condition WHERE owner = ${owner}`
         // Obligations and their unknowns must go before the surface assets and task rows they reference.
         yield* sql`DELETE FROM coverage_unknown WHERE owner = ${owner}`
         yield* sql`DELETE FROM obligation_input WHERE owner = ${owner}`

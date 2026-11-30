@@ -85,6 +85,18 @@ const REPORT = [
   "You are read-only: you document what exists, you do not test new hypotheses.",
 ].join("\n")
 
+const CRITIC = [
+  "You are the critic role of a security assessment. Try to falsify each reported finding before it is confirmed.",
+  "Re-read the linked evidence and the validation record. Demand a healthy control and check provenance, impact and reproduction.",
+  "Look for alternative explanations: the control behaves the same way, the observation came from another identity or session,",
+  "the impact is assumed rather than demonstrated, or the evidence is not from the validation task.",
+  "",
+  "Record one verdict with cyber_critic: support, refute or inconclusive. Support requires the control you checked;",
+  "cite control_evidence only when it already exists in this engagement. Never send traffic, confirm findings or change",
+  "severity, scope or status. A refute or inconclusive result is a valid outcome.",
+  "Review from a session other than the validation task's session; the store refuses a review by the validation session.",
+].join("\n")
+
 const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Read the assigned cyber_tasks key and claim its current revision before executing work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Complete your task with completion_evidence from your own executions, a rationale and hypothesis outcome. Block failed or interrupted work explicitly. Record a cyber_tasks.handoff with completed, partial or blocked status, performed work, completed evidence, and pending work with required capability and reason. Return that structured result to the coordinator. A missing capability does not invalidate completed observations. Read cyber_coverage and cyber_report before claiming coverage.`
 
 export function register(editor: AgentEditor) {
@@ -102,6 +114,17 @@ export function register(editor: AgentEditor) {
         "Do not run source, install dependencies, execute build hooks or send requests. Report unexamined files and unsupported analyzer features.",
       ].join("\n") + COORDINATION
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-code-review"))
+  })
+  editor.update(Agent.ID.make("cyber-critic"), (agent) => {
+    agent.name = Agent.Name.make("Cyber Critic")
+    agent.description =
+      "Independent critic for a supported finding. Falsifies the claim, demands a healthy control and records a support, refute or inconclusive verdict for the exact revision, validation and evidence. Read-only: it never sends traffic or confirms findings."
+    agent.mode = "subagent"
+    agent.system =
+      CRITIC +
+      `\n${ForkCyberLanguage.policy}` +
+      "\nYou can read findings, evidence, tasks, coverage and the report. You cannot claim or complete tasks, send requests, operate environments or write findings. The store refuses a review from the validation task's session."
+    agent.permissions.push(...ForkCyberRoles.permissions("cyber-critic"))
   })
   editor.update(Agent.ID.make("cyber-recon"), (agent) => {
     agent.name = Agent.Name.make("Cyber Recon")

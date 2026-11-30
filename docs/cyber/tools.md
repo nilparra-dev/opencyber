@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 34 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 38 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -23,7 +23,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
 | `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Confirmation needs a validation task. | [storage](storage.md)                       |
-| `cyber_report`       | R0   | Report projection with exact counts, blocked work, pending coverage and evidence references.            | [coordination](coordination.md)             |
+| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. | [coordination](coordination.md), [coverage](coverage.md) |
 
 ## Coverage
 
@@ -32,6 +32,10 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_surface_map` | R0   | Builds and reads the attack surface graph from OpenAPI, HAR, HTML and JavaScript artifacts. No target traffic.      | [Attack surface](attack-surface.md) |
 | `cyber_obligations` | R0 | Compiles reviewed obligations from the graph and reports coverage by asset and class with explicit unknowns. | [Obligations](obligations.md) |
 | `cyber_authz`      | R1 | Bodyless identity × operation × object matrix with a healthy control and a deterministic BOLA/BFLA oracle. | [Authorization](authz.md) |
+| `cyber_fuzz`       | `profile`, `sequence` R1. `import` R0. | Operator-owned Schemathesis and Nuclei profiles, offline ZAP/Burp/RESTler imports and the two-step confirmation. | [Fuzz](fuzz.md) |
+| `cyber_critic`     | R0 | Records an independent support, refute or inconclusive review for a finding's exact revision, validation and evidence. | [Advice](advice.md) |
+| `cyber_variants`   | R0 | Links current obligations with the same reviewed rule and class on other assets after a finding. No target traffic. | [Advice](advice.md) |
+| `cyber_chain`      | R0 | Records finding conditions and ordered chains. A link needs matching predicates and evidence already on an endpoint finding. | [Advice](advice.md) |
 
 ## Web and HTTP
 
@@ -71,8 +75,10 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 
 | Tool               | Risk | What it does                                                                                          | Guide                                                         |
 | ------------------ | ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `kali_run`         | R1   | Runs an allowlisted binary in a Kali Docker job. Other binaries, shells and interpreters are refused. | [kali](kali.md), [network controls](network.md) |
+| `kali_run`         | R1   | Runs an allowlisted binary in a Kali container job (Docker or rootless Podman). Other binaries, shells and interpreters are refused. A callback option starts the Docker engagement-network SSRF listener and injects the harness-generated URL; the allowlist has no network client. | [kali](kali.md), [network controls](network.md) |
 | `kali_environment` | R0   | Shows this engagement's Kali containers, or stops them and clears stale locks.                        | [kali](kali.md)                                        |
+
+The toolbox image is installed and verified by the operator with `opencyber runtime install`; the model cannot choose the image, digest, signature or backend. See the [signed runtime](runtime.md).
 
 ## Errors
 

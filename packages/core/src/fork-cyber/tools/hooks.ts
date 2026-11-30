@@ -33,6 +33,9 @@ const administrative = new Set([
   "cyber_credentials",
   "cyber_local_validation",
   "cyber_obligations",
+  "cyber_critic",
+  "cyber_variants",
+  "cyber_chain",
   "cyber_authz",
 ])
 
@@ -117,6 +120,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           "http_discover",
           "http_replay",
           "cyber_authz",
+          "cyber_fuzz",
           "cyber_browser",
           "kali_run",
           "kali_environment",

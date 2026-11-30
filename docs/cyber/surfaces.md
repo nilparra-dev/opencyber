@@ -38,14 +38,14 @@ Cloud policies, APKs, binaries and PCAPs first need an explicit project file imp
 
 Imports require both `cyber_surface` and `read` permission, reject paths outside the project including escaping symlinks, and accept regular files of at most 2 MiB. The result includes an immutable source artifact ID and SHA-256. Subsequent analysis uses that engagement-owned artifact, rather than reading a mutable project path. Original bytes, parser reports, stdout/stderr, environment inventory, network policy and completed output IDs remain in the archive. Errors retain error evidence and never provide completed task evidence.
 
-Use image version 4 for the new Docker labs:
+Use image version 9 for the Docker labs:
 
 ```sh
-docker build --tag opencyber-kali:4 fork-kali
-docker image inspect opencyber-kali:4 --format '{{.Id}}'
+docker build --tag opencyber-kali:9 fork-kali
+docker image inspect opencyber-kali:9 --format '{{.Id}}'
 ```
 
-Configure its immutable ID in `opencyber-kali.jsonc`, following [Kali setup](kali.md). TLS, SSH and Modbus require `network.kind = "scoped"`. APK, ELF and PCAP jobs always derive `network.kind = "none"` from the configured profile, so the same scoped profile can serve network and offline work without configuration changes. Image 4 adds OpenSSH, binutils, GCC and Android packaging tools for reproducible labs, while retaining unprivileged Nmap. Package inventory records actual versions from the rolling repository.
+Configure its immutable ID in `opencyber-kali.jsonc`, following [Kali setup](kali.md). TLS, SSH and Modbus require `network.kind = "scoped"`. APK, ELF and PCAP jobs always derive `network.kind = "none"` from the configured profile, so the same scoped profile can serve network and offline work without configuration changes. The image adds OpenSSH, binutils, GCC and Android packaging tools for reproducible labs, while retaining unprivileged Nmap. Package inventory records actual versions from the rolling repository.
 
 ELF `execute` explicitly enables an executable `/work` tmpfs for that job. Other jobs default to `noexec`; `/tmp` remains `noexec`. The workload stays non-root with no capabilities, a read-only container filesystem, bounded CPU/memory/files/processes and no network. Docker shares the host kernel. Run controlled reproduction artifacts on a disposable lab host when stronger isolation is needed.
 
@@ -102,7 +102,7 @@ The compiled smoke exercises reconnaissance, a candidate, separate validation wi
 From `packages/core`:
 
 ```sh
-export OPENCYBER_TEST_SURFACES_IMAGE="$(docker image inspect opencyber-kali:4 --format '{{.Id}}')"
+export OPENCYBER_TEST_SURFACES_IMAGE="$(docker image inspect opencyber-kali:9 --format '{{.Id}}')"
 bun test test/plugin/fork-cyber-surfaces.test.ts test/plugin/fork-cyber-integration.test.ts
 bun build --compile --format=esm --minify --bytecode test/fixture/fork-cyber-surfaces-smoke.ts --outfile /tmp/opencyber-surfaces-smoke
 cd /tmp
@@ -111,10 +111,10 @@ OPENCYBER_SURFACE_REPORT=/tmp/opencyber-phase-seven-report.json ./opencyber-surf
 
 PowerShell sets the same environment variables with `$env:NAME = ...`. Without `OPENCYBER_TEST_SURFACES_IMAGE`, Docker tests are explicitly skipped. `.github/workflows/fork-surfaces.yml` builds image 4 on Linux, exercises the modules and publishes the synthetic report/evidence archive as a CI artifact. The existing Kali CI uses image 4 for lifecycle and TCP regression checks. Root `bun run check` remains the canonical lint/typecheck check.
 
-The installed CLI delivery smoke uses a local deterministic protocol fixture with no provider credential, external target or model evaluation. It executes the real CLI, local service, tool registry, Kali 3 inventory, candidate finding, task completion and coverage. Run from `packages/cli`:
+The installed CLI delivery smoke uses a local deterministic protocol fixture with no provider credential, external target or model evaluation. It executes the real CLI, local service, tool registry, Kali inventory, candidate finding, task completion and coverage. Run from `packages/cli`:
 
 ```sh
-OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:3 --format '{{.Id}}')" bun script/fork-cyber-delivery.ts /path/to/opencyber
+OPENCYBER_TEST_KALI_IMAGE="$(docker image inspect opencyber-kali:9 --format '{{.Id}}')" bun script/fork-cyber-delivery.ts /path/to/opencyber
 ```
 
 The script prints a retained isolated profile containing raw evidence and CLI output. Its temporary scope and configuration do not change the installed client's engagement data.

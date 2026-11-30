@@ -3,6 +3,7 @@ export * as ForkCyberStoreFindings from "./store-findings.js"
 import { Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import type { SqlError } from "effect/sql/SqlError"
+import { ForkCyberAdvice } from "./advice.js"
 import { ForkCyberCoordination } from "./coordination.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberFindings } from "./findings.js"
@@ -33,6 +34,17 @@ type Dependencies = {
   coordination: ReturnType<typeof ForkCyberCoordination.make>
   readArtifact: (owner: string, id: string) => Effect.Effect<{ bytes: Uint8Array }, Error | SqlError>
   executionsPage: (owner: string, input: { offset?: number }) => Effect.Effect<ExecutionPage, SqlError>
+  // The critic gate belongs to the store: confirmation is refused until an independent support review exists for
+  // the exact finding revision, validation and evidence ids.
+  assertConfirmable: (
+    owner: string,
+    input: {
+      finding: string
+      revision: number
+      validation: ForkCyberFindings.Validation
+      evidence: readonly string[]
+    },
+  ) => Effect.Effect<void, Error>
 }
 
 export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
@@ -164,6 +176,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               )
             }
           }
+          yield* dependencies.assertConfirmable(owner, {
+            finding: input.id,
+            revision: input.revision,
+            validation: input.validation,
+            evidence: input.evidence,
+          })
           yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.id}, ${JSON.stringify(input.validation)})`
         }
         for (const id of new Set(input.evidence)) {
@@ -186,13 +204,107 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       }),
     )
   const findings = (owner: string, offset = 0) =>
-    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 25 OFFSET ${offset}`
+    sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
+    (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
+      'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
+      'created_at', r.created_at)
+      FROM finding_review r WHERE r.owner = f.owner AND r.finding = f.id
+      ORDER BY r.created_at DESC, r.reviewer_session LIMIT 1) AS review,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
+    FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 25 OFFSET ${offset}`
   const findingsPage = (owner: string, offset = 0) =>
     sql`SELECT f.*, (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation,
-    (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence
+    (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
+    (SELECT json_object('subject', r.subject, 'verdict', r.verdict, 'reasons', r.reasons, 'control', r.control,
+      'control_evidence', r.control_evidence, 'reviewer_session', r.reviewer_session, 'reviewer_agent', r.reviewer_agent,
+      'created_at', r.created_at)
+      FROM finding_review r WHERE r.owner = f.owner AND r.finding = f.id
+      ORDER BY r.created_at DESC, r.reviewer_session LIMIT 1) AS review,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'precondition' ORDER BY predicate)) AS preconditions,
+    (SELECT COALESCE(json_group_array(predicate), '[]') FROM (SELECT predicate FROM finding_condition c
+      WHERE c.owner = f.owner AND c.finding = f.id AND c.kind = 'postcondition' ORDER BY predicate)) AS postconditions
     FROM finding f WHERE owner = ${owner} ORDER BY updated_at, id LIMIT 26 OFFSET ${offset}`.pipe(
       Effect.map((rows) => ForkCyberPagination.page(rows, offset)),
     )
+  // A5 confirmed-reviews aggregate. The confirmation gate already refuses a confirmed finding without an
+  // independent support review for its exact subject; this read-only projection makes that guarantee visible in
+  // the report and lets the coverage gate fail if stored data ever contradicts it.
+  const reviewCoverage = Effect.fn("ForkCyberStoreFindings.reviewCoverage")(function* (owner: string) {
+    const confirmed = yield* sql<{
+      id: string
+      revision: number
+      validation: string | null
+      evidence: string
+      validation_session: string | null
+    }>`SELECT f.id, f.revision, v.details AS validation,
+      (SELECT COALESCE(json_group_array(artifact), '[]') FROM finding_evidence
+        WHERE owner = f.owner AND finding = f.id) AS evidence,
+      t.session AS validation_session
+      FROM finding f
+      LEFT JOIN finding_validation v ON v.owner = f.owner AND v.finding = f.id
+      LEFT JOIN cyber_task t ON t.owner = f.owner AND t.key = json_extract(v.details, '$.task')
+      WHERE f.owner = ${owner} AND f.status = 'confirmed' ORDER BY f.id`
+    const reviews = yield* sql<{
+      finding: string
+      subject: string
+      verdict: string
+      reviewer_session: string
+    }>`SELECT finding, subject, verdict, reviewer_session FROM finding_review
+      WHERE owner = ${owner} ORDER BY finding, created_at, reviewer_session`
+    const supports = new Map<string, Set<string>>()
+    for (const review of reviews) {
+      if (review.verdict !== "support") continue
+      const key = review.finding + "\u0000" + review.subject
+      const sessions = supports.get(key) ?? new Set<string>()
+      sessions.add(review.reviewer_session)
+      supports.set(key, sessions)
+    }
+    const missing: Array<{ finding: string; revision: number; reason: string }> = []
+    for (const finding of confirmed) {
+      const validation =
+        finding.validation === null
+          ? null
+          : Option.getOrNull(
+              Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(finding.validation),
+            )
+      const evidence = Option.getOrElse(
+        Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))(finding.evidence),
+        () => [] as Array<string>,
+      )
+      // A confirmation is an update from a candidate revision. The critic reviewed the candidate revision that
+      // the confirmation wrote from, so the confirmed row is one revision later.
+      const subject = ForkCyberAdvice.subject({
+        finding: finding.id,
+        revision: finding.revision - 1,
+        validation,
+        evidence,
+      })
+      const sessions = supports.get(finding.id + "\u0000" + subject)
+      const independent =
+        finding.validation_session !== null &&
+        sessions !== undefined &&
+        [...sessions].some((session) => session !== finding.validation_session)
+      if (independent) continue
+      missing.push({
+        finding: finding.id,
+        revision: finding.revision,
+        reason:
+          finding.validation_session === null
+            ? "The confirmed finding has no recorded validation task session"
+            : "No independent support review matches the revision, validation and evidence it confirmed",
+      })
+    }
+    return {
+      confirmed: confirmed.length,
+      independently_supported: confirmed.length - missing.length,
+      missing_count: missing.length,
+      missing: missing.slice(0, 25),
+    }
+  })
   const report = Effect.fn(function* (owner: string, offset = 0) {
     const tasks = yield* sql`SELECT status, count(*) AS count FROM cyber_task WHERE owner = ${owner} GROUP BY status`
     const operations = yield* sql`SELECT tool, status, json_extract(provenance, '$.termination') AS termination,
@@ -291,6 +403,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       tasks,
       operations,
       findings,
+      reviews: yield* reviewCoverage(owner),
       recovered_work: retries,
       validation_coverage: yield* Effect.gen(function* () {
         const tasks = yield* sql<{
@@ -341,6 +454,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         "Completed validation tasks and confirmation-eligible evidence are distinct counts. Eligibility checks provenance, not impact or severity.",
         "Interrupted executions are errors with termination:interrupted and unknown effects. They do not establish provider failure.",
         "CORS headers on public resources do not establish authenticated protected-data exposure. A 403 does not establish directory-listing configuration. A 301 does not establish safe HSTS deployment across subdomains.",
+        "Finding reviews bind to an exact revision, validation and evidence subject. A support verdict is process evidence, not proof of impact; chain links record provenance, not semantic exploitation.",
       ],
     }
   })

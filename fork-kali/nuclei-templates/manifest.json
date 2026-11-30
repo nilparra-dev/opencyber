@@ -1,0 +1,15 @@
+{
+  "id": "opencyber-readonly-v1",
+  "version": 1,
+  "reviewed_by": "OpenCyber security review",
+  "reviewed_at": "2026-11-30",
+  "templates": [
+    "templates/opencyber-lab-marker.yaml",
+    "templates/exposed-dotgit.yaml"
+  ],
+  "methods": ["GET"],
+  "limits": [
+    "No payloads, fuzzing, interactsh, headless browser or state-changing methods.",
+    "A template match is an observation, not a confirmed vulnerability."
+  ]
+}

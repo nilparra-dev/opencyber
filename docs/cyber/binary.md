@@ -22,11 +22,11 @@ Anomalies and signatures are candidates for review, not verdicts.
 
 ## Image
 
-Image version 7 adds the `opencyber` account (UID and GID 1000). Without it, binwalk's extraction aborts, because Python cannot resolve the workload user. The allowlist version moved with it. After rebuilding, update `opencyber-kali.jsonc` with the new image ID.
+The image adds the `opencyber` account (UID and GID 1000). Without it, binwalk's extraction aborts, because Python cannot resolve the workload user. The allowlist version moves with the recipe. For a managed installation, run `opencyber runtime install --image <digest-pinned reference>` and `opencyber runtime doctor` instead of editing an image ID.
 
 ```powershell
-docker build --tag opencyber-kali:7 fork-kali
-docker image inspect opencyber-kali:7 --format '{{.Id}}'
+docker build --tag opencyber-kali:9 fork-kali
+docker image inspect opencyber-kali:9 --format '{{.Id}}'
 ```
 
 The image provides pefile 2024.8.26 (BSD-3-Clause) and binwalk 2.4.3 (Expat for the code; the magic files carry their own permissive notices). Both come from the Kali repository and are not pinned beyond that.
@@ -44,7 +44,7 @@ The fixtures are generated from code in `packages/core/test/fixture/fork-cyber-b
 The Docker cases are skipped unless `OPENCYBER_TEST_KALI_IMAGE` is set. The non-Docker cases check the action schema, the R0 declaration, the role decision and the refusal path. A refused role and an artifact outside the engagement both fail before any container starts.
 
 ```powershell
-$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:7 --format '{{.Id}}'
+$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:9 --format '{{.Id}}'
 Set-Location packages/core
 bun test test/plugin/fork-cyber-binary.test.ts
 ```

@@ -119,7 +119,7 @@ The model cannot run this command. For a single web service, `packages/core/scri
 
 ## Optional backends
 
-- **Kali jobs.** Build the image with `docker build --tag opencyber-kali:6 fork-kali`, then point `opencyber-kali.jsonc` in the profile's configuration at the image ID. `kali_run` only accepts allowlisted binaries. See the [Kali guide](kali.md) and the [network controls](network.md).
+- **Kali jobs.** Install the signed toolbox with `opencyber runtime install --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<digest>`, then run `opencyber runtime doctor`. The installer records the local image ID; there is no image-ID edit. `kali_run` only accepts allowlisted binaries. See the [signed runtime](runtime.md), the [Kali guide](kali.md) and the [network controls](network.md).
 - **Browser identities.** Register a Chromium executable with `fork-cyber-setup.ts --chromium <path>`. See the [browser guide](browser.md).
 
 Code review, offline artifact analysis and the HTTP tools work without Docker.

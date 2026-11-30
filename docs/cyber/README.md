@@ -12,9 +12,13 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Attack surface](attack-surface.md) | ASG node and edge kinds, static ingestion, gaps and the A1 corpus benchmark |
-| [Tool reference](tools.md) | The 34 native tools with their risk class per action and the guide for each |
 | [Obligations](obligations.md) | Rule packs, the deterministic compiler, coverage cells and the unknown register |
+| [Coverage gates](coverage.md) | The compiled unknown register, report-integrity gates, fixture and CLI |
 | [Authorization](authz.md) | The bodyless BOLA/BFLA matrix, its oracle, controls and the crAPI procedure |
+| [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
+| [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
+| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and opt-in remote SSH backends, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback; the microVM tier is not implemented |
+| [Tool reference](tools.md) | The 38 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides
@@ -29,7 +33,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Coordination](coordination.md) | Durable tasks, hypotheses, coverage and role permissions |
 | [Approvals](approval.md) | R2 actions, operator prompts and refusal reasons |
 | [Credentials](credentials.md) | Brokered labels and credential custody |
-| [Network](network.md) | Destinations, exclusions, rates and byte budgets |
+| [Network](network.md) | Destinations, exclusions, rates, byte budgets, per-engagement network, runtime SSRF callback and browser CDP isolation |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |
 | [Scoreboard](scoreboard.md) | Pinned corpus, coverage metrics, gates and baseline recording |
 

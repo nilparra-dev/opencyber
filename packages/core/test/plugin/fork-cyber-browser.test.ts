@@ -16,6 +16,18 @@ test("browser actions validate identities, selectors and observation limits", ()
   expect(() => decode({ action: "evaluate", identity: "alice", script: "anything" })).toThrow()
 })
 
+test("browser configuration accepts a host executable or an operator-provided CDP endpoint", () => {
+  const decode = Schema.decodeUnknownSync(ForkCyberBrowser.Config)
+  expect(decode({ executable: "/opt/chromium/chrome" })).toEqual({ executable: "/opt/chromium/chrome" })
+  expect(decode({ cdp: "http://127.0.0.1:9222" })).toEqual({ cdp: "http://127.0.0.1:9222" })
+  expect(decode({ cdp: "ws://browser-sidecar:9222/devtools/browser/abc" })).toEqual({
+    cdp: "ws://browser-sidecar:9222/devtools/browser/abc",
+  })
+  expect(() => decode({})).toThrow()
+  expect(() => decode({ cdp: "file:///tmp/chromium" })).toThrow()
+  expect(() => decode({ executable: "/opt/chromium/chrome", cdp: "http://127.0.0.1:9222" })).toThrow()
+})
+
 const fixture = Effect.gen(function* () {
   const tmp = yield* tmpdirScoped()
   const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))

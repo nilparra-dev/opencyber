@@ -1,6 +1,6 @@
 # Exhaustive coverage and managed runtime
 
-Status: A1 and A2 implemented; A3–A5 and Track B remain proposed. A2 is verified against a loopback laboratory. crAPI was not run, and R2 state-changing authorization is deferred, so the A2 acceptance is not claimed on crAPI. This document is written for implementation agents and reviewers, not as a capability claim.
+Status: A1, A2, A3, A4 and A5 implemented; Track B B2–B6 remain proposed. A2 is verified against a loopback laboratory. A3 is verified against recorded engine reports and an injected runner, and the real Schemathesis/Nuclei binaries are gated to the image lab. A4 is verified with local store and tool tests: variant analysis links compiled obligations, chains validate only matched predicates with endpoint evidence, and confirmation requires an independent critic support review. A5 is verified with local store and tool tests and a committed pass fixture: `cyber_report` now carries the compiled unknown register and a pure coverage gate, and CI runs the gate on the fixture. crAPI was not run, R2 state-changing authorization is deferred, no live corpus was run, and A3, A4 and A5 send no target traffic, so no acceptance is claimed on a real application. This document is written for implementation agents and reviewers, not as a capability claim.
 
 Scope: authorized security testing only. The existing rules for scope, risk classes, approvals, evidence and operator authority remain in force. Nothing here lets the model choose a target, a scope, a runtime image or an approval.
 
@@ -262,6 +262,8 @@ unknown: 103
 
 And the same split by asset and by class. A single aggregate percentage is not acceptable; it hides a zero on the asset that matters.
 
+A5 makes this register explicit in `cyber_report` and adds deterministic report-integrity gates. The gate checks cell and total sums, an explicit `compiled` empty state anchored to `total_obligations`, unknown dispositions and independent confirmed reviews. It does not measure recall. See [coverage gates](coverage.md).
+
 ### 4.10 Scoreboard and metrics
 
 Fixed corpus, pinned by digest, reset per run:
@@ -295,6 +297,8 @@ Gates for CI:
 - Precision threshold agreed per corpus (start at 0.9; adjust with baseline data, never lower silently).
 
 Use held-out targets and rotate them. A rule tuned to one lab is not a capability.
+
+The scoreboard gates above remain the A0 regression gate for recall and precision. The A5 coverage gate in [coverage gates](coverage.md) is separate: it checks one coverage report's internal consistency, explicit empty state, dispositions and independent confirmed reviews, and it cannot lower or replace these gates.
 
 ### 4.11 Untrusted target content
 
@@ -350,12 +354,12 @@ The cyber tools never know which backend is underneath.
 | Any      | Existing Docker daemon                              | Depends on daemon               | Compatibility fallback; never start Docker Desktop automatically |
 | Any      | Remote runner                                       | Operator                        | Opt-in; for fuzzing bursts or cloud-only reachability            |
 
-Selection order: existing Podman → existing Docker → managed WSL2/Lima → offer install. On Linux, Podman first. On Windows, WSL2. On macOS, Lima.
+Selection order: existing Podman → existing Docker → managed WSL2/Lima → offer install. On Linux, Podman first. On Windows, WSL2. On macOS, Lima. The remote runner is never selected automatically; the operator records `"backend": "remote"` and its host settings explicitly.
 
 Windows specifics:
 
 - Import a signed rootfs tarball with `wsl --import opencyber-runtime <dir> <tar> --version 2`; do not change the user's default distro.
-- Run commands with `wsl.exe -d opencyber-runtime -u opencyber -- ...`.
+- Run commands with `wsl.exe -d opencyber-runtime -u opencyber --exec podman ...`. Use `--exec`, not plain `--`: `--` runs the command through the distro shell, which re-splits and interprets job argv.
 - Use mirrored networking on Windows 11 22H2+; otherwise port forwarding and an explicit host gateway.
 - Do not mount the project directory. Transfer artifacts explicitly.
 - Document Defender/EDR exclusions; never change them silently.
@@ -452,7 +456,7 @@ The runtime config is generated with the resolved digest. The operator never edi
 - Rootless container + seccomp + user namespaces is the default for authorized tests.
 - Containers share the host kernel. Do not execute hostile binaries, malware or kernel exploits in tier 1.
 - Tier 2 (gVisor/Kata/Firecracker) is for untrusted artifacts, exploit development and kernel-heavy work.
-- Tier 3 (remote runner) is for fuzzing bursts, cloud accounts or targets unreachable locally.
+- Tier 3 (remote runner) is for fuzzing bursts, cloud accounts or targets unreachable locally. B6 implements only this remote runner; the microVM tier is not implemented, and the remote host is not a hostile-artifact boundary.
 - The runtime is not a secrecy boundary against the operator; it is an execution boundary against the target.
 - Target content is untrusted; section 4.11 applies to every phase.
 
@@ -483,7 +487,7 @@ Backward compatibility: if `opencyber-kali.jsonc` exists, map it to the Docker b
 | `cyber_crawl`       | R1    | `crawl`                                     | Bounded crawl within scope; creates assets. The model chooses a profile, not paths                |
 | `cyber_obligations` | R0    | `list`, `get`, `claim`, `complete`, `block` | Reuses `cyber_task` claims; coverage is derived from evidence                                     |
 | `cyber_authz`       | R1/R2 | `matrix`                                    | Read-only comparisons are R1; state-changing scenarios require R2 and declaration                 |
-| `cyber_fuzz`        | R1/R2 | `profile`                                   | Operator-provided, hashed profiles for Schemathesis/RESTler/Nuclei; no arbitrary argv             |
+| `cyber_fuzz`        | R1/R0 | `profile`, `import`, `sequence`             | Operator-provided, hashed profiles for Schemathesis/Nuclei; offline ZAP/Burp/RESTler imports; one bodyless GET confirms a recorded observation. No arbitrary argv, no R2 in A3. |
 
 Existing tools keep their risk classes and behavior. `http_discover` stays fixed; `cyber_crawl` is the bounded, scope-aware crawler. `kali_run` stays narrow; typed tools invoke binaries.
 
@@ -519,9 +523,16 @@ Implementation status:
 - **A0**: scoreboard, pinned corpus, metrics and local baseline are recorded in [scoreboard](scoreboard.md).
 - **A1**: ASG schema, OpenAPI/HAR/HTML/JS ingestion, `cyber_surface_map` and the coverage report are implemented; the corpus benchmark is in [attack surface](attack-surface.md).
 - **A2**: reviewed rule packs, the deterministic compiler, `cyber_obligations`, the derived coverage cells and append-only unknowns are implemented; `cyber_authz.matrix` implements the bodyless BOLA/BFLA oracle. The loopback laboratory proves supported/refuted, anonymous-as-observation and control-failure behavior. **crAPI was not run**, so the crAPI acceptance and M2/M3 are not claimed. State-changing authorization stays gated behind R2.
-- **A3–A5** and **Track B** are not started in this change. No model planner, critic, chain engine or external fuzz adapter is included.
+- **A3**: operator fuzz profiles, `cyber_fuzz`, Schemathesis and Nuclei adapters, offline ZAP/Burp/RESTler imports and the two-step sequence are implemented. The local proof uses recorded reports and an injected runner. The real engines run only when `OPENCYBER_TEST_KALI_IMAGE` and `OPENCYBER_TEST_FUZZ=1` are set in the image lab, which has not run on the development machine. A3 is read-only and never confirms a finding. See [fuzz](fuzz.md).
+- **A4**: the critic verdict gate, deterministic variant analysis, finding conditions, the ordered chain engine, the `cyber_critic`, `cyber_variants` and `cyber_chain` tools and the `cyber-critic` role are implemented. A confirmed finding requires an independent support review for the exact revision, validation and evidence. Variants link current obligations with the same reviewed rule and class on other assets. A chain is `validated` only when every consecutive link has matching predicates and evidence already recorded on an endpoint finding; otherwise it stays `described`. Nothing in A4 sends target traffic, creates findings or claims crAPI. See [advice](advice.md).
+- **A5**: `cyber_report` carries `obligation_coverage`, the compiled unknown register by asset and class with paginated unknowns, and `coverage_gate`, a pure report-integrity gate. The gate checks cell and total sums, an explicit `compiled` empty state anchored to a separate obligation count, unknown dispositions and independent confirmed reviews. A committed pass fixture and the scoreboard workflow exercise the CLI gate and its unit test. The fixture proves the mechanism: no live corpus was run, and a refuted or unknown cell is not a capability claim. See [coverage gates](coverage.md).
+- **Track B B2–B6** are not started in this change.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
+
+B5 status: the Docker per-engagement network, its ownership-checked cleanup and the runtime SSRF callback listener are implemented and exercised by a real Docker laboratory. The listener is reachable only from the engagement network, so an external target still needs an operator-provided relay. The browser CDP attach path exists, but no managed Chromium sidecar image is shipped; XSS and SSRF behind WSL2, Lima or a VPN remain gated and are not claimed. Podman, WSL2, Lima and remote refuse per-engagement networking explicitly. See [network controls](network.md).
+
+B6 status: the optional remote runner is implemented as an opt-in SSH backend that reuses the B2 Podman lifecycle and the B1 signed image installer. The operator supplies the host, non-root user, optional port and local identity/known-hosts paths; every Podman argument is POSIX-shell-quoted behind one fixed `ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes` boundary; status and doctor report SSH, remote rootless Podman readiness, image, digest and signature. Only `network: "none"` is available: scoped networking, the per-engagement network and runtime callbacks are refused because no remote network path is proven. The runner is a tier 3 execution boundary, not a microVM: microVM, Firecracker, Kata and gVisor are not implemented, and a remote job does not establish hostile-artifact isolation. A real remote run is gated on an operator-provided host (`OPENCYBER_TEST_REMOTE_HOST`); see [signed runtime](runtime.md#remote-ssh-host).
 
 Integration milestones:
 
@@ -548,6 +559,7 @@ Coverage:
 - Authz matrix detects BOLA/BFLA with zero false positives.
 - Stateful and race scenarios are reproduced, not described.
 - Every supported class has known-positive and known-negative fixtures.
+- The compiled report passes the A5 coverage gates: sums, explicit empty state, dispositions and independent confirmed reviews. A gate failure is not waived by an aggregate percentage.
 
 Runtime:
 

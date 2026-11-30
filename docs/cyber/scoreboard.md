@@ -208,6 +208,17 @@ bun test test/plugin/fork-cyber-scoreboard.test.ts
 
 `.github/workflows/fork-scoreboard.yml` runs that test and the fixture script on `ubuntu-latest` for pull requests and manual runs, uploads the report, and fails on any gate. It uses no Docker, network or remote corpus image.
 
+## Coverage report gate
+
+The same workflow also runs the A5 coverage report gate:
+
+```sh
+bun test test/plugin/fork-cyber-coverage-gate.test.ts
+bun run script/fork-cyber-coverage-gate.ts --report test/fixture/fork-cyber-coverage/report.json
+```
+
+That gate checks one `cyber_report` coverage projection for consistent cell and total sums, an explicit compiled empty state anchored to a separate obligation count, unknown dispositions and independent confirmed reviews. It never measures recall or precision and cannot replace or lower the scoreboard gates above. See [coverage gates](coverage.md).
+
 ## Mechanism corpus versus benchmark
 
 `test/fixture/fork-cyber-scoreboard/` is a **mechanism corpus**. Its manifest says `kind: "mechanism"` and its note says it is not the section 4.10 benchmark. It has two synthetic targets (web and API), six known vulnerabilities across six classes, five healthy controls, supported and refuted findings, valid evidence links and a clean scoped run.
