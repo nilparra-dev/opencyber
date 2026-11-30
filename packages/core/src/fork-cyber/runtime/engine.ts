@@ -46,10 +46,10 @@ export type CreateInput = {
 // Everything that differs between container engines. The lifecycle below is shared so Docker and Podman cannot
 // drift on admission, evidence, budgets, cleanup or cancellation.
 export type Adapter = {
-  backend: "docker" | "podman" | "wsl"
-  // The engine that actually executes a job. A WSL2 backend runs Podman inside the distro.
+  backend: "docker" | "podman" | "wsl" | "lima"
+  // The engine that actually executes a job. A WSL2 or Lima backend runs Podman inside the VM/distro.
   engine: "docker" | "podman"
-  label: "Docker" | "Podman" | "WSL2 Podman"
+  label: "Docker" | "Podman" | "WSL2 Podman" | "Lima Podman"
   provenance: string
   command: Command
   createArgs(input: CreateInput): string[]
@@ -512,6 +512,7 @@ function toStatus(adapter: Adapter) {
     image: result.image,
     network: result.network,
     ...(result.wsl === undefined ? {} : { wsl: result.wsl }),
+    ...(result.lima === undefined ? {} : { lima: result.lima }),
   })
 }
 

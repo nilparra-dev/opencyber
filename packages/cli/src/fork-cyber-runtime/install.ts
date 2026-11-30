@@ -18,13 +18,29 @@ export default Runtime.handler(
       signature: Option.getOrUndefined(input.wslSignature),
       certificate: Option.getOrUndefined(input.wslCertificate),
     }
-    const backend = input.backend === "podman" ? "podman" : input.backend === "wsl" ? "wsl" : "docker"
+    const lima = {
+      vm: Option.getOrUndefined(input.limaVm),
+      template: Option.getOrUndefined(input.limaTemplate),
+      sha256: Option.getOrUndefined(input.limaTemplateSha256),
+      signature: Option.getOrUndefined(input.limaTemplateSignature),
+      certificate: Option.getOrUndefined(input.limaTemplateCertificate),
+    }
+    const backend =
+      input.backend === "podman"
+        ? "podman"
+        : input.backend === "wsl"
+          ? "wsl"
+          : input.backend === "lima"
+            ? "lima"
+            : "docker"
     const wslProvided = backend === "wsl" || Object.values(wsl).some((value) => value !== undefined)
+    const limaProvided = backend === "lima" || Object.values(lima).some((value) => value !== undefined)
     const result = yield* ForkCyberRuntimeInstall.install({
       directory: global.config,
       reference: input.image,
       backend,
       ...(wslProvided ? { wsl } : {}),
+      ...(limaProvided ? { lima } : {}),
       ...(network === undefined ? {} : { network: { kind: "scoped" as const, name: network } }),
     })
     process.stdout.write(input.json ? JSON.stringify(result, null, 2) + "\n" : installText(result))

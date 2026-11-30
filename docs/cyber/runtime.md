@@ -2,7 +2,7 @@
 
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
-Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Lima (B4), the browser sidecar and remote or microVM runners (B5/B6) are later phases.
+Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. The browser sidecar, per-engagement network and remote or microVM runners (B5/B6) are later phases.
 
 ## Operator flow
 
@@ -22,6 +22,8 @@ opencyber runtime install \
 ```
 
 Add `--backend wsl --wsl-distro <name> --wsl-user <user> --wsl-rootfs <tar> --wsl-sha256 <hex>` to import the managed WSL2 distro; see [Windows WSL2](#windows-wsl2).
+
+Add `--backend lima --lima-template <file> --lima-template-sha256 <hex>` to start the managed Lima VM on macOS; see [macOS Lima](#macos-lima).
 
 Add `--network <name>` to record an existing scoped container network. The default is `{"kind":"none"}`. Scoped Podman networking is capability-gated; see [Rootless Podman](#rootless-podman).
 
@@ -64,7 +66,7 @@ There is no registry tag resolver. To move to a new build, read its published di
 
 ## Configuration
 
-The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project. `backend` is required and is `"docker"`, `"podman"` or `"wsl"`. The `wsl` object is only valid with `"backend": "wsl"`; it defaults to `{"distro":"opencyber-runtime","user":"opencyber"}`, and the user must not be root.
+The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project. `backend` is required and is `"docker"`, `"podman"`, `"wsl"` or `"lima"`. The `wsl` object is only valid with `"backend": "wsl"`; it defaults to `{"distro":"opencyber-runtime","user":"opencyber"}`, and the user must not be root. The `lima` object is only valid with `"backend": "lima"`; it defaults to `{"vm":"opencyber-runtime"}`, and the shared `default` instance is refused.
 
 ```jsonc
 {
@@ -115,6 +117,30 @@ A WSL2 configuration records the managed distro and user next to the same signed
 }
 ```
 
+A Lima configuration records only the managed VM name next to the same signed image fields:
+
+```jsonc
+{
+  "format": "opencyber-runtime-v1",
+  "backend": "lima",
+  "lima": { "vm": "opencyber-runtime" },
+  "image": {
+    "reference": "ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>",
+    "digest": "sha256:<64 hex characters>",
+    "id": "sha256:<local image ID inside the VM>"
+  },
+  "signature": {
+    "type": "cosign-keyless",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "identity": "https://github.com/nilparra-dev/opencyber/.github/workflows/fork-runtime.yml@refs/heads/custom",
+    "verified_at": "2026-01-01T00:00:00.000Z",
+    "image_id": "sha256:<local image ID inside the VM>",
+    "digest": "sha256:<64 hex characters>"
+  },
+  "network": { "kind": "none" }
+}
+```
+
 The resource fields and the `network` union are the same bounded fields used by the Kali manager. The loader rejects:
 
 - a reference that is not `registry-host/repository@sha256:<64 hex>`;
@@ -122,7 +148,8 @@ The resource fields and the `network` union are the same bounded fields used by 
 - `signature.digest` different from `image.digest`;
 - a signature issuer or identity other than the workflow values below; and
 - a reference whose digest differs from `image.digest`;
-- a `wsl` object with `backend` other than `"wsl"`, or a root `wsl.user`.
+- a `wsl` object with `backend` other than `"wsl"`, or a root `wsl.user`;
+- a `lima` object with `backend` other than `"lima"`, or the shared `default` VM name.
 
 Execution uses `image.id`. The digest and reference are copied into the execution provenance as `image_digest` and `image_source`.
 
@@ -133,6 +160,7 @@ Execution uses `image.id`. The digest and reference are copied into the executio
 | Docker | `"backend": "docker"`, or a legacy `opencyber-kali.jsonc` | A Docker CLI and daemon with Linux containers |
 | Rootless Podman | `"backend": "podman"` | Linux, user namespaces, `uidmap`, subuid/subgid, cgroup v2, netavark and pasta or slirp4netns |
 | WSL2 Podman | `"backend": "wsl"` | Windows with WSL2, an imported managed rootfs that already contains rootless Podman and the requested user |
+| Lima Podman | `"backend": "lima"` | macOS with Lima, a reviewed mount-free template that already contains rootless Podman for its default user |
 
 The installer and the runtime use the same engine. `opencyber runtime install --backend podman` checks that Podman answers before cosign or a pull. A missing Podman is reported as `Podman is unavailable` with a doctor repair; it never becomes a Docker installation. Idempotence also requires the same backend, so changing `--backend` deliberately reinstalls.
 
@@ -257,7 +285,7 @@ On the development Windows 11 machine (WSL 2.7.14.0), with an operator-installed
 - the gated real `network: "none"` lifecycle passed with a locally built `python:3-slim` test image: container create/start/exec, a running job stopped through `runtime.stop`, an input artifact and an output file transferred over stdin/stdout through `wsl.exe --exec`, and `wsl.exe --terminate`; it was not the published toolbox image;
 - the core `status` and `doctor` report with the real WSL2 probes passed every named check and the `memory.swap.max=0` capability probe;
 - cancelling a real `wsl.exe ... --exec sleep 60` call killed that process and the distro still answered `podman info` afterwards;
-- the gated managed-import test passed: it verified the exported Ubuntu rootfs SHA-256, imported it as a unique `opencyber-test-*` distro, ran `podman info` through it and unregistered it; the user's default distro (`docker-desktop`) was not changed. The existing Ubuntu distro was used for the tests and had rootless Podman installed for them; the lifecycle test terminated it, and it is not the default.
+- the gated managed-import test passed: it verified the exported Ubuntu rootfs SHA-256, imported it as a unique `opencyber-test-*` distro, ran `podman info` through it and unregistered it; the user's default distro (`docker-desktop`) was not changed. The existing Ubuntu distro was used for the tests and had rootless Podman installed for them; the lifecycle test terminated it, and it is not the default.
 
 Not executed or not proven:
 
@@ -269,6 +297,122 @@ Not executed or not proven:
 The locally built test image and its build context were removed after the run; the operator-approved Podman installation in the existing Ubuntu distro remains.
 
 Unit fixtures are not a capability claim. They prove the fixed prefix, config bindings, refusals, import ordering, cleanup, status computation and the shared lifecycle through a fake Podman. The list above is the real-WSL2 evidence.
+
+## macOS Lima
+
+Phase B4 runs the same signed Podman toolbox inside an operator-started Lima VM on macOS. It does not use Docker Desktop, does not run `sudo` on the host, does not mount the project directory or `$HOME`, and does not change any other Lima instance. The process boundary is `limactl`; the container engine inside the VM is the same rootless Podman used by B2 and B3.
+
+This section documents a design that was exercised with injected probes on Windows. It has not been run on a macOS host; see [What was executed](#what-was-executed-1).
+
+### Prerequisites
+
+- macOS with hardware virtualization and Lima installed (`brew install lima`), with `limactl` on `PATH`;
+- a reviewed Lima template supplied by the operator;
+- a digest-pinned, cosign-signed toolbox image. Publish and prefer a native arm64 image for Apple silicon; x86-only tools run under Lima's emulation and are documented as slower;
+- network access for the guest's first provisioning and for the image pull. Lima's default instance name `default` is refused; OpenCyber always manages a dedicated VM name.
+
+### Template contract
+
+The template is code the operator reviews and pins. OpenCyber refuses it before `limactl create` unless it satisfies the mount contract:
+
+- an explicit top-level `mounts: []`. A missing `mounts`, a block list, an inline non-empty list, a quoted key, a second YAML document or a duplicate key is refused. Passing `--mount-none` as well means the guest cannot see the host home or the assessed project even if Lima's defaults change;
+- a Linux guest in which rootless Podman is installed, configured for the template's default user, and available on that user's login `PATH`. The guest must satisfy the same B2 readiness checks: `newuidmap`/`newgidmap`, subuid/subgid coverage, cgroup v2 delegation, netavark, aardvark-dns, pasta or slirp4netns, and seccomp;
+- no host folders, no project mount, no `$HOME` mount and no reliance on files outside the guest;
+- the template may provision packages on first boot. OpenCyber does not run `apt-get`, create a user, or modify the guest afterwards.
+
+The operator supplies the template's SHA-256. A detached keyless cosign signature and certificate are optional and are verified with the same workflow identity and issuer as the image; without them the digest proves integrity but not who published the template.
+
+### Install and update
+
+```bash
+opencyber runtime install \
+  --backend lima \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
+  --lima-vm opencyber-runtime \
+  --lima-template ./opencyber-lima.yaml \
+  --lima-template-sha256 <64 hex characters>
+```
+
+Add `--lima-template-signature <file> --lima-template-certificate <file>` to verify a detached cosign signature over the template.
+
+The installer:
+
+1. refuses a host other than macOS and validates the VM name, template path and 64-hex digest;
+2. reads the template and refuses any content that does not declare `mounts: []`; then checks its SHA-256 and, when supplied, the detached signature;
+3. refuses an existing VM with no matching managed configuration; a matching managed VM is reused for image updates and repairs;
+4. runs `limactl create --name <vm> --mount-none <template>` and then `limactl start <vm>`. The first boot downloads the guest image and runs provisioning, so it can take several minutes;
+5. runs `podman info` through the VM and refuses rootful Podman or an unusable guest;
+6. verifies the image signature, pulls the digest-pinned image through Lima Podman, checks the recorded digest, and writes the configuration atomically.
+
+If a later step fails after this call created the VM, the installer runs `limactl delete --force <vm>` and says so in the error. It never deletes or stops a VM it did not create in that call. When a managed configuration for the same VM already exists, `install` updates or repairs the image without the template and without creating the VM again; the template flags are optional and are verified if supplied.
+
+### Command boundary
+
+Every Podman call uses one prefix function:
+
+```text
+limactl --tty=false shell --workdir / <vm> -- podman <args>
+```
+
+The VM name, template path and image come only from the operator configuration. Job argv is passed as separate host argv elements and is never joined by OpenCyber. `limactl shell` has no exec verb: it runs the guest login shell and applies its own shell escaping to every COMMAND argument, so the evaluated guest command preserves the argument boundaries; `--tty=false` keeps the CLI non-interactive, `--workdir /` makes the guest working directory deterministic, and `--` separates the instance from the command. Unlike WSL's `--exec`, this depends on Lima's quoting, and guest profile files can print to stdout; a guest that pollutes command output is reported as unreadable rather than trusted.
+
+The adapter reuses the B2 Podman `createArgs`, image argument, readiness checks, labels, admission lock, budgets, evidence kinds, timeout and cleanup. Its label is `Lima Podman` and its provenance is `lima-podman-exec-v1`.
+
+Cancellation kills the `limactl` process for that call. It does not stop, delete or restart the VM. Idle `shutdown` runs `limactl stop <vm>` only; it never runs `limactl delete` and never names another instance.
+
+### Status and doctor
+
+`status` and `doctor` report:
+
+- `limactl` availability and the parsed `limactl --version`;
+- whether the configured VM is present and its `list` state;
+- `podman info` rootless readiness with the B2 checks: rootless, subuid/subgid, `newuidmap`, cgroup v2, controllers, delegation, netavark, aardvark-dns, pasta/slirp4netns and seccomp;
+- the recorded image ID, image digest and cosign signature;
+- for scoped configurations, the explicit B5 refusal.
+
+Status starts a stopped managed VM to read `podman info` and lists that local effect; it never creates the VM, starts a container, pulls an image or imports anything. Doctor may also run the one disclosed B2 capability probe through Lima Podman (`--network none`, read-only, no-new-privileges, `memory.swap.max=0`) and lists it as a Lima Podman local effect. Both print a human-readable report or `--json`, and doctor exits 1 when a hard check fails.
+
+### Network
+
+`network: "none"` is supported. Scoped networking is refused with an explicit B5 reason: the nftables egress guard, pinned hosts, resolver deny and per-engagement network are not implemented or proven for Lima. `OPENCYBER_PODMAN_SCOPED=1` does not apply to Lima. There is no VPN or browser sidecar in B4.
+
+### Stop and remove
+
+```bash
+limactl stop opencyber-runtime
+```
+
+This is also what idle shutdown runs. To remove the VM explicitly:
+
+```bash
+limactl delete --force opencyber-runtime
+rm "$(opencyber runtime status --json | jq -r .path)"
+```
+
+OpenCyber never deletes a managed or unmanaged VM outside a failed install that created it. Remove the image inside the VM with `limactl shell <vm> -- podman rmi <id>` if you no longer need it.
+
+### What was executed
+
+No macOS host, Lima installation or `limactl` exists on this Windows development machine. No real Lima VM was created, started, stopped or deleted during this change, and no macOS capability is claimed.
+
+The executed evidence is unit-level and uses injected control and Podman probes:
+
+- the exact `limactl` argv for shell, create, start, stop, delete, list and version;
+- the template contract: `mounts: []` accepted, and missing, block, inline, duplicate, quoted and multi-document forms refused;
+- configuration defaults, the `default` VM refusal, the misplaced `lima` binding and the report fields;
+- installer refusals for a non-macOS host, missing template, missing or wrong digest, unverified signature, unmanaged existing VM and host-mounting template, all before create;
+- create, start, Podman proof, pull, inspect and atomic write ordering;
+- cleanup deleting only a VM created by the failing call, and never deleting a reused VM;
+- idle shutdown issuing `limactl stop` and never `limactl delete`;
+- the shared B2 admission, evidence, cancellation and cleanup lifecycle through a fake Lima Podman.
+
+The gated tests run only on macOS:
+
+- `OPENCYBER_TEST_LIMA_VM=<name>` runs real `podman info` through `limactl` and a cancellation check;
+- adding `OPENCYBER_TEST_KALI_IMAGE=<id>` runs a real `network: "none"` lifecycle with input and output artifacts;
+- `OPENCYBER_TEST_LIMA_TEMPLATE=<file>` creates a unique test VM from the template, proves `podman info` and deletes it.
+
+The B4 acceptance (`Same tests; no admin required`) remains gated until that macOS run exists with a reviewed template and the published signed toolbox.
 
 ## Daemonless CI
 
@@ -322,11 +466,12 @@ The installer pulls that digest, records its local image ID and replaces the con
 
 ## Limitations
 
-- B1-B3 implement Docker, Linux rootless Podman and Windows WSL2 Podman. Lima (B4), the browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
+- B1-B4 implement Docker, Linux rootless Podman, Windows WSL2 Podman and macOS Lima Podman. The browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
 - The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the tool used for the real lifecycle was a local `python:3-slim` test image, not `opencyber-toolbox`. The toolbox image was not built, signed, published or pulled from GHCR during this change.
 - The WSL2 installer requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro, and this change does not publish a signed rootfs artifact. A missing or invalid digest or detached signature is refused before import.
 - WSL2 scoped networking is refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are B5 work; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
-- Unit tests inject the Docker, Podman, WSL2 and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, atomicity, status computation and the shared lifecycle through a fake WSL2 Podman, not a real registry pull, signature or published-rootfs install.
+- The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped networking is refused for the same B5 reasons as WSL2.
+- Unit tests inject the Docker, Podman, WSL2, Lima and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, template mount validation, atomicity, status computation and the shared lifecycle through fake WSL2 and Lima Podman backends, not a real registry pull, signature, published rootfs, macOS VM or template install.
 - The Podman acceptance proof is `.github/workflows/fork-runtime-podman.yml`. Rootless scoped networking is unproven until its spike passes; by default the runtime refuses `kind: "scoped"` on Podman and `network: "none"` remains available. There is no scoped parity or byte-budget claim without that proof.
 - A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields. It is Docker-only.
 - `cyber_container`'s `pull` action and `packages/core/src/fork-cyber/image-pull.ts` still use the host Docker CLI. They are not routed through the Podman adapter, so a Podman-only installation cannot use that action. The signed installer is the supported image path.

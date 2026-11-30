@@ -28,6 +28,11 @@ test("runtime install parses a digest-pinned image, an optional network and JSON
         wslSha256: Option.none(),
         wslSignature: Option.none(),
         wslCertificate: Option.none(),
+        limaVm: Option.none(),
+        limaTemplate: Option.none(),
+        limaTemplateSha256: Option.none(),
+        limaTemplateSignature: Option.none(),
+        limaTemplateCertificate: Option.none(),
         json: true,
       },
     },
@@ -56,6 +61,11 @@ test("runtime install accepts an explicit Podman backend", async () => {
         wslSha256: Option.none(),
         wslSignature: Option.none(),
         wslCertificate: Option.none(),
+        limaVm: Option.none(),
+        limaTemplate: Option.none(),
+        limaTemplateSha256: Option.none(),
+        limaTemplateSignature: Option.none(),
+        limaTemplateCertificate: Option.none(),
         json: false,
       },
     },
@@ -96,10 +106,75 @@ test("runtime install parses a WSL2 backend, distro, user, rootfs digest and sig
         wslSha256: Option.some("c".repeat(64)),
         wslSignature: Option.some("C:\\runtime\\rootfs.sig"),
         wslCertificate: Option.some("C:\\runtime\\rootfs.pem"),
+        limaVm: Option.none(),
+        limaTemplate: Option.none(),
+        limaTemplateSha256: Option.none(),
+        limaTemplateSignature: Option.none(),
+        limaTemplateCertificate: Option.none(),
         json: false,
       },
     },
   ])
+})
+
+test("runtime install parses a Lima backend, VM, template digest and signature flags", async () => {
+  const calls = await run([
+    "runtime",
+    "install",
+    "--image",
+    "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+    "--backend",
+    "lima",
+    "--lima-vm",
+    "lab-lima",
+    "--lima-template",
+    "/Users/operator/toolbox.yaml",
+    "--lima-template-sha256",
+    "d".repeat(64),
+    "--lima-template-signature",
+    "/Users/operator/toolbox.yaml.sig",
+    "--lima-template-certificate",
+    "/Users/operator/toolbox.yaml.pem",
+  ])
+  expect(calls).toEqual([
+    {
+      command: "runtime install",
+      input: {
+        image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+        backend: "lima",
+        network: Option.none(),
+        wslDistro: Option.none(),
+        wslUser: Option.none(),
+        wslRootfs: Option.none(),
+        wslSha256: Option.none(),
+        wslSignature: Option.none(),
+        wslCertificate: Option.none(),
+        limaVm: Option.some("lab-lima"),
+        limaTemplate: Option.some("/Users/operator/toolbox.yaml"),
+        limaTemplateSha256: Option.some("d".repeat(64)),
+        limaTemplateSignature: Option.some("/Users/operator/toolbox.yaml.sig"),
+        limaTemplateCertificate: Option.some("/Users/operator/toolbox.yaml.pem"),
+        json: false,
+      },
+    },
+  ])
+})
+
+test("runtime install rejects a malformed Lima template digest at parse time", async () => {
+  await expect(
+    run([
+      "runtime",
+      "install",
+      "--image",
+      "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+      "--backend",
+      "lima",
+      "--lima-template",
+      "/Users/operator/toolbox.yaml",
+      "--lima-template-sha256",
+      "abc",
+    ]),
+  ).rejects.toThrow()
 })
 
 test("runtime install rejects a malformed WSL2 rootfs digest at parse time", async () => {

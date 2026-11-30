@@ -6,12 +6,13 @@ import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { Cause, Effect } from "effect"
 import { ForkCyberRuntimeConfig } from "./runtime-config.js"
+import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 import { ForkCyberRuntimeProbe } from "./runtime-probe.js"
 import { ForkCyberScope } from "./scope.js"
 
-export type Backend = "docker" | "podman" | "wsl"
+export type Backend = "docker" | "podman" | "wsl" | "lima"
 
 export type WslOptions = {
   distro?: string
@@ -22,6 +23,19 @@ export type WslOptions = {
   signature?: string
   certificate?: string
   command?: ForkCyberRuntimeProbe.WslProbes
+}
+
+export type LimaOptions = {
+  vm?: string
+  // An operator-reviewed Lima template. It must declare top-level "mounts: []" and provision rootless Podman.
+  template?: string
+  sha256?: string
+  // Detached keyless cosign signature and certificate over the template file.
+  signature?: string
+  certificate?: string
+  command?: ForkCyberRuntimeProbe.LimaProbes
+  // The real installer is macOS-only. Tests inject the platform together with the probes.
+  platform?: NodeJS.Platform
 }
 
 export type InstallOptions = {
@@ -39,6 +53,7 @@ export type InstallOptions = {
   docker?: ForkCyberRuntimeProbe.Docker
   podman?: ForkCyberRuntimeProbe.Docker
   wsl?: WslOptions
+  lima?: LimaOptions
   verify?: ForkCyberRuntimeProbe.Verify
   verifyBlob?: ForkCyberRuntimeProbe.VerifyBlob
 }
@@ -48,6 +63,7 @@ export type InstallResult = {
   path: string
   backend: Backend
   wsl?: ForkCyberRuntimeWsl.Settings
+  lima?: ForkCyberRuntimeLima.Settings
   reference: string
   digest: string
   image_id: string
@@ -58,6 +74,7 @@ export type InstallResult = {
 
 const DISTRO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const USER = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/
+const VM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const SHA256 = /^[a-fA-F0-9]{64}$/
 
 const inspectArgument = (backend: Backend, image: string) =>
@@ -132,11 +149,90 @@ const verifyRootfs = Effect.fn("ForkCyberRuntimeInstall.verifyRootfs")(function*
   )
 })
 
+// The template must be reviewed, digest-pinned and mount-free before limactl can see it. The detached signature is
+// optional; without it the operator-supplied SHA-256 proves integrity but not who published the template.
+const verifyTemplate = Effect.fn("ForkCyberRuntimeInstall.verifyTemplate")(function* (
+  options: InstallOptions,
+  verifyBlob: ForkCyberRuntimeProbe.VerifyBlob,
+) {
+  const template = path.resolve(options.lima!.template!)
+  const content = yield* Effect.tryPromise({
+    try: () => Bun.file(template).text(),
+    catch: (error) =>
+      new Error(
+        "Cannot read the Lima template " +
+          template +
+          ": " +
+          (error instanceof Error ? error.message : String(error)) +
+          ". No VM was created and the configuration was not changed.",
+      ),
+  })
+  const validation = ForkCyberRuntimeLima.validateTemplate(content)
+  if (!validation.ok)
+    return yield* Effect.fail(
+      new Error(
+        "Refusing the Lima template " +
+          template +
+          ": " +
+          validation.reason +
+          ". No VM was created and the configuration was not changed.",
+      ),
+    )
+  const expected = options.lima!.sha256!.toLowerCase()
+  const actual = yield* sha256File(template)
+  if (actual !== expected)
+    return yield* Effect.fail(
+      new Error(
+        "Refusing the Lima template " +
+          template +
+          ": expected sha256 " +
+          expected +
+          " but found " +
+          actual +
+          ". No VM was created and the configuration was not changed.",
+      ),
+    )
+  if (options.lima!.signature === undefined) return
+  const signature = path.resolve(options.lima!.signature!)
+  const certificate = path.resolve(options.lima!.certificate!)
+  const readable = yield* Effect.promise(async () => ({
+    signature: await Bun.file(signature).exists(),
+    certificate: await Bun.file(certificate).exists(),
+  }))
+  if (!readable.signature || !readable.certificate)
+    return yield* Effect.fail(
+      new Error(
+        "Refusing the Lima template " +
+          template +
+          ": the detached signature or certificate is not readable. No VM was created and the configuration was not changed.",
+      ),
+    )
+  yield* verifyBlob({
+    path: template,
+    signature,
+    certificate,
+    issuer: ForkCyberRuntimeConfig.DEFAULT_ISSUER,
+    identity: ForkCyberRuntimeConfig.DEFAULT_IDENTITY,
+  }).pipe(
+    Effect.mapError(
+      (error) =>
+        new Error(
+          "Template signature verification failed for " +
+            template +
+            ": " +
+            error.message +
+            ". No VM was created and the configuration was not changed.",
+        ),
+    ),
+  )
+})
+
 // The model never reaches this function: only the operator CLI calls it with a digest-pinned reference. Every refusal
 // and verification happens before a write, so a failure leaves the previous configuration untouched.
 export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (options: InstallOptions) {
   const backend = options.backend ?? "docker"
-  const label = backend === "podman" ? "Podman" : backend === "wsl" ? "WSL2 Podman" : "Docker"
+  const label =
+    backend === "podman" ? "Podman" : backend === "wsl" ? "WSL2 Podman" : backend === "lima" ? "Lima Podman" : "Docker"
   const image = ForkCyberScope.imageReference(options.reference)
   if (!image)
     return yield* Effect.fail(
@@ -156,6 +252,10 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         "The WSL2 options require --backend wsl. The configuration was not changed.",
       ),
     )
+  if (backend !== "lima" && options.lima !== undefined)
+    return yield* Effect.fail(
+      new Error("The Lima options require --backend lima. The configuration was not changed."),
+    )
 
   const settings =
     backend === "wsl"
@@ -164,6 +264,10 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           user: options.wsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER,
         }
       : undefined
+  const limaSettings =
+    backend === "lima" ? { vm: options.lima?.vm ?? ForkCyberRuntimeLima.DEFAULT_VM } : undefined
+  const limaProbes =
+    backend === "lima" ? (options.lima?.command ?? ForkCyberRuntimeProbe.lima(limaSettings!)) : undefined
 
   const existing = yield* ForkCyberRuntimeConfig.load(options.directory)
   const existingWsl = existing.status === "ready" ? existing.config.wsl : undefined
@@ -171,14 +275,74 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     backend !== "wsl" ||
     ((existingWsl?.distro ?? ForkCyberRuntimeWsl.DEFAULT_DISTRO) === settings!.distro &&
       (existingWsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER) === settings!.user)
-  // A managed installation of the same distro can repair or update its image without importing the distro again.
-  // A first install, or a configured distro that no longer exists, still needs the rootfs.
+  const existingLima = existing.status === "ready" ? existing.config.lima : undefined
+  const sameLima =
+    backend !== "lima" ||
+    (existingLima?.vm ?? ForkCyberRuntimeLima.DEFAULT_VM) === limaSettings!.vm
+  // A managed installation of the same distro or VM can repair or update its image without importing or creating it
+  // again. A first install, or a configured environment that no longer exists, still needs its template or rootfs.
   const reuseWsl =
     backend === "wsl" &&
     existing.status === "ready" &&
     existing.managed &&
     existing.config.backend === "wsl" &&
     sameWsl
+  const managedLima =
+    backend === "lima" &&
+    existing.status === "ready" &&
+    existing.managed &&
+    existing.config.backend === "lima" &&
+    sameLima
+
+  if (backend === "lima") {
+    // The real backend is macOS-only. Unit tests inject the platform together with the probes; production never does.
+    if ((options.lima?.platform ?? process.platform) !== "darwin")
+      return yield* Effect.fail(
+        new Error(
+          "The Lima backend runs on macOS only. This host is " +
+            (options.lima?.platform ?? process.platform) +
+            ". Use --backend wsl on Windows or --backend podman on Linux. No VM was created and the configuration was not changed.",
+        ),
+      )
+    if (!VM.test(limaSettings!.vm))
+      return yield* Effect.fail(
+        new Error(
+          "Refusing --lima-vm: use letters, digits, dot, underscore or hyphen. The configuration was not changed.",
+        ),
+      )
+    if (limaSettings!.vm === "default")
+      return yield* Effect.fail(
+        new Error(
+          'Refusing --lima-vm default: that is the shared Lima instance. Use a dedicated name such as "opencyber-runtime". The configuration was not changed.',
+        ),
+      )
+    if (!managedLima && options.lima?.template === undefined)
+      return yield* Effect.fail(
+        new Error(
+          "The Lima backend requires --lima-template <reviewed template> for a first install or a missing VM. The configuration was not changed.",
+        ),
+      )
+    if (options.lima?.template === undefined && options.lima?.sha256 !== undefined)
+      return yield* Effect.fail(
+        new Error("--lima-template-sha256 requires --lima-template. The configuration was not changed."),
+      )
+    if (options.lima?.template !== undefined && options.lima?.sha256 === undefined)
+      return yield* Effect.fail(
+        new Error(
+          "The Lima backend requires --lima-template-sha256 <64 hex characters> with --lima-template. The configuration was not changed.",
+        ),
+      )
+    if (options.lima?.sha256 !== undefined && !SHA256.test(options.lima.sha256))
+      return yield* Effect.fail(
+        new Error("Refusing --lima-template-sha256: expected 64 hex characters. The configuration was not changed."),
+      )
+    if ((options.lima?.signature === undefined) !== (options.lima?.certificate === undefined))
+      return yield* Effect.fail(
+        new Error(
+          "A detached template signature requires both --lima-template-signature and --lima-template-certificate. The configuration was not changed.",
+        ),
+      )
+  }
 
   if (backend === "wsl") {
     if (settings!.user === "root")
@@ -213,17 +377,21 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       )
   }
 
-  // A supplied rootfs is verified before any WSL control call or import, including on an update. A reused
-  // managed distro may omit it.
+  // A supplied rootfs or template is verified before any control call or import, including on an update. A reused
+  // managed distro or VM may omit it.
   if (backend === "wsl" && options.wsl?.rootfs !== undefined && options.wsl.sha256 !== undefined)
     yield* verifyRootfs(options, verifyBlob)
+  if (backend === "lima" && options.lima?.template !== undefined && options.lima.sha256 !== undefined)
+    yield* verifyTemplate(options, verifyBlob)
 
   const command =
     backend === "wsl"
       ? (options.wsl?.command ?? ForkCyberRuntimeProbe.wsl(settings!)).podman
-      : backend === "podman"
-        ? (options.podman ?? ForkCyberRuntimeProbe.podman)
-        : (options.docker ?? ForkCyberRuntimeProbe.docker)
+      : backend === "lima"
+        ? (options.lima?.command ?? ForkCyberRuntimeProbe.lima(limaSettings!)).podman
+        : backend === "podman"
+          ? (options.podman ?? ForkCyberRuntimeProbe.podman)
+          : (options.docker ?? ForkCyberRuntimeProbe.docker)
   // A configured Podman or WSL2 backend that is missing is a hard error. It never becomes a Docker installation.
   if (backend === "podman") {
     const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
@@ -237,6 +405,11 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       )
   }
 
+  // `limactl shell` does not start a stopped VM. Start the managed VM before the unchanged-image check so a
+  // stopped but correct installation is still idempotent; a failure here is reported by the presence block below.
+  if (backend === "lima" && managedLima)
+    yield* ForkCyberRuntimeLima.start(limaSettings!.vm, limaProbes!.control).pipe(Effect.ignore)
+
   if (
     existing.status === "ready" &&
     existing.managed &&
@@ -244,7 +417,8 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     existing.digest === digest &&
     existing.reference === options.reference &&
     existing.signature &&
-    sameWsl
+    sameWsl &&
+    sameLima
   ) {
     const present = yield* command([
       "image",
@@ -262,6 +436,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           path: existing.path,
           backend,
           ...(settings === undefined ? {} : { wsl: settings }),
+          ...(limaSettings === undefined ? {} : { lima: limaSettings }),
           reference: existing.reference,
           digest,
           image_id: existing.config.image,
@@ -271,6 +446,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
             format: ForkCyberRuntimeConfig.FORMAT,
             backend,
             ...(settings === undefined ? {} : { wsl: settings }),
+            ...(limaSettings === undefined ? {} : { lima: limaSettings }),
             image: {
               reference: existing.reference,
               digest,
@@ -291,6 +467,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   }
 
   let imported = false
+  let created = false
   let importDirectory: string | undefined
   const wslProbes = backend === "wsl" ? (options.wsl?.command ?? ForkCyberRuntimeProbe.wsl(settings!)) : undefined
   if (backend === "wsl") {
@@ -356,7 +533,106 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     }
   }
 
+  let limaPresent = false
+  if (backend === "lima") {
+    const control = limaProbes!.control
+    const version = yield* control(ForkCyberRuntimeLima.versionArgs()).pipe(Effect.result)
+    const list = yield* control(ForkCyberRuntimeLima.listArgs()).pipe(Effect.result)
+    const versionOk = version._tag === "Success" && version.success.code === 0
+    const listOk = list._tag === "Success" && list.success.code === 0
+    if (!versionOk && !listOk)
+      return yield* Effect.fail(
+        new Error(
+          "Lima is unavailable: " +
+            (version._tag === "Failure"
+              ? String(version.failure)
+              : version.success.stderr.toString().trim() || "exit " + version.success.code) +
+            '. Install Lima (for example "brew install lima"), then run "opencyber runtime doctor". No VM was created and the configuration was not changed.',
+        ),
+      )
+    if (!listOk)
+      return yield* Effect.fail(
+        new Error(
+          "Could not list Lima instances: " +
+            (list._tag === "Failure"
+              ? String(list.failure)
+              : list.success.stderr.toString().trim() || "exit " + list.success.code) +
+            ". No VM was created and the configuration was not changed.",
+        ),
+      )
+    const inventory = yield* ForkCyberRuntimeLima.instances(list.success.stdout).pipe(
+      Effect.mapError(
+        (error) =>
+          new Error(
+            error.message + ". No VM was created and the configuration was not changed.",
+          ),
+      ),
+    )
+    const found = ForkCyberRuntimeLima.findInstance(inventory, limaSettings!.vm)
+    if (found !== undefined && !managedLima)
+      return yield* Effect.fail(
+        new Error(
+          "Refusing to use the existing Lima VM " +
+            limaSettings!.vm +
+            ": it has no matching managed configuration. OpenCyber never overwrites or deletes an unmanaged VM. Remove it yourself with \"limactl delete --force " +
+            limaSettings!.vm +
+            '\" or choose a different --lima-vm. The configuration was not changed.',
+        ),
+      )
+    limaPresent = found !== undefined
+    if (!limaPresent && (options.lima?.template === undefined || options.lima.sha256 === undefined))
+      return yield* Effect.fail(
+        new Error(
+          "The managed Lima VM " +
+            limaSettings!.vm +
+            " is missing. Pass --lima-template <reviewed template> and --lima-template-sha256 <64 hex characters> to create it. The configuration was not changed.",
+        ),
+      )
+  }
+
   const provision = Effect.gen(function* () {
+    if (backend === "lima") {
+      if (!limaPresent) {
+        yield* ForkCyberRuntimeLima.create(
+          limaSettings!.vm,
+          path.resolve(options.lima!.template!),
+          limaProbes!.control,
+        )
+        created = true
+      }
+      yield* ForkCyberRuntimeLima.start(limaSettings!.vm, limaProbes!.control)
+      const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
+      if (info._tag === "Failure" || info.success.code !== 0)
+        return yield* Effect.fail(
+          new Error(
+            "The Lima VM " +
+              limaSettings!.vm +
+              " does not run Podman as its default user: " +
+              (info._tag === "Failure"
+                ? String(info.failure)
+                : info.success.stderr.toString().trim() || "exit " + info.success.code) +
+              ". The template must install rootless Podman and make it available on the login PATH; OpenCyber does not modify the guest.",
+          ),
+        )
+      const parsed = yield* ForkCyberRuntimePodman.parseInfo(info.success.stdout).pipe(
+        Effect.mapError(
+          (error) =>
+            new Error(
+              "Podman in the Lima VM returned unreadable info: " +
+                error.message +
+                ". The template must contain a working rootless Podman.",
+            ),
+        ),
+      )
+      const rootless = parsed.host.rootless ?? parsed.host.security?.rootless
+      if (rootless !== true)
+        return yield* Effect.fail(
+          new Error(
+            "The Lima VM runs rootful Podman. The Lima backend requires rootless Podman for the template's default user.",
+          ),
+        )
+    }
+
     if (backend === "wsl") {
       const info = yield* wslProbes!.podman(["info", "--format", "json"]).pipe(Effect.result)
       if (info._tag === "Failure" || info.success.code !== 0)
@@ -479,6 +755,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       format: ForkCyberRuntimeConfig.FORMAT,
       backend,
       ...(settings === undefined ? {} : { wsl: settings }),
+      ...(limaSettings === undefined ? {} : { lima: limaSettings }),
       image: {
         reference: options.reference,
         digest,
@@ -517,6 +794,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       path: written,
       backend,
       ...(settings === undefined ? {} : { wsl: settings }),
+      ...(limaSettings === undefined ? {} : { lima: limaSettings }),
       reference: options.reference,
       digest,
       image_id: found.Id,
@@ -534,6 +812,22 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         cleaned._tag === "Success"
           ? " The imported WSL2 distro was unregistered."
           : " The imported WSL2 distro could not be unregistered: " +
+            (cleaned._tag === "Failure" ? Cause.pretty(cleaned.cause) : "")
+      return yield* Effect.fail(new Error(Cause.pretty(result.cause) + note))
+    }
+    return result.value
+  }
+  if (backend === "lima") {
+    // `created` is set inside provision after limactl create succeeds, so the exit is captured before deciding
+    // whether this call owns cleanup. A reused managed VM is never deleted.
+    const result = yield* provision.pipe(Effect.exit)
+    if (result._tag === "Failure") {
+      if (!created) return yield* Effect.fail(new Error(Cause.pretty(result.cause)))
+      const cleaned = yield* ForkCyberRuntimeLima.remove(limaSettings!.vm, limaProbes!.control).pipe(Effect.exit)
+      const note =
+        cleaned._tag === "Success"
+          ? " The created Lima VM was deleted."
+          : " The created Lima VM could not be deleted: " +
             (cleaned._tag === "Failure" ? Cause.pretty(cleaned.cause) : "")
       return yield* Effect.fail(new Error(Cause.pretty(result.cause) + note))
     }

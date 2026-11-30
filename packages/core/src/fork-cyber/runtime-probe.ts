@@ -3,6 +3,7 @@ export * as ForkCyberRuntimeProbe from "./runtime-probe.js"
 import { spawn } from "node:child_process"
 import { Effect, Schema } from "effect"
 import { ForkCyberKali } from "./kali.js"
+import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
@@ -23,11 +24,15 @@ export type VerifyBlob = (input: VerifyBlobInput) => Effect.Effect<void, Error>
 export type Engine = "docker" | "podman"
 export type WslProbes = { podman: Docker; control: Docker }
 export type WslProbeFactory = (settings: ForkCyberRuntimeWsl.Settings) => WslProbes
+export type LimaProbes = { podman: Docker; control: Docker }
+export type LimaProbeFactory = (settings: ForkCyberRuntimeLima.Settings) => LimaProbes
 export type Probes = {
   docker?: Docker
   podman?: Docker
   // A factory because the distro and user only exist after the managed config is loaded.
   wsl?: WslProbes | WslProbeFactory
+  // A factory because the VM name only exists after the managed config is loaded.
+  lima?: LimaProbes | LimaProbeFactory
   verify?: Verify
   verifyBlob?: VerifyBlob
   podmanScoped?: boolean
@@ -135,8 +140,12 @@ export function wsl(settings: ForkCyberRuntimeWsl.Settings): WslProbes {
   return { podman: ForkCyberRuntimeWsl.podmanProbe(settings), control: ForkCyberRuntimeWsl.control }
 }
 
+export function lima(settings: ForkCyberRuntimeLima.Settings): LimaProbes {
+  return { podman: ForkCyberRuntimeLima.podmanProbe(settings), control: ForkCyberRuntimeLima.control }
+}
+
 export function probes(): Probes {
-  return { docker, podman, wsl, verify, verifyBlob }
+  return { docker, podman, wsl, lima, verify, verifyBlob }
 }
 
 const DockerInspect = Schema.Array(

@@ -10,13 +10,20 @@ export const FileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-
 export const Config = Schema.Struct({
   // Selected only by the operator's managed configuration. A job configuration without a backend keeps the
   // historical Docker behavior, including the legacy opencyber-kali.jsonc file.
-  backend: Schema.optional(Schema.Literals(["docker", "podman", "wsl"])),
+  backend: Schema.optional(Schema.Literals(["docker", "podman", "wsl", "lima"])),
   // The WSL2 backend runs Podman inside an operator-installed managed distro. The names are operator values, never
   // model values, and every command is assembled from them without a shell.
   wsl: Schema.optional(
     Schema.Struct({
       distro: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
       user: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/)),
+    }),
+  ),
+  // The Lima backend runs Podman inside an operator-started macOS VM. The VM name is operator configuration, never
+  // model input, and "default" is refused because it is the user's shared Lima instance.
+  lima: Schema.optional(
+    Schema.Struct({
+      vm: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
     }),
   ),
   image: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
@@ -81,11 +88,12 @@ export function limits(config: Config) {
 }
 
 export type Engine = "docker" | "podman"
-// "wsl" runs the Podman engine inside an imported WSL2 distro; the engine field stays Podman because that is what
-// executes the job.
-export type Backend = Engine | "wsl" | "fake"
+// "wsl" runs the Podman engine inside an imported WSL2 distro; "lima" runs it inside a managed Lima VM. The engine
+// field stays Podman because that is what executes the job.
+export type Backend = Engine | "wsl" | "lima" | "fake"
 
 export type WslSettings = { distro: string; user: string }
+export type LimaSettings = { vm: string }
 
 export type WslStatus = {
   available: boolean
@@ -97,6 +105,15 @@ export type WslStatus = {
   error: string | null
 }
 
+export type LimaStatus = {
+  available: boolean
+  version: string | null
+  vm: string
+  present: boolean
+  state: "running" | "stopped" | "broken" | "unknown" | null
+  error: string | null
+}
+
 export type RuntimeStatus = {
   backend: Backend
   engine: Engine | null
@@ -105,6 +122,7 @@ export type RuntimeStatus = {
   image: "available" | "missing" | "not_checked"
   network: "available" | "missing" | "none" | "unsupported" | "not_checked"
   wsl?: WslStatus
+  lima?: LimaStatus
 }
 
 export type Diagnosis = {
@@ -117,6 +135,8 @@ export type Diagnosis = {
   podman?: readonly { name: string; status: "pass" | "fail" | "skip"; detail: string }[]
   // WSL2 only: wsl.exe availability, the managed distro and the rootless user.
   wsl?: WslStatus
+  // Lima only: limactl availability, the managed VM and its state.
+  lima?: LimaStatus
 }
 
 export type ActiveJob = {

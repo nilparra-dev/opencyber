@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimeDocker } from "./runtime/docker.js"
 import { ForkCyberRuntimeFake } from "./runtime/fake.js"
+import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
@@ -58,6 +59,8 @@ export type RuntimeOptions = {
   podmanScoped?: boolean
   // Injected probe boundary for the WSL2 backend. Production uses wsl.exe and no caller supplies this.
   wsl?: ForkCyberRuntimeWsl.Options
+  // Injected probe boundary for the Lima backend. Production uses limactl and no caller supplies this.
+  lima?: ForkCyberRuntimeLima.Options
 }
 
 // A fake backend must be selected explicitly. Otherwise the managed configuration chooses the engine; a job
@@ -67,6 +70,7 @@ export function make(options: RuntimeOptions): Runtime {
     return ForkCyberRuntimeFake.make(options.store, options.profile, options.config, options.fake)
   const engine = options.backend ?? options.config.backend ?? "docker"
   if (engine === "wsl") return ForkCyberRuntimeWsl.make(options.store, options.profile, options.config, options.wsl)
+  if (engine === "lima") return ForkCyberRuntimeLima.make(options.store, options.profile, options.config, options.lima)
   return engine === "podman"
     ? ForkCyberRuntimePodman.make(options.store, options.profile, options.config, {
         scoped: options.podmanScoped,

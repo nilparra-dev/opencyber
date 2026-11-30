@@ -31,6 +31,7 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
       backend: report.backend,
       engine: report.engine.name,
       wsl: report.wsl,
+      lima: report.lima,
       rootless: report.podman.rootless,
       digest: kali.status === "ready" ? kali.digest : null,
       signature:

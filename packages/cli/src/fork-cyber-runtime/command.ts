@@ -18,8 +18,8 @@ const networkFlag = () =>
 
 const backendFlag = () =>
   Flag.String("backend").pipe(
-    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl)$/))),
-    Flag.withDescription("Container backend: docker, podman or the managed WSL2 distro (wsl)"),
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl|lima)$/))),
+    Flag.withDescription("Container backend: docker, podman, the managed WSL2 distro (wsl) or the managed Lima VM (lima)"),
     Flag.withDefault("docker"),
   )
 
@@ -62,6 +62,39 @@ const wslCertificateFlag = () =>
     Flag.optional,
   )
 
+const limaVmFlag = () =>
+  Flag.String("lima-vm").pipe(
+    Flag.withDescription("Managed Lima VM name (default opencyber-runtime; never the shared default instance)"),
+    Flag.optional,
+  )
+
+const limaTemplateFlag = () =>
+  Flag.String("lima-template").pipe(
+    Flag.withDescription(
+      "Reviewed Lima template that declares mounts: [] and provides rootless Podman; required for a first --backend lima install",
+    ),
+    Flag.optional,
+  )
+
+const limaTemplateSha256Flag = () =>
+  Flag.String("lima-template-sha256").pipe(
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{64}$/))),
+    Flag.withDescription("SHA-256 of the Lima template, 64 hex characters; required with --lima-template"),
+    Flag.optional,
+  )
+
+const limaTemplateSignatureFlag = () =>
+  Flag.String("lima-template-signature").pipe(
+    Flag.withDescription("Optional detached cosign signature over the Lima template"),
+    Flag.optional,
+  )
+
+const limaTemplateCertificateFlag = () =>
+  Flag.String("lima-template-certificate").pipe(
+    Flag.withDescription("Cosign certificate that pairs with --lima-template-signature"),
+    Flag.optional,
+  )
+
 const install = {
   image: imageFlag(),
   backend: backendFlag(),
@@ -72,6 +105,11 @@ const install = {
   wslSha256: wslSha256Flag(),
   wslSignature: wslSignatureFlag(),
   wslCertificate: wslCertificateFlag(),
+  limaVm: limaVmFlag(),
+  limaTemplate: limaTemplateFlag(),
+  limaTemplateSha256: limaTemplateSha256Flag(),
+  limaTemplateSignature: limaTemplateSignatureFlag(),
+  limaTemplateCertificate: limaTemplateCertificateFlag(),
   json: jsonFlag(),
 }
 
