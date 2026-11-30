@@ -9,6 +9,9 @@ export function installText(result: ForkCyberRuntimeInstall.InstallResult) {
         ? `Installed and verified ${result.reference}`
         : `Runtime already installed: ${result.reference}`,
       `Backend:  ${result.backend}`,
+      ...(result.wsl === undefined
+        ? []
+        : [`WSL:      ${result.wsl.distro} (user ${result.wsl.user})`]),
       `Image:    ${result.image_id}`,
       `Digest:   ${result.digest}`,
       `Signature: cosign-keyless`,
@@ -24,7 +27,12 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
     `Runtime: ${report.source === "managed" ? "managed (signed)" : report.source === "legacy" ? "legacy (unmanaged)" : report.config.status}`,
     `Config:  ${report.path}`,
     `Backend: ${report.backend ?? "none"}`,
-    `Engine:  ${report.engine.name ?? "none"} (${report.engine.status})`,
+    `Engine:  ${report.engine.name ?? "none"}${report.engine.cli ? ` via ${report.engine.cli}` : ""} (${report.engine.status})`,
+    ...(report.wsl.distro === null
+      ? []
+      : [
+          `WSL:     ${report.wsl.status}${report.wsl.version ? ` ${report.wsl.version}` : ""}; distro ${report.wsl.distro} (${report.wsl.present ? "present" : "missing"}); user ${report.wsl.user} (${report.wsl.user_present ? "present" : "missing"})`,
+        ]),
     `Image:   ${report.image.status}${report.image.actual ? ` (${report.image.actual})` : ""}`,
     `Digest:  ${report.digest.status}${report.digest.digest ? ` (${report.digest.digest})` : ""}`,
     `Signature: ${report.signature.status}`,
@@ -32,8 +40,12 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
     `Ready:   ${report.ready ? "yes" : "no"}`,
     `OK:      ${report.ok ? "yes" : "no"}`,
   ]
-  if (report.backend === "podman" && report.podman.checks.length)
-    lines.push("", "Podman:", ...report.podman.checks.map((check) => `- ${check.name}: ${check.status} (${check.detail})`))
+  if ((report.backend === "podman" || report.backend === "wsl") && report.podman.checks.length)
+    lines.push(
+      "",
+      report.backend === "wsl" ? "WSL2 Podman:" : "Podman:",
+      ...report.podman.checks.map((check) => `- ${check.name}: ${check.status} (${check.detail})`),
+    )
   if (report.local_effects.length) lines.push("", "Local effects:", ...report.local_effects.map((effect) => `- ${effect}`))
   if (report.warnings.length) lines.push("", "Warnings:", ...report.warnings.map((warning) => `- ${warning}`))
   if (report.repair.length) lines.push("", "Repair:", ...report.repair.map((hint) => `- ${hint}`))

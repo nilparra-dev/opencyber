@@ -18,6 +18,7 @@ const decodeInspect = Schema.decodeUnknownEffect(Schema.fromJsonString(Inspect.c
 
 const adapter: ForkCyberRuntimeEngine.Adapter = {
   backend: "docker",
+  engine: "docker",
   label: "Docker",
   provenance: "docker-exec-v1",
   command: (args, input, timeout, capture, allowFailure) => command(args, input, timeout, capture, allowFailure),

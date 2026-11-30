@@ -7,6 +7,7 @@ import { ForkCyberJsonc } from "./jsonc.js"
 import { ForkCyberKali } from "./kali.js"
 import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 import { ForkCyberRuntimeProbe } from "./runtime-probe.js"
 import { ForkCyberScope } from "./scope.js"
 
@@ -51,7 +52,15 @@ export const Config = Schema.Struct({
   format: Schema.Literal(FORMAT),
   // Required in the managed file so a configured Podman never silently becomes Docker. Legacy
   // opencyber-kali.jsonc remains Docker-only and is mapped in `load`.
-  backend: Schema.Literals(["docker", "podman"]),
+  backend: Schema.Literals(["docker", "podman", "wsl"]),
+  // WSL2 only: the managed distro and the rootless user inside it. Both have fixed defaults; the distro and user are
+  // operator values and never come from a job or the model.
+  wsl: Schema.optional(
+    Schema.Struct({
+      distro: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
+      user: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$/)),
+    }),
+  ),
   image: Image,
   signature: Signature,
   network: Resources.network,
@@ -76,6 +85,10 @@ export function bindings(config: Config): readonly Issue[] {
       },
     ]
   const issues: Issue[] = []
+  if (config.backend === "wsl" && config.wsl?.user === "root")
+    issues.push({ field: "wsl.user", reason: "Must be a non-root user; the WSL2 backend runs rootless Podman" })
+  if (config.backend !== "wsl" && config.wsl !== undefined)
+    issues.push({ field: "wsl", reason: 'Is only valid with backend "wsl"' })
   if (reference.digest !== config.image.digest)
     issues.push({ field: "image.reference", reason: "The reference digest must equal image.digest" })
   if (config.signature.image_id !== config.image.id)
@@ -94,6 +107,14 @@ export function bindings(config: Config): readonly Issue[] {
 export function effective(config: Config): ForkCyberKali.Config {
   return {
     backend: config.backend,
+    ...(config.backend === "wsl"
+      ? {
+          wsl: {
+            distro: config.wsl?.distro ?? ForkCyberRuntimeWsl.DEFAULT_DISTRO,
+            user: config.wsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER,
+          },
+        }
+      : {}),
     image: config.image.id,
     network: config.network,
     ...(config.memory_mb === undefined ? {} : { memory_mb: config.memory_mb }),
@@ -237,7 +258,7 @@ export function load(directory: string): Effect.Effect<Loaded> {
         managed: false,
         legacy: true,
         // A legacy file cannot claim a digest, source or backend: it is the historical Docker-only format.
-        config: { ...legacy.value, backend: "docker" as const, digest: undefined, source: undefined },
+        config: { ...legacy.value, backend: "docker" as const, digest: undefined, source: undefined, wsl: undefined },
         digest: null,
         reference: null,
         signature: null,
@@ -266,7 +287,7 @@ export type Report = {
   ready: boolean
   checked: boolean
   source: "managed" | "legacy" | null
-  backend: "docker" | "podman" | null
+  backend: "docker" | "podman" | "wsl" | null
   path: string
   runtime_path: string
   legacy_path: string
@@ -286,8 +307,19 @@ export type Report = {
   docker: { status: EngineStatus; error: string | null }
   engine: {
     name: "docker" | "podman" | null
-    cli: "docker" | "podman" | null
+    // WSL2 reports the Podman engine behind wsl.exe, so the engine and the process boundary are separate fields.
+    cli: "docker" | "podman" | "wsl.exe" | null
     status: EngineStatus
+    error: string | null
+  }
+  wsl: {
+    status: EngineStatus
+    available: boolean | null
+    version: string | null
+    distro: string | null
+    user: string | null
+    present: boolean | null
+    user_present: boolean | null
     error: string | null
   }
   podman: {
@@ -324,7 +356,7 @@ export type Report = {
   local_effects: readonly string[]
   runtime: {
     checked: boolean
-    backend: "docker" | "podman" | null
+    backend: "docker" | "podman" | "wsl" | null
     engine: "docker" | "podman" | null
     rootless: boolean | null
     daemon: EngineStatus
@@ -363,17 +395,60 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
   const repair: string[] = []
   const local_effects: string[] = []
   const backend = loaded.status === "ready" ? (loaded.config.backend ?? "docker") : null
-  const probe = backend === "podman" ? options.podman : backend === "docker" ? options.docker : undefined
+  const wslSettings =
+    loaded.status === "ready" && backend === "wsl"
+      ? {
+          distro: loaded.config.wsl?.distro ?? ForkCyberRuntimeWsl.DEFAULT_DISTRO,
+          user: loaded.config.wsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER,
+        }
+      : undefined
+  // A WSL2 probe factory needs the loaded distro and user. Tests may inject a direct probe pair.
+  const wslProbes =
+    options.wsl === undefined || wslSettings === undefined
+      ? undefined
+      : typeof options.wsl === "function"
+        ? options.wsl(wslSettings)
+        : options.wsl
+  const probe =
+    backend === "podman"
+      ? options.podman
+      : backend === "docker"
+        ? options.docker
+        : backend === "wsl"
+          ? wslProbes?.podman
+          : undefined
   const scoped = loaded.status === "ready" && loaded.config.network.kind === "scoped"
   const networkName =
     loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
   const checked = probe !== undefined && loaded.status === "ready"
   let engine: Report["engine"] = {
-    name: backend,
-    cli: backend,
+    name: backend === "wsl" ? "podman" : backend,
+    cli: backend === "wsl" ? "wsl.exe" : backend,
     status: "not_checked",
     error: null,
   }
+  let wsl: Report["wsl"] =
+    wslSettings === undefined
+      ? {
+          status: "not_checked",
+          available: null,
+          version: null,
+          distro: null,
+          user: null,
+          present: null,
+          user_present: null,
+          error: null,
+        }
+      : {
+          status: "not_checked",
+          available: null,
+          version: null,
+          distro: wslSettings.distro,
+          user: wslSettings.user,
+          present: null,
+          user_present: null,
+          error: null,
+        }
   let podman: Report["podman"] = {
     status: "not_checked",
     error: null,
@@ -541,6 +616,155 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     }
   }
 
+  // WSL2: wsl.exe availability, the managed distro and the rootless user come before Podman. The backend is Podman
+  // inside the distro; the process boundary is wsl.exe. Scoped networking is always refused here because it needs the
+  // B5 mirrored-networking and nftables work, so the Podman scoped opt-in does not apply.
+  if (loaded.status === "ready" && probe && backend === "wsl" && wslProbes && wslSettings) {
+    const control = wslProbes.control
+    const versionResult = yield* control(["--version"]).pipe(Effect.result)
+    const statusResult = yield* control(["--status"]).pipe(Effect.result)
+    const distro = yield* control(ForkCyberRuntimeWsl.presenceArgs(wslSettings.distro)).pipe(Effect.result)
+    const user = yield* control(ForkCyberRuntimeWsl.userArgs(wslSettings.distro, wslSettings.user)).pipe(Effect.result)
+    const versionOk = versionResult._tag === "Success" && versionResult.success.code === 0
+    const statusOk = statusResult._tag === "Success" && statusResult.success.code === 0
+    const distroOk = distro._tag === "Success" && distro.success.code === 0
+    const userOk = user._tag === "Success" && user.success.code === 0
+    const available = versionOk || statusOk || distroOk || userOk
+    const present = distroOk || userOk
+    const userPresent = userOk
+    const parsedVersion =
+      versionOk && versionResult._tag === "Success" ? ForkCyberRuntimeWsl.version(versionResult.success.stdout) : null
+    const checks: PodmanCheck[] = [
+      {
+        name: "wsl",
+        status: available ? "pass" : "fail",
+        detail: available ? "WSL " + (parsedVersion ?? "responds") : "wsl.exe is unavailable",
+      },
+      {
+        name: "wsl-distro",
+        status: present ? "pass" : "fail",
+        detail: present
+          ? "distro " + wslSettings.distro + " present"
+          : "distro " + wslSettings.distro + " is not present",
+      },
+      {
+        name: "wsl-user",
+        status: userPresent ? "pass" : "fail",
+        detail: userPresent
+          ? "user " + wslSettings.user + " present"
+          : "user " + wslSettings.user + " is not present in " + wslSettings.distro,
+      },
+    ]
+    const error = !available
+      ? "wsl.exe is unavailable"
+      : !present
+        ? "The managed WSL2 distro " + wslSettings.distro + " is not present"
+        : !userPresent
+          ? "The managed WSL2 distro " + wslSettings.distro + " does not contain user " + wslSettings.user
+          : null
+    wsl = {
+      status: available && present && userPresent ? "available" : "unavailable",
+      available,
+      version: parsedVersion,
+      distro: wslSettings.distro,
+      user: wslSettings.user,
+      present,
+      user_present: userPresent,
+      error,
+    }
+    podman = { ...podman, checks }
+    local_effects.push("starts the managed WSL2 distro for read-only Podman inspection (no container)")
+    if (!available) {
+      engine = { name: "podman", cli: "wsl.exe", status: "unavailable", error }
+      podman = { ...podman, status: "unavailable", error }
+      repair.push(
+        'Enable WSL2 with "wsl --install" and retry; OpenCyber never starts Docker Desktop automatically.',
+      )
+    } else if (!present || !userPresent) {
+      engine = { name: "podman", cli: "wsl.exe", status: "unavailable", error }
+      podman = { ...podman, status: "unavailable", error }
+      repair.push(
+        'Import the signed rootfs with "opencyber runtime install --backend wsl --wsl-rootfs <tar> --wsl-sha256 <hex>". The rootfs must already contain the requested user and rootless Podman.',
+      )
+    } else {
+      const info = yield* probe(["info", "--format", "json"]).pipe(Effect.result)
+      if (info._tag === "Failure" || info.success.code !== 0) {
+        const message =
+          info._tag === "Failure"
+            ? String(info.failure)
+            : ForkCyberRuntimeWsl.decode(info.success.stderr).trim() || null
+        engine = { name: "podman", cli: "wsl.exe", status: "unavailable", error: message }
+        wsl = {
+          ...wsl,
+          status: "unavailable",
+          error: "Podman is unavailable in " + wslSettings.distro + ": " + (message ?? "no error output"),
+        }
+        podman = {
+          ...podman,
+          status: "unavailable",
+          error: message,
+          checks: [
+            ...checks,
+            { name: "podman-info", status: "fail", detail: message ?? "podman info did not answer" },
+          ],
+        }
+        repair.push(
+          "The managed distro has no working rootless Podman. Use a signed rootfs that includes Podman and the requested user; OpenCyber never installs into an existing user distro.",
+        )
+      } else {
+        const parsed = yield* ForkCyberRuntimePodman.parseInfo(info.success.stdout).pipe(Effect.result)
+        if (parsed._tag === "Failure") {
+          engine = { name: "podman", cli: "wsl.exe", status: "unavailable", error: String(parsed.failure) }
+          wsl = { ...wsl, status: "unavailable", error: String(parsed.failure) }
+          podman = {
+            ...podman,
+            status: "unavailable",
+            error: String(parsed.failure),
+            checks: [...checks, { name: "info", status: "fail", detail: String(parsed.failure) }],
+          }
+          repair.push("Podman in the managed WSL2 distro returned unreadable info. Reinstall the recorded digest or the signed rootfs.")
+        } else {
+          engine = { name: "podman", cli: "wsl.exe", status: "available", error: null }
+          const unshare = yield* probe(["unshare", "--", "true"]).pipe(Effect.result)
+          const readiness = ForkCyberRuntimePodman.readiness(
+            parsed.success,
+            unshare._tag === "Success" && unshare.success.code === 0,
+          )
+          if (scoped) {
+            network = {
+              status: "unsupported",
+              kind: "scoped",
+              name: networkName,
+              error: ForkCyberRuntimeWsl.SCOPED_REASON,
+            }
+            repair.push(ForkCyberRuntimeWsl.SCOPED_REASON)
+          }
+          podman = {
+            status: "available",
+            error: null,
+            rootless: parsed.success.host.rootless ?? parsed.success.host.security?.rootless ?? null,
+            remote: parsed.success.host.serviceIsRemote ?? null,
+            cgroup_version: parsed.success.host.cgroupVersion ?? null,
+            cgroup_manager: parsed.success.host.cgroupManager ?? null,
+            controllers: parsed.success.host.cgroupControllers ?? [],
+            network_backend: parsed.success.host.networkBackend ?? null,
+            dns_backend: parsed.success.host.networkBackendInfo?.dns?.package ?? null,
+            rootless_network: parsed.success.host.rootlessNetworkCmd ?? null,
+            seccomp:
+              parsed.success.host.seccompEnabled ?? parsed.success.host.security?.seccompEnabled ?? null,
+            log_driver: parsed.success.host.logDriver ?? null,
+            scoped: scoped ? "unsupported" : "not_checked",
+            checks: scoped
+              ? [...checks, ...readiness, { name: "scoped", status: "fail", detail: ForkCyberRuntimeWsl.SCOPED_REASON }]
+              : [...checks, ...readiness],
+          }
+          for (const check of readiness.filter((item) => item.status === "fail"))
+            repair.push("WSL2 Podman " + check.name + ": " + check.detail)
+        }
+      }
+    }
+  }
+
   if (
     loaded.status === "ready" &&
     probe &&
@@ -566,7 +790,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       const inspected = yield* probe([
         "image",
         "inspect",
-        backend === "podman" ? ForkCyberRuntimePodman.imageArgument(loaded.config.image) : loaded.config.image,
+        backend === "podman" || backend === "wsl"
+          ? ForkCyberRuntimePodman.imageArgument(loaded.config.image)
+          : loaded.config.image,
       ]).pipe(Effect.result)
       if (inspected._tag === "Failure" || inspected.success.code !== 0) {
         image = {
@@ -580,9 +806,11 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         }
         repair.push(`The recorded image ${loaded.config.image} is not present. Reinstall the recorded digest.`)
       } else {
-        const parsed = yield* ForkCyberRuntimeProbe.parseInspect(inspected.success.stdout, backend ?? "docker").pipe(
-          Effect.result,
-        )
+        // WSL2 uses Podman's inspect shape even though the backend name is not "podman".
+        const parsed = yield* ForkCyberRuntimeProbe.parseInspect(
+          inspected.success.stdout,
+          engine.name === "podman" ? "podman" : "docker",
+        ).pipe(Effect.result)
         if (parsed._tag === "Failure") {
           image = { status: "mismatch", expected: loaded.config.image, actual: null, error: String(parsed.failure) }
           repair.push(
@@ -627,7 +855,12 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
 
       // Doctor only: one disposable container that proves the configured image runs under the B2 limits and the
       // cgroup v2 swap cap. Status never starts a container.
-      if (capability && backend === "podman" && image.status === "available" && podman.status === "available") {
+      if (
+        capability &&
+        (backend === "podman" || backend === "wsl") &&
+        image.status === "available" &&
+        podman.status === "available"
+      ) {
         const run = yield* probe([
           "run",
           "--rm",
@@ -659,7 +892,11 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           "-c",
           "cat /sys/fs/cgroup/memory.swap.max",
         ]).pipe(Effect.result)
-        local_effects.push("disposable Podman capability probe (one short-lived container, no network)")
+        local_effects.push(
+          backend === "wsl"
+            ? "disposable WSL2 Podman capability probe (one short-lived container, no network)"
+            : "disposable Podman capability probe (one short-lived container, no network)",
+        )
         const passed = run._tag === "Success" && run.success.code === 0 && run.success.stdout.toString().trim() === "0"
         podman = {
           ...podman,
@@ -689,7 +926,8 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     signature.status !== "failed" && !(loaded.status === "ready" && loaded.managed && signature.status === "missing")
   const digestOk = digest.status !== "mismatch"
   const networkOk = network.status !== "missing" && network.status !== "unsupported"
-  const podmanOk = backend !== "podman" || podman.checks.every((check) => check.status !== "fail")
+  const podmanOk =
+    (backend !== "podman" && backend !== "wsl") || podman.checks.every((check) => check.status !== "fail")
   const ok = loaded.status === "ready" && engineOk && imageOk && signatureOk && digestOk && networkOk && podmanOk
   const ready =
     loaded.status === "ready" &&
@@ -723,6 +961,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     },
     docker: { status: engine.status, error: engine.error },
     engine,
+    wsl,
     podman,
     image,
     signature,

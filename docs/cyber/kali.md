@@ -1,12 +1,12 @@
 # Kali jobs
 
-Phase 4 adds optional `kali_run` and `kali_environment` tools. A Docker or rootless Podman engine runs on the operator's host; the model supplies command arguments and artifact references. The Core plugin captures stdout, stderr, selected files, package inventory, image ID, engagement scope and runtime configuration in the phase 2 evidence database.
+Phase 4 adds optional `kali_run` and `kali_environment` tools. Docker, Linux rootless Podman or Windows WSL2 Podman runs the job; the model supplies command arguments and artifact references. The Core plugin captures stdout, stderr, selected files, package inventory, image ID, engagement scope and runtime configuration in the phase 2 evidence database.
 
 The implementation uses a fresh container per job, associated with the top-level engagement and data profile. The engine's unique container name admits one job per engagement across processes. Separate engagements can run concurrently. Files move between jobs through explicit artifact inputs and outputs. This replaces the roadmap's proposed persistent workspace: temporary state and background processes cannot silently carry into the next job.
 
 ## Runtime interface
 
-Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`). Phase B2 extracts the shared lifecycle into `runtime/engine.ts` and adds `runtime/docker.ts` and `runtime/podman.ts` adapters. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are shared. Docker's argv is unchanged.
+Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`). Phase B2 extracts the shared lifecycle into `runtime/engine.ts` and adds `runtime/docker.ts` and `runtime/podman.ts` adapters. Phase B3 adds `runtime/wsl.ts`, which runs the same Podman argv and lifecycle through `wsl.exe --exec` inside a managed distro. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are shared. Docker's argv is unchanged.
 
 Phase B1 adds the managed configuration in [runtime](runtime.md). `opencyber-runtime.jsonc` records the signed registry digest, the local image ID and the cosign keyless signature; the manager receives the local image ID and copies the digest and reference into execution provenance. An installation with only `opencyber-kali.jsonc` still works as a legacy, unmanaged configuration.
 
@@ -14,7 +14,7 @@ Phase B1 adds the managed configuration in [runtime](runtime.md). `opencyber-run
 
 ## Install and enable
 
-Use Docker with Linux containers, or Linux rootless Podman, and a CLI accessible to the OpenCyber service. The operator installs the signed image with the runtime command; there is no image-ID edit:
+Use Docker with Linux containers, Linux rootless Podman or Windows WSL2 Podman, and a CLI accessible to the OpenCyber service. The operator installs the signed image with the runtime command; there is no image-ID edit:
 
 ```bash
 opencyber runtime install \
@@ -22,10 +22,17 @@ opencyber runtime install \
 opencyber runtime install \
   --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
   --backend podman
+opencyber runtime install \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
+  --backend wsl \
+  --wsl-distro opencyber-runtime \
+  --wsl-user opencyber \
+  --wsl-rootfs <rootfs.tar.gz> \
+  --wsl-sha256 <64 hex characters>
 opencyber runtime doctor
 ```
 
-Docker remains the default when `--backend` is omitted. The managed `opencyber-runtime.jsonc` records the backend; a configured Podman that is missing is an error, never a Docker fallback. Rootless Podman must satisfy the uidmap, subuid/subgid, cgroup v2, netavark, aardvark-dns, pasta/slirp4netns and seccomp checks in [signed runtime](runtime.md); `doctor` reports each one by name.
+Docker remains the default when `--backend` is omitted. The managed `opencyber-runtime.jsonc` records the backend; a configured Podman that is missing is an error, never a Docker fallback. `--backend wsl` imports a managed distro from an operator-supplied rootfs that already contains rootless Podman and the requested user; see [Windows WSL2](runtime.md#windows-wsl2). Rootless Podman must satisfy the uidmap, subuid/subgid, cgroup v2, netavark, aardvark-dns, pasta/slirp4netns and seccomp checks in [signed runtime](runtime.md); `doctor` reports each one by name.
 
 See [signed runtime](runtime.md) for the signature identity, configuration format, rollback and limitations. For development or a laboratory build, the multi-stage recipe still builds locally:
 

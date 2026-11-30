@@ -46,8 +46,10 @@ export type CreateInput = {
 // Everything that differs between container engines. The lifecycle below is shared so Docker and Podman cannot
 // drift on admission, evidence, budgets, cleanup or cancellation.
 export type Adapter = {
-  backend: "docker" | "podman"
-  label: "Docker" | "Podman"
+  backend: "docker" | "podman" | "wsl"
+  // The engine that actually executes a job. A WSL2 backend runs Podman inside the distro.
+  engine: "docker" | "podman"
+  label: "Docker" | "Podman" | "WSL2 Podman"
   provenance: string
   command: Command
   createArgs(input: CreateInput): string[]
@@ -63,6 +65,8 @@ export type Adapter = {
   // Podman resolves DNS on a routable address instead of Docker's 127.0.0.11. Scoped jobs deny the runtime's own
   // resolvers explicitly. Docker returns an empty list without running anything, keeping its argv unchanged.
   resolvers?(target: string): Effect.Effect<readonly string[], Error>
+  // Idle shutdown for a backend with a VM or distro. Docker and Podman have no daemon to stop on this path.
+  shutdown?(): Effect.Effect<void, Error>
   unavailable: { daemon: string; image: string; network: string }
 }
 
@@ -491,14 +495,14 @@ export function make(
     run,
     stop,
     cleanup,
-    shutdown: () => Effect.void,
+    shutdown: () => adapter.shutdown?.() ?? Effect.void,
   }
 }
 
 function toStatus(adapter: Adapter) {
   return (result: ForkCyberRuntimeContract.Diagnosis): ForkCyberRuntimeContract.RuntimeStatus => ({
     backend: adapter.backend,
-    engine: adapter.backend,
+    engine: adapter.engine,
     ready:
       result.daemon === "available" &&
       result.image === "available" &&
@@ -507,6 +511,7 @@ function toStatus(adapter: Adapter) {
     daemon: result.daemon,
     image: result.image,
     network: result.network,
+    ...(result.wsl === undefined ? {} : { wsl: result.wsl }),
   })
 }
 

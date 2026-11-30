@@ -5,6 +5,7 @@ import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimeDocker } from "./runtime/docker.js"
 import { ForkCyberRuntimeFake } from "./runtime/fake.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
 export { Config, INPUT_LIMIT, Run, excerpt, limits } from "./runtime/contract.js"
 export { command, diagnose } from "./runtime/docker.js"
@@ -55,6 +56,8 @@ export type RuntimeOptions = {
   fake?: ForkCyberRuntimeFake.FakeOptions
   // Rootless Podman scoped networking is opt-in until the CI spike proves it. The default refusal is the honest state.
   podmanScoped?: boolean
+  // Injected probe boundary for the WSL2 backend. Production uses wsl.exe and no caller supplies this.
+  wsl?: ForkCyberRuntimeWsl.Options
 }
 
 // A fake backend must be selected explicitly. Otherwise the managed configuration chooses the engine; a job
@@ -63,6 +66,7 @@ export function make(options: RuntimeOptions): Runtime {
   if (options.backend === "fake")
     return ForkCyberRuntimeFake.make(options.store, options.profile, options.config, options.fake)
   const engine = options.backend ?? options.config.backend ?? "docker"
+  if (engine === "wsl") return ForkCyberRuntimeWsl.make(options.store, options.profile, options.config, options.wsl)
   return engine === "podman"
     ? ForkCyberRuntimePodman.make(options.store, options.profile, options.config, {
         scoped: options.podmanScoped,

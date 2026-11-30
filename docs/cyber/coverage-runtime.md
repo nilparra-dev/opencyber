@@ -355,7 +355,7 @@ Selection order: existing Podman → existing Docker → managed WSL2/Lima → o
 Windows specifics:
 
 - Import a signed rootfs tarball with `wsl --import opencyber-runtime <dir> <tar> --version 2`; do not change the user's default distro.
-- Run commands with `wsl.exe -d opencyber-runtime -u opencyber -- ...`.
+- Run commands with `wsl.exe -d opencyber-runtime -u opencyber --exec podman ...`. Use `--exec`, not plain `--`: `--` runs the command through the distro shell, which re-splits and interprets job argv.
 - Use mirrored networking on Windows 11 22H2+; otherwise port forwarding and an explicit host gateway.
 - Do not mount the project directory. Transfer artifacts explicitly.
 - Document Defender/EDR exclusions; never change them silently.

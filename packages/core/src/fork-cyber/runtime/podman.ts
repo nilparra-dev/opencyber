@@ -174,14 +174,9 @@ export function readiness(info: Info, unshare: boolean): readonly Check[] {
   ]
 }
 
-const adapter = (scoped: boolean): ForkCyberRuntimeEngine.Adapter => ({
-  backend: "podman",
-  label: "Podman",
-  provenance: "podman-exec-v1",
-  command: (args, input, timeout, capture, allowFailure) => command(args, input, timeout, capture, allowFailure),
-  imageArgument: (config) => imageArgument(config.image),
-  createArgs,
-  inspect: (target) =>
+// Shared with the WSL2 adapter, which runs the same Podman engine through a distro prefix.
+export function inspectWith(command: ForkCyberRuntimeEngine.Command) {
+  return (target: string) =>
     command(["inspect", target]).pipe(
       Effect.flatMap((result) => decodeInspect(result.stdout.toString())),
       Effect.map((result) => ({
@@ -189,7 +184,18 @@ const adapter = (scoped: boolean): ForkCyberRuntimeEngine.Adapter => ({
         running: result[0]!.State?.Running ?? false,
         labels: result[0]!.Config?.Labels ?? {},
       })),
-    ),
+    )
+}
+
+const adapter = (scoped: boolean): ForkCyberRuntimeEngine.Adapter => ({
+  backend: "podman",
+  engine: "podman",
+  label: "Podman",
+  provenance: "podman-exec-v1",
+  command: (args, input, timeout, capture, allowFailure) => command(args, input, timeout, capture, allowFailure),
+  imageArgument: (config) => imageArgument(config.image),
+  createArgs,
+  inspect: inspectWith(command),
   containerGone: (text) => environmentGone(Buffer.from(text)),
   diagnose: (config) => diagnose(config, scoped),
   scoped: () =>

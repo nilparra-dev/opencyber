@@ -4,14 +4,34 @@ import { spawn } from "node:child_process"
 import { Effect, Schema } from "effect"
 import { ForkCyberKali } from "./kali.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
 export type CommandResult = { stdout: Buffer; stderr: Buffer; code: number }
 // Both engine probes are injected in tests. The defaults are the only places that spawn a process.
 export type Docker = (args: readonly string[]) => Effect.Effect<CommandResult, Error>
 export type VerifyInput = { reference: string; digest: string; issuer: string; identity: string }
 export type Verify = (input: VerifyInput) => Effect.Effect<void, Error>
+// A detached keyless signature over the operator-supplied rootfs tarball, not over a registry image.
+export type VerifyBlobInput = {
+  path: string
+  signature: string
+  certificate: string
+  issuer: string
+  identity: string
+}
+export type VerifyBlob = (input: VerifyBlobInput) => Effect.Effect<void, Error>
 export type Engine = "docker" | "podman"
-export type Probes = { docker?: Docker; podman?: Docker; verify?: Verify; podmanScoped?: boolean }
+export type WslProbes = { podman: Docker; control: Docker }
+export type WslProbeFactory = (settings: ForkCyberRuntimeWsl.Settings) => WslProbes
+export type Probes = {
+  docker?: Docker
+  podman?: Docker
+  // A factory because the distro and user only exist after the managed config is loaded.
+  wsl?: WslProbes | WslProbeFactory
+  verify?: Verify
+  verifyBlob?: VerifyBlob
+  podmanScoped?: boolean
+}
 
 // A failed Docker operation is a value, not an exception: the caller decides whether a missing image is expected.
 export const docker: Docker = (args) =>
@@ -26,22 +46,11 @@ export const podman: Docker = (args) =>
 
 // Keyless cosign verification. The identity and issuer are compared by cosign itself, so a valid signature from
 // another workflow or repository does not pass.
-export const verify: Verify = (input) =>
-  Effect.tryPromise({
+function cosign(args: readonly string[], labels: { interrupted: string; timedOut: string; exited: string }) {
+  return Effect.tryPromise({
     try: (signal) =>
       new Promise<void>((resolve, reject) => {
-        const child = spawn(
-          "cosign",
-          [
-            "verify",
-            "--certificate-identity",
-            input.identity,
-            "--certificate-oidc-issuer",
-            input.issuer,
-            input.reference,
-          ],
-          { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
-        )
+        const child = spawn("cosign", [...args], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] })
         const stderr: Buffer[] = []
         let size = 0
         let settled = false
@@ -58,20 +67,16 @@ export const verify: Verify = (input) =>
         }
         const abort = () => {
           child.kill()
-          finish(new Error("cosign verification interrupted"))
+          finish(new Error(labels.interrupted))
         }
         const timer = setTimeout(() => {
           child.kill()
-          finish(new Error("cosign verification timed out"))
+          finish(new Error(labels.timedOut))
         }, 120000)
         signal.addEventListener("abort", abort, { once: true })
         child.once("error", (error) => {
           const code = (error as NodeJS.ErrnoException).code
-          finish(
-            code === "ENOENT"
-              ? new Error("cosign is unavailable; install cosign and retry")
-              : error,
-          )
+          finish(code === "ENOENT" ? new Error("cosign is unavailable; install cosign and retry") : error)
         })
         child.stderr.on("data", (chunk: Buffer) => {
           if (size >= 4096) return
@@ -80,15 +85,58 @@ export const verify: Verify = (input) =>
         })
         child.once("close", (code) => {
           if (code === 0) return finish()
-          finish(new Error(`cosign verify exited ${code}: ${Buffer.concat(stderr).toString().trim().slice(0, 2000)}`))
+          finish(new Error(`${labels.exited} ${code}: ${Buffer.concat(stderr).toString().trim().slice(0, 2000)}`))
         })
         if (signal.aborted) abort()
       }),
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   })
+}
+
+export const verify: Verify = (input) =>
+  cosign(
+    [
+      "verify",
+      "--certificate-identity",
+      input.identity,
+      "--certificate-oidc-issuer",
+      input.issuer,
+      input.reference,
+    ],
+    {
+      interrupted: "cosign verification interrupted",
+      timedOut: "cosign verification timed out",
+      exited: "cosign verify exited",
+    },
+  )
+
+export const verifyBlob: VerifyBlob = (input) =>
+  cosign(
+    [
+      "verify-blob",
+      "--certificate-identity",
+      input.identity,
+      "--certificate-oidc-issuer",
+      input.issuer,
+      "--certificate",
+      input.certificate,
+      "--signature",
+      input.signature,
+      input.path,
+    ],
+    {
+      interrupted: "cosign blob verification interrupted",
+      timedOut: "cosign blob verification timed out",
+      exited: "cosign verify-blob exited",
+    },
+  )
+
+export function wsl(settings: ForkCyberRuntimeWsl.Settings): WslProbes {
+  return { podman: ForkCyberRuntimeWsl.podmanProbe(settings), control: ForkCyberRuntimeWsl.control }
+}
 
 export function probes(): Probes {
-  return { docker, podman, verify }
+  return { docker, podman, wsl, verify, verifyBlob }
 }
 
 const DockerInspect = Schema.Array(

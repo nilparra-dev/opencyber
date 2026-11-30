@@ -11,7 +11,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, optional backends and exports |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
-| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker and rootless Podman backends, cosign identity, status and doctor, daemonless CI, publishing and rollback |
+| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman and Windows WSL2 backends, cosign identity, status and doctor, daemonless CI, publishing and rollback |
 | [Tool reference](tools.md) | The 31 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 

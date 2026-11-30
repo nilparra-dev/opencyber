@@ -1,6 +1,7 @@
 export * as ForkCyberKali from "./kali.js"
 
 import { ForkCyberRuntime } from "./runtime.js"
+import type { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
 // Public Kali API. The schemas, limits and shared types live in the runtime contract so every backend observes the
 // same bounds; `manager` takes the engine from the configuration unless a caller explicitly selects one.
@@ -25,6 +26,7 @@ export function manager(
     backend?: ForkCyberRuntime.Backend
     fake?: ForkCyberRuntime.FakeOptions
     podmanScoped?: boolean
+    wsl?: ForkCyberRuntimeWsl.Options
   } = {},
 ) {
   return ForkCyberRuntime.make({ store, profile, config: configuration, ...options })

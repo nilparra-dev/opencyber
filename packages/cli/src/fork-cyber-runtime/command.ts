@@ -18,15 +18,58 @@ const networkFlag = () =>
 
 const backendFlag = () =>
   Flag.String("backend").pipe(
-    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman)$/))),
-    Flag.withDescription("Container engine: docker or podman"),
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl)$/))),
+    Flag.withDescription("Container backend: docker, podman or the managed WSL2 distro (wsl)"),
     Flag.withDefault("docker"),
+  )
+
+const wslDistroFlag = () =>
+  Flag.String("wsl-distro").pipe(
+    Flag.withDescription("Managed WSL2 distro name (default opencyber-runtime)"),
+    Flag.optional,
+  )
+
+const wslUserFlag = () =>
+  Flag.String("wsl-user").pipe(
+    Flag.withDescription("Rootless Linux user inside the managed distro (default opencyber)"),
+    Flag.optional,
+  )
+
+const wslRootfsFlag = () =>
+  Flag.String("wsl-rootfs").pipe(
+    Flag.withDescription("Signed rootfs tarball (.tar or .tar.gz) to import; required for --backend wsl"),
+    Flag.optional,
+  )
+
+const wslSha256Flag = () =>
+  Flag.String("wsl-sha256").pipe(
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{64}$/))),
+    Flag.withDescription("SHA-256 of the rootfs tarball, 64 hex characters; required for --backend wsl"),
+    Flag.optional,
+  )
+
+const wslSignatureFlag = () =>
+  Flag.String("wsl-signature").pipe(
+    Flag.withDescription("Optional detached cosign signature over the rootfs tarball"),
+    Flag.optional,
+  )
+
+const wslCertificateFlag = () =>
+  Flag.String("wsl-certificate").pipe(
+    Flag.withDescription("Cosign certificate that pairs with --wsl-signature"),
+    Flag.optional,
   )
 
 const install = {
   image: imageFlag(),
   backend: backendFlag(),
   network: networkFlag(),
+  wslDistro: wslDistroFlag(),
+  wslUser: wslUserFlag(),
+  wslRootfs: wslRootfsFlag(),
+  wslSha256: wslSha256Flag(),
+  wslSignature: wslSignatureFlag(),
+  wslCertificate: wslCertificateFlag(),
   json: jsonFlag(),
 }
 

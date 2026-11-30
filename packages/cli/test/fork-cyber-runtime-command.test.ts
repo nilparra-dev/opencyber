@@ -22,6 +22,12 @@ test("runtime install parses a digest-pinned image, an optional network and JSON
         image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
         backend: "docker",
         network: Option.some("audit-lab"),
+        wslDistro: Option.none(),
+        wslUser: Option.none(),
+        wslRootfs: Option.none(),
+        wslSha256: Option.none(),
+        wslSignature: Option.none(),
+        wslCertificate: Option.none(),
         json: true,
       },
     },
@@ -44,10 +50,71 @@ test("runtime install accepts an explicit Podman backend", async () => {
         image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
         backend: "podman",
         network: Option.none(),
+        wslDistro: Option.none(),
+        wslUser: Option.none(),
+        wslRootfs: Option.none(),
+        wslSha256: Option.none(),
+        wslSignature: Option.none(),
+        wslCertificate: Option.none(),
         json: false,
       },
     },
   ])
+})
+
+test("runtime install parses a WSL2 backend, distro, user, rootfs digest and signature flags", async () => {
+  const calls = await run([
+    "runtime",
+    "install",
+    "--image",
+    "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+    "--backend",
+    "wsl",
+    "--wsl-distro",
+    "opencyber-runtime",
+    "--wsl-user",
+    "opencyber",
+    "--wsl-rootfs",
+    "C:\\runtime\\rootfs.tar.gz",
+    "--wsl-sha256",
+    "c".repeat(64),
+    "--wsl-signature",
+    "C:\\runtime\\rootfs.sig",
+    "--wsl-certificate",
+    "C:\\runtime\\rootfs.pem",
+  ])
+  expect(calls).toEqual([
+    {
+      command: "runtime install",
+      input: {
+        image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+        backend: "wsl",
+        network: Option.none(),
+        wslDistro: Option.some("opencyber-runtime"),
+        wslUser: Option.some("opencyber"),
+        wslRootfs: Option.some("C:\\runtime\\rootfs.tar.gz"),
+        wslSha256: Option.some("c".repeat(64)),
+        wslSignature: Option.some("C:\\runtime\\rootfs.sig"),
+        wslCertificate: Option.some("C:\\runtime\\rootfs.pem"),
+        json: false,
+      },
+    },
+  ])
+})
+
+test("runtime install rejects a malformed WSL2 rootfs digest at parse time", async () => {
+  await expect(
+    run([
+      "runtime",
+      "install",
+      "--image",
+      "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+      "--backend",
+      "wsl",
+      "--wsl-sha256",
+      "abc",
+    ]),
+  ).rejects.toThrow()
 })
 
 test("runtime install rejects a backend other than docker or podman", async () => {
