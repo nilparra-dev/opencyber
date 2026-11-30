@@ -1,0 +1,42 @@
+name: fork-scoreboard
+
+on:
+  pull_request:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-scoreboard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scoreboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/fork-setup-bun
+      - name: Test scoreboard arithmetic and gates
+        run: bun test test/plugin/fork-cyber-scoreboard.test.ts
+      - name: Evaluate the pinned mechanism corpus
+        run: >
+          bun run script/fork-cyber-scoreboard.ts
+          --corpus test/fixture/fork-cyber-scoreboard/corpus.json
+          --observations test/fixture/fork-cyber-scoreboard/observations
+          --baseline test/fixture/fork-cyber-scoreboard/baseline.json
+          --output scoreboard-report.json
+      - name: Upload scoreboard report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fork-scoreboard-report
+          path: packages/core/scoreboard-report.json
+          if-no-files-found: warn

@@ -2,7 +2,7 @@
 
 The October 5, 2026 comparison exercises the compiled CLI against a synthetic HTTP fixture. It compares the released baseline with the SPA capture correction using the same prompt template and model settings. Each trial has its own loopback port and generated evidence IDs. This fixture measures acquisition, offline analysis and task evidence. The real SPA controls are verified separately by the browser tests.
 
-DeepSeek V4.1 Flash met the technical contract in seven of eight trials: four of four baseline trials and three of four candidate trials. One candidate trial timed out during offline analysis. MiniMax M3 met it in zero of eight trials, with repeated invalid coordination arguments and exhausted step allowances. These are results for this provider adapter, configuration and fixture.
+DeepSeek V4.1 Flash met the technical contract in seven of eight trials: four of four baseline trials and three of four candidate trials. One candidate trial timed out during offline analysis. MiniMax M3 met it in zero of eight trials, with repeated invalid coordination arguments and exhausted step allowances. These are results for this provider adapter, configuration and fixture. This comparison measures the harness contract on one synthetic fixture. It is not a coverage scoreboard result. The pinned corpus, recall and precision gates live in [the scoreboard guide](scoreboard.md) and use a separate mechanism corpus; neither fixture establishes benchmark recall.
 
 ## Results
 

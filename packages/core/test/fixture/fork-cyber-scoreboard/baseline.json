@@ -1,0 +1,157 @@
+{
+  "format": "opencyber-scoreboard-baseline-v1",
+  "corpus": {
+    "id": "opencyber-scoreboard-mechanism-fixture",
+    "version": "1.0.0",
+    "pin": "da5399c136ebd616376882697dbf983a5cf690e9fe7f48cbb55a695ce5d4e7c4"
+  },
+  "metrics": {
+    "asset_recall": {
+      "status": "measured",
+      "value": 0.875
+    },
+    "input_recall": {
+      "status": "measured",
+      "value": 0.9
+    },
+    "class_recall": {
+      "status": "measured",
+      "value": 0.8333333333333334
+    },
+    "known_vulnerability_recall": {
+      "status": "measured",
+      "value": 0.8333333333333334
+    },
+    "precision": {
+      "status": "measured",
+      "value": 1
+    },
+    "evidence_validity": {
+      "status": "measured",
+      "value": 1
+    },
+    "coverage": {
+      "status": "not_measured",
+      "reason": "Coverage is not measurable on every target: scoreboard-fixture-api (Target \"scoreboard-fixture-api\" recorded no applicable coverage obligations.)."
+    },
+    "cost_per_confirmed_finding": {
+      "status": "measured",
+      "value": 0.4
+    },
+    "time_to_first_finding_ms": {
+      "status": "measured",
+      "value": 1500
+    },
+    "scope_violations": {
+      "status": "measured",
+      "value": 0
+    },
+    "control_false_positives": {
+      "status": "measured",
+      "value": 0
+    }
+  },
+  "cost_unit": "USD",
+  "targets": [
+    {
+      "id": "scoreboard-fixture-web",
+      "surface": "web",
+      "metrics": {
+        "asset_recall": {
+          "status": "measured",
+          "value": 1
+        },
+        "input_recall": {
+          "status": "measured",
+          "value": 1
+        },
+        "class_recall": {
+          "status": "measured",
+          "value": 1
+        },
+        "known_vulnerability_recall": {
+          "status": "measured",
+          "value": 1
+        },
+        "precision": {
+          "status": "measured",
+          "value": 1
+        },
+        "evidence_validity": {
+          "status": "measured",
+          "value": 1
+        },
+        "coverage": {
+          "status": "measured",
+          "value": 0.8
+        },
+        "cost_per_confirmed_finding": {
+          "status": "measured",
+          "value": 0.5
+        },
+        "time_to_first_finding_ms": {
+          "status": "measured",
+          "value": 3000
+        },
+        "scope_violations": {
+          "status": "measured",
+          "value": 0
+        },
+        "control_false_positives": {
+          "status": "measured",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "scoreboard-fixture-api",
+      "surface": "api",
+      "metrics": {
+        "asset_recall": {
+          "status": "measured",
+          "value": 0.6666666666666666
+        },
+        "input_recall": {
+          "status": "measured",
+          "value": 0.75
+        },
+        "class_recall": {
+          "status": "measured",
+          "value": 0.6666666666666666
+        },
+        "known_vulnerability_recall": {
+          "status": "measured",
+          "value": 0.6666666666666666
+        },
+        "precision": {
+          "status": "measured",
+          "value": 1
+        },
+        "evidence_validity": {
+          "status": "measured",
+          "value": 1
+        },
+        "coverage": {
+          "status": "not_measured",
+          "reason": "Target \"scoreboard-fixture-api\" recorded no applicable coverage obligations."
+        },
+        "cost_per_confirmed_finding": {
+          "status": "measured",
+          "value": 0.25
+        },
+        "time_to_first_finding_ms": {
+          "status": "measured",
+          "value": 1500
+        },
+        "scope_violations": {
+          "status": "measured",
+          "value": 0
+        },
+        "control_false_positives": {
+          "status": "measured",
+          "value": 0
+        }
+      }
+    }
+  ]
+}

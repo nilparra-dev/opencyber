@@ -28,6 +28,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Credentials](credentials.md) | Brokered labels and credential custody |
 | [Network](network.md) | Destinations, exclusions, rates and byte budgets |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |
+| [Scoreboard](scoreboard.md) | Pinned corpus, coverage metrics, gates and baseline recording |
 
 ## Web
 
