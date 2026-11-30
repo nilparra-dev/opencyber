@@ -58,7 +58,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Operator    | Authority and configuration that live outside the model: profile, scope, approvals   |
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
-| Domains     | 31 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
+| Domains     | 35 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
 | Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
@@ -155,7 +155,7 @@ There are two databases with different owners and lifecycles.
 
 **`opencode-cyber.db`** is OpenCyber's own OpenCode database, under `~/.local/share/opencyber`. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
 
-**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 12. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
+**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 15. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
 
 ### Shared and isolated profiles
 

@@ -114,13 +114,15 @@ Legacy files keep working. Their digest and source fields are ignored, so a hand
 
 `.github/workflows/fork-runtime.yml` has three jobs:
 
-- `build` runs on pull requests and non-PR pushes: it builds `linux/amd64` locally with buildx, loads it, and runs the Kali, runtime, network and services labs with `OPENCYBER_TEST_KALI_IMAGE` set to the built image ID. It does not push.
+- `build` runs on pull requests and non-PR pushes: it builds `linux/amd64` locally with buildx, loads it, and runs the Kali, runtime, network and services labs with `OPENCYBER_TEST_KALI_IMAGE` set to the built image ID. With `OPENCYBER_TEST_FUZZ=1`, it also runs the fuzz image lab: version and template checks, Schemathesis against a loopback OpenAPI fixture, and Nuclei against a loopback marker. It does not push.
 - `publish` runs on non-PR pushes to `custom` and on manual dispatch from `custom`. Its permissions are `contents: read`, `packages: write`, `id-token: write` and `attestations: write`. It logs in to GHCR with `GITHUB_TOKEN`, builds `linux/amd64,linux/arm64` with SBOM and `provenance: mode=max`, pushes immutable SHA and `latest` tags, signs the pushed digest with cosign keyless, verifies it with the identity and issuer above, and writes the digest to the job summary and an artifact.
-- `verify` runs after publish with read-only permissions. It pulls the published digest, checks `RepoDigests`, re-runs the Kali and runtime labs against the published image, and runs `cosign verify` again.
+- `verify` runs after publish with read-only permissions. It pulls the published digest, checks `RepoDigests`, re-runs the Kali, runtime and fuzz labs against the published image, and runs `cosign verify` again.
 
 Pull-request jobs never receive package-write or OIDC permissions. The workflows pin action commits and set `persist-credentials: false` on checkout.
 
-The image is published as `ghcr.io/<owner>/opencyber-toolbox`. The `8` tag is a convenience label; jobs use the recorded digest, never a tag.
+Image version 9 contains the A3 fuzz tools: Schemathesis 3.39.16 in the venv, and Nuclei 3.11.1, `ffuf` 2.3.0 and `katana` 1.8.0 from Kali apt. The image also carries the curated `/opt/opencyber/nuclei-templates` set and `/opt/opencyber/fuzz-versions.txt`. See [fuzz](fuzz.md).
+
+The image is published as `ghcr.io/<owner>/opencyber-toolbox`. The `9` tag is a convenience label; jobs use the recorded digest, never a tag.
 
 ## Rollback
 
@@ -136,7 +138,7 @@ The installer pulls that digest, records its local image ID and replaces the con
 ## Limitations
 
 - B1 is Docker-only. Podman (B2), WSL2 (B3), Lima (B4), the browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
-- The signed multi-arch publish workflow was written and reviewed but has not been executed on this machine. There is no Docker daemon, no cosign and no registry access here, so the image was not built, signed, published or pulled during this change.
+- The signed multi-arch publish workflow was written and reviewed but has not been executed on this machine. There is no Docker daemon, no cosign and no registry access here, so the image was not built, signed, published or pulled during this change. That includes the version 9 fuzz tools.
 - Unit tests inject the Docker and cosign executors. They prove the refusals, bindings, atomicity and status computation, not a real registry pull, signature or container run.
 - A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields.
 - The model cannot change the image, backend, signature or runtime flags. Only the operator's CLI and configuration do.

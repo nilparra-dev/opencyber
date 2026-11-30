@@ -42,6 +42,7 @@ const observe = [
   "http_request",
   "http_discover",
   "cyber_authz",
+  "cyber_fuzz",
   "cyber_services",
   "cyber_artifacts",
   "cyber_binary",

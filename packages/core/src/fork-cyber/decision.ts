@@ -20,6 +20,7 @@ const declared: Readonly<Record<string, Declaration>> = {
   cyber_artifacts: "R0",
   cyber_binary: { pe: "R0", firmware: "R0" },
   cyber_authz: { matrix: "R1" },
+  cyber_fuzz: { profile: "R1", import: "R0", sequence: "R1" },
   cyber_browser: "R1",
   cyber_capabilities: "R0",
   cyber_code_review: "R0",

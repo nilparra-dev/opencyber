@@ -1,6 +1,6 @@
 # Exhaustive coverage and managed runtime
 
-Status: A1 and A2 implemented; A3–A5 and Track B remain proposed. A2 is verified against a loopback laboratory. crAPI was not run, and R2 state-changing authorization is deferred, so the A2 acceptance is not claimed on crAPI. This document is written for implementation agents and reviewers, not as a capability claim.
+Status: A1, A2 and A3 implemented; A4–A5 and Track B B2–B6 remain proposed. A2 is verified against a loopback laboratory. A3 is verified against recorded engine reports and an injected runner, and the real Schemathesis/Nuclei binaries are gated to the image lab. crAPI was not run, R2 state-changing authorization is deferred, and A3 is read-only, so neither acceptance is claimed on a real application. This document is written for implementation agents and reviewers, not as a capability claim.
 
 Scope: authorized security testing only. The existing rules for scope, risk classes, approvals, evidence and operator authority remain in force. Nothing here lets the model choose a target, a scope, a runtime image or an approval.
 
@@ -483,7 +483,7 @@ Backward compatibility: if `opencyber-kali.jsonc` exists, map it to the Docker b
 | `cyber_crawl`       | R1    | `crawl`                                     | Bounded crawl within scope; creates assets. The model chooses a profile, not paths                |
 | `cyber_obligations` | R0    | `list`, `get`, `claim`, `complete`, `block` | Reuses `cyber_task` claims; coverage is derived from evidence                                     |
 | `cyber_authz`       | R1/R2 | `matrix`                                    | Read-only comparisons are R1; state-changing scenarios require R2 and declaration                 |
-| `cyber_fuzz`        | R1/R2 | `profile`                                   | Operator-provided, hashed profiles for Schemathesis/RESTler/Nuclei; no arbitrary argv             |
+| `cyber_fuzz`        | R1/R0 | `profile`, `import`, `sequence`             | Operator-provided, hashed profiles for Schemathesis/Nuclei; offline ZAP/Burp/RESTler imports; one bodyless GET confirms a recorded observation. No arbitrary argv, no R2 in A3. |
 
 Existing tools keep their risk classes and behavior. `http_discover` stays fixed; `cyber_crawl` is the bounded, scope-aware crawler. `kali_run` stays narrow; typed tools invoke binaries.
 
@@ -519,7 +519,8 @@ Implementation status:
 - **A0**: scoreboard, pinned corpus, metrics and local baseline are recorded in [scoreboard](scoreboard.md).
 - **A1**: ASG schema, OpenAPI/HAR/HTML/JS ingestion, `cyber_surface_map` and the coverage report are implemented; the corpus benchmark is in [attack surface](attack-surface.md).
 - **A2**: reviewed rule packs, the deterministic compiler, `cyber_obligations`, the derived coverage cells and append-only unknowns are implemented; `cyber_authz.matrix` implements the bodyless BOLA/BFLA oracle. The loopback laboratory proves supported/refuted, anonymous-as-observation and control-failure behavior. **crAPI was not run**, so the crAPI acceptance and M2/M3 are not claimed. State-changing authorization stays gated behind R2.
-- **A3–A5** and **Track B** are not started in this change. No model planner, critic, chain engine or external fuzz adapter is included.
+- **A3**: operator fuzz profiles, `cyber_fuzz`, Schemathesis and Nuclei adapters, offline ZAP/Burp/RESTler imports and the two-step sequence are implemented. The local proof uses recorded reports and an injected runner. The real engines run only when `OPENCYBER_TEST_KALI_IMAGE` and `OPENCYBER_TEST_FUZZ=1` are set in the image lab, which has not run on the development machine. A3 is read-only and never confirms a finding. See [fuzz](fuzz.md).
+- **A4–A5** and **Track B B2–B6** are not started in this change. No model planner, critic or general chain engine is included.
 
 Dependencies: A3 needs B1. A2 is independent of B. B5 needs A2 for the browser-based classes. A1 can start in parallel with B0.
 

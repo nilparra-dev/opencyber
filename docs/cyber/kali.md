@@ -25,11 +25,13 @@ opencyber runtime doctor
 See [signed runtime](runtime.md) for the signature identity, configuration format, rollback and limitations. For development or a laboratory build, the multi-stage recipe still builds locally:
 
 ```sh
-docker build --tag opencyber-kali:8 fork-kali
-docker image inspect opencyber-kali:8 --format '{{.Id}}'
+docker build --tag opencyber-kali:9 fork-kali
+docker image inspect opencyber-kali:9 --format '{{.Id}}'
 ```
 
-Version 8 adds pinned analyzers for the typed tools: Semgrep 1.178.0 and Checkov 3.3.26 in `/opt/opencyber/venv`, built in a separate stage and copied into the final image. Their versions are in `/opt/opencyber/pip-freeze.txt`; the `python3-pefile` and `binwalk` packages come from the Kali repository. Semgrep reads only the curated rules in `fork-kali/rules/semgrep`, which the build validates. The rules are a small reviewed set, not the full public rule registry, so an empty result does not prove that no weakness exists.
+Version 9 adds pinned analyzers for the typed tools: Semgrep 1.178.0, Checkov 3.3.26 and Schemathesis 3.39.16 in `/opt/opencyber/venv`, built in a separate stage and copied into the final image. Their versions are in `/opt/opencyber/pip-freeze.txt`; the `python3-pefile` and `binwalk` packages come from the Kali repository. Semgrep reads only the curated rules in `fork-kali/rules/semgrep`, which the build validates. The rules are a small reviewed set, not the full public rule registry, so an empty result does not prove that no weakness exists.
+
+Version 9 also installs Nuclei 3.11.1, `ffuf` 2.3.0 and `katana` 1.8.0 from Kali rolling for [`cyber_fuzz`](fuzz.md). The build copies the curated read-only templates to `/opt/opencyber/nuclei-templates`, validates them with `nuclei -validate`, and records the installed versions in `/opt/opencyber/fuzz-versions.txt`. None of these binaries is on the `kali_run` allowlist. `cyber_fuzz` builds its own fixed argv; `ffuf` and `katana` are installed for later phases and are not exposed yet.
 
 The Dockerfile pins the official Kali base by digest. Its package repository is rolling, so a rebuild can install newer package versions. The resulting image ID and `/opt/opencyber/packages.txt` identify what actually ran; this is not a claim of bit-for-bit reproducible builds. Keep/export the built image if exact replay matters. The initial selection includes curl, nmap, DNS utilities, sqlmap, Python, jq, ripgrep and OpenSSL. Installed is not the same as allowed: `kali_run` runs only the binaries listed in [Binary allowlist and typed wrappers](#binary-allowlist-and-typed-wrappers). Extend the Dockerfile deliberately; the base image does not contain every Kali tool.
 
@@ -77,7 +79,7 @@ To preserve a generated file, copy an input artifact to an output name:
 
 ## Binary allowlist and typed wrappers
 
-`kali_run` accepts a free-form `argv`, so its first element is checked before anything starts. `argv[0]` must be a bare name from this list, which is versioned with the image recipe (`org.opencyber.kali.version`, currently 8):
+`kali_run` accepts a free-form `argv`, so its first element is checked before anything starts. `argv[0]` must be a bare name from this list, which is versioned with the image recipe (`org.opencyber.kali.version`, currently 9):
 
 `base64`, `cat`, `cp`, `cut`, `file`, `grep`, `head`, `jq`, `md5sum`, `sha256sum`, `strings`, `tail`, `tr`, `uniq`, `wc`
 
@@ -94,7 +96,7 @@ Excluded on purpose:
 
 None of the listed utilities contacts a network. Scoped networking through `kali_run` therefore has no allowlisted binary; network work runs through typed tools.
 
-**Typed wrappers.** A binary outside the list is exposed only as a typed action. The tool validates its own parameters with a schema, builds the argv itself from fixed values, calls the Kali manager directly, and parses the binary's output before it returns anything. The model never supplies the argv. `cyber_services` is the reference implementation. It runs Nmap with fixed connect-scan flags (`--unprivileged -sT`) against one in-scope host and at most 32 declared ports, then parses the XML with a restricted parser that rejects entity declarations and checks the report against the requested ports. See [TCP service inventory](services.md).
+**Typed wrappers.** A binary outside the list is exposed only as a typed action. The tool validates its own parameters with a schema, builds the argv itself from fixed values, calls the Kali manager directly, and parses the binary's output before it returns anything. The model never supplies the argv. `cyber_services` is the reference implementation. [`cyber_fuzz`](fuzz.md) follows the same rule for Schemathesis and Nuclei: the operator profile and the fixed command determine every argument. It runs Nmap with fixed connect-scan flags (`--unprivileged -sT`) against one in-scope host and at most 32 declared ports, then parses the XML with a restricted parser that rejects entity declarations and checks the report against the requested ports. See [TCP service inventory](services.md).
 
 To expose a new binary, install it in the Dockerfile, add the typed action with positive and negative fixtures, and bump `org.opencyber.kali.version` and `IMAGE_VERSION` in the same change. Add the binary to the allowlist only if it is offline and cannot run other programs.
 
@@ -136,7 +138,7 @@ The Docker suite builds no mocks. It executes the selected Kali image, transfers
 PowerShell:
 
 ```powershell
-$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:8 --format '{{.Id}}'
+$env:OPENCYBER_TEST_KALI_IMAGE = docker image inspect opencyber-kali:9 --format '{{.Id}}'
 Set-Location packages/core
 bun test test/plugin/fork-cyber-kali.test.ts test/plugin/fork-cyber-network.test.ts
 ```
@@ -144,6 +146,8 @@ bun test test/plugin/fork-cyber-kali.test.ts test/plugin/fork-cyber-network.test
 Without `OPENCYBER_TEST_KALI_IMAGE`, the ordinary test run skips the real-Docker cases. `.github/workflows/fork-kali.yml` builds the image and sets this variable on Linux. Its `docker` check complements the existing fork CI; it is not automatically added to GitHub branch protection. No image is published by this workflow.
 
 Phase B1 adds `packages/core/test/plugin/fork-cyber-runtime-config.test.ts`. Its installer, status and doctor cases inject the Docker and cosign executors, so they run without a daemon, cosign or network. `.github/workflows/fork-runtime.yml` builds and tests the multi-arch image and publishes the signed digest; that workflow has not been executed locally.
+
+A3 adds `packages/core/test/plugin/fork-cyber-fuzz.test.ts`. Its engine cases need both `OPENCYBER_TEST_KALI_IMAGE` and `OPENCYBER_TEST_FUZZ=1`. `fork-kali.yml` and `fork-runtime.yml` set both and run the file. The version 9 image and those real-engine cases have not been built or run on this machine.
 
 Local validation used Bun 1.4.2 and Docker Desktop's Linux engine on Windows: 114 tests passed across 11 Core files, including all seven Kali tests; five existing Windows-specific skips remained. Root `bun run check` passed all 35 typecheck tasks and lint. The image was built and the fixtures ran locally; no external assessment targets or compiled CLI smoke test were used.
 

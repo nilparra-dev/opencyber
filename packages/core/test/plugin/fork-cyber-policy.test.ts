@@ -102,6 +102,7 @@ describe("fork-cyber mode tools", () => {
       "cyber_database",
       "http_replay",
       "cyber_authz",
+      "cyber_fuzz",
       "finding_retest",
       "cyber_browser",
       "kali_run",

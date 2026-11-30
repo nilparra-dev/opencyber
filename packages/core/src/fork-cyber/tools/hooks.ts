@@ -117,6 +117,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           "http_discover",
           "http_replay",
           "cyber_authz",
+          "cyber_fuzz",
           "cyber_browser",
           "kali_run",
           "kali_environment",

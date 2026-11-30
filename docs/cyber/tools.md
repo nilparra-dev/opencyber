@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 34 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 35 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -32,6 +32,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | `cyber_surface_map` | R0   | Builds and reads the attack surface graph from OpenAPI, HAR, HTML and JavaScript artifacts. No target traffic.      | [Attack surface](attack-surface.md) |
 | `cyber_obligations` | R0 | Compiles reviewed obligations from the graph and reports coverage by asset and class with explicit unknowns. | [Obligations](obligations.md) |
 | `cyber_authz`      | R1 | Bodyless identity × operation × object matrix with a healthy control and a deterministic BOLA/BFLA oracle. | [Authorization](authz.md) |
+| `cyber_fuzz`       | `profile`, `sequence` R1. `import` R0. | Operator-owned Schemathesis and Nuclei profiles, offline ZAP/Burp/RESTler imports and the two-step confirmation. | [Fuzz](fuzz.md) |
 
 ## Web and HTTP
 
