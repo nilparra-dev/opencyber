@@ -102,6 +102,13 @@ const Handlers = Runtime.handlers(Commands, {
     export: () => import("./commands/handlers/session/export"),
     import: () => import("./commands/handlers/session/import"),
   },
+  // fork: signed runtime install/status/doctor/update handlers (F-041).
+  runtime: {
+    install: () => import("./fork-cyber-runtime/install"),
+    status: () => import("./fork-cyber-runtime/status"),
+    doctor: () => import("./fork-cyber-runtime/doctor"),
+    update: () => import("./fork-cyber-runtime/update"),
+  },
   service: {
     start: () => import("./commands/handlers/service/start"),
     restart: () => import("./commands/handlers/service/restart"),

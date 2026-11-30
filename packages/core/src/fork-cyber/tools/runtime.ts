@@ -20,6 +20,7 @@ import { ForkCyberLanguage } from "../language.js"
 import type { ForkCyberPolicy } from "../policy.js"
 import { ForkCyberRedaction } from "../redaction.js"
 import { ForkCyberRoles } from "../roles.js"
+import { ForkCyberRuntimeConfig } from "../runtime-config.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
 
@@ -264,10 +265,9 @@ export function create(options: Options) {
   const kali = Effect.fn(function* (context: Tool.Context, action: string) {
     if (context.agent === "cyber-report")
       return yield* Effect.fail(new Error("The reporting agent cannot operate Kali environments"))
-    const configuration = yield* ForkCyberEnvironment.configuration(
-      path.join(options.global.config, "opencyber-kali.jsonc"),
-      ForkCyberKali.Config,
-    )
+    // The managed runtime config wins; the legacy opencyber-kali.jsonc is the unmanaged fallback. The model never
+    // chooses the image or signature.
+    const configuration = yield* ForkCyberRuntimeConfig.load(options.global.config)
     if (configuration.status !== "ready")
       return yield* Effect.fail(ForkCyberEnvironment.unavailable("Kali", configuration))
     const manifest = yield* engagement(context.sessionID)
@@ -283,8 +283,8 @@ export function create(options: Options) {
       source: { type: "tool", messageID: context.messageID, id: context.id },
     })
     return {
-      configuration: configuration.value,
-      manager: ForkCyberKali.manager(options.store, options.global.data, configuration.value),
+      configuration: configuration.config,
+      manager: ForkCyberKali.manager(options.store, options.global.data, configuration.config),
       assessment: { owner, session: context.sessionID, agent: context.agent, manifest: manifest.value },
     }
   })

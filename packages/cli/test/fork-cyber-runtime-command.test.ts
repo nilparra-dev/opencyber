@@ -1,0 +1,104 @@
+import { NodeServices } from "@effect/platform-node"
+import { expect, test } from "bun:test"
+import { Console, Effect, Option, Stdio } from "effect"
+import { Commands } from "../src/commands/commands"
+import { Runtime } from "../src/framework/runtime"
+
+// Registration and parsing only: the handler bodies call Docker and cosign and are exercised by the Core tests.
+test("runtime install parses a digest-pinned image, an optional network and JSON output", async () => {
+  const calls = await run([
+    "runtime",
+    "install",
+    "--image",
+    "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+    "--network",
+    "audit-lab",
+    "--json",
+  ])
+  expect(calls).toEqual([
+    {
+      command: "runtime install",
+      input: {
+        image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+        network: Option.some("audit-lab"),
+        json: true,
+      },
+    },
+  ])
+})
+
+test("runtime status and doctor parse as read-only subcommands", async () => {
+  const calls = await run(["runtime", "status"], ["runtime", "doctor", "--json"])
+  expect(calls).toEqual([
+    { command: "runtime status", input: { json: false } },
+    { command: "runtime doctor", input: { json: true } },
+  ])
+})
+
+test("the runtime group is visible in root help with its four subcommands", async () => {
+  const help = await helpText()
+  expect(help).toMatch(/^\s+runtime\s/m)
+  expect(help).toContain("Install, verify and diagnose")
+})
+
+async function run(...commands: ReadonlyArray<ReadonlyArray<string>>) {
+  const calls: Array<{ command: string; input: unknown }> = []
+  const capture = (command: string) => async () => ({
+    default: (input: unknown) =>
+      Effect.sync(() => {
+        calls.push({ command, input })
+      }),
+  })
+  for (const args of commands)
+    await Effect.runPromise(
+      Runtime.run(
+        Commands,
+        [
+          {
+            spec: Commands.commands.runtime.commands.install.spec,
+            load: capture("runtime install"),
+          },
+          {
+            spec: Commands.commands.runtime.commands.status.spec,
+            load: capture("runtime status"),
+          },
+          {
+            spec: Commands.commands.runtime.commands.doctor.spec,
+            load: capture("runtime doctor"),
+          },
+          {
+            spec: Commands.commands.runtime.commands.update.spec,
+            load: capture("runtime update"),
+          },
+        ],
+        { version: "test" },
+      ).pipe(provide(args)),
+    )
+  return calls
+}
+
+async function helpText() {
+  const pages: string[] = []
+  await Effect.runPromise(
+    Runtime.run(Commands, [], { version: "test" }).pipe(
+      Effect.provideService(
+        Console.Console,
+        Object.assign(Object.create(console), { log: (page: string) => pages.push(page) }),
+      ),
+      provide(["--help"]),
+    ),
+  )
+  return pages.join("\n")
+}
+
+function provide<A, E, R>(args: ReadonlyArray<string>) {
+  return (effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(
+        Console.Console,
+        Object.assign(Object.create(console), { log: () => undefined }),
+      ),
+      Effect.provide(Stdio.layerTest({ args: Effect.succeed(args) })),
+      Effect.provide(NodeServices.layer),
+    )
+}
