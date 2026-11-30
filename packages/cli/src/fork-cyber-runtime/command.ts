@@ -20,8 +20,10 @@ const networkFlag = () =>
 
 const backendFlag = () =>
   Flag.String("backend").pipe(
-    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl|lima)$/))),
-    Flag.withDescription("Container backend: docker, podman, the managed WSL2 distro (wsl) or the managed Lima VM (lima)"),
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl|lima|remote)$/))),
+    Flag.withDescription(
+      "Container backend: docker, podman, the managed WSL2 distro (wsl), the managed Lima VM (lima) or an operator SSH host (remote)",
+    ),
     Flag.withDefault("docker"),
   )
 
@@ -97,6 +99,40 @@ const limaTemplateCertificateFlag = () =>
     Flag.optional,
   )
 
+const remoteHostFlag = () =>
+  Flag.String("remote-host").pipe(
+    Flag.withDescription(
+      "Remote Podman host reachable over SSH; operator configuration, never model or job input",
+    ),
+    Flag.optional,
+  )
+
+const remoteUserFlag = () =>
+  Flag.String("remote-user").pipe(
+    Flag.withDescription("Non-root user that runs rootless Podman on the remote host"),
+    Flag.optional,
+  )
+
+const remotePortFlag = () =>
+  Flag.Int("remote-port").pipe(
+    Flag.withDescription("SSH port, 1-65535 (default OpenSSH port 22)"),
+    Flag.optional,
+  )
+
+const remoteIdentityFlag = () =>
+  Flag.String("remote-identity").pipe(
+    Flag.withDescription("Absolute path to a local SSH identity file; no agent forwarding"),
+    Flag.optional,
+  )
+
+const remoteKnownHostsFlag = () =>
+  Flag.String("remote-known-hosts").pipe(
+    Flag.withDescription(
+      "Absolute path to a local known_hosts file; StrictHostKeyChecking=yes is always enforced",
+    ),
+    Flag.optional,
+  )
+
 const install = {
   image: imageFlag(),
   backend: backendFlag(),
@@ -112,6 +148,11 @@ const install = {
   limaTemplateSha256: limaTemplateSha256Flag(),
   limaTemplateSignature: limaTemplateSignatureFlag(),
   limaTemplateCertificate: limaTemplateCertificateFlag(),
+  remoteHost: remoteHostFlag(),
+  remoteUser: remoteUserFlag(),
+  remotePort: remotePortFlag(),
+  remoteIdentity: remoteIdentityFlag(),
+  remoteKnownHosts: remoteKnownHostsFlag(),
   json: jsonFlag(),
 }
 

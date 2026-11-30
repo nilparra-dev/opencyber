@@ -2,6 +2,7 @@ export * as ForkCyberKali from "./kali.js"
 
 import { ForkCyberRuntime } from "./runtime.js"
 import type { ForkCyberRuntimeLima } from "./runtime/lima.js"
+import type { ForkCyberRuntimeRemote } from "./runtime/remote.js"
 import type { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
 // Public Kali API. The schemas, limits and shared types live in the runtime contract so every backend observes the
@@ -30,6 +31,7 @@ export function manager(
     podmanScoped?: boolean
     wsl?: ForkCyberRuntimeWsl.Options
     lima?: ForkCyberRuntimeLima.Options
+    remote?: ForkCyberRuntimeRemote.Options
   } = {},
 ) {
   return ForkCyberRuntime.make({ store, profile, config: configuration, ...options })

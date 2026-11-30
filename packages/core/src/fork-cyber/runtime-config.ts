@@ -8,6 +8,7 @@ import { ForkCyberKali } from "./kali.js"
 import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeRemote } from "./runtime/remote.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 import { ForkCyberRuntimeProbe } from "./runtime-probe.js"
 import { ForkCyberScope } from "./scope.js"
@@ -53,7 +54,7 @@ export const Config = Schema.Struct({
   format: Schema.Literal(FORMAT),
   // Required in the managed file so a configured Podman never silently becomes Docker. Legacy
   // opencyber-kali.jsonc remains Docker-only and is mapped in `load`.
-  backend: Schema.Literals(["docker", "podman", "wsl", "lima"]),
+  backend: Schema.Literals(["docker", "podman", "wsl", "lima", "remote"]),
   // WSL2 only: the managed distro and the rootless user inside it. Both have fixed defaults; the distro and user are
   // operator values and never come from a job or the model.
   wsl: Schema.optional(
@@ -68,6 +69,8 @@ export const Config = Schema.Struct({
       vm: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
     }),
   ),
+  // Remote only: the operator-managed SSH host, user and optional local trust files. This is never model or job input.
+  remote: Schema.optional(ForkCyberRuntimeContract.Remote),
   image: Image,
   signature: Signature,
   network: Resources.network,
@@ -100,11 +103,20 @@ export function bindings(config: Config): readonly Issue[] {
     issues.push({ field: "lima.vm", reason: 'Must not be the shared "default" Lima instance' })
   if (config.backend !== "lima" && config.lima !== undefined)
     issues.push({ field: "lima", reason: 'Is only valid with backend "lima"' })
+  if (config.backend === "remote" && config.remote === undefined)
+    issues.push({ field: "remote", reason: 'Is required with backend "remote"' })
+  if (config.backend === "remote" && config.remote?.user === "root")
+    issues.push({
+      field: "remote.user",
+      reason: "Must be a non-root user; the remote backend runs rootless Podman",
+    })
+  if (config.backend !== "remote" && config.remote !== undefined)
+    issues.push({ field: "remote", reason: 'Is only valid with backend "remote"' })
   if (config.network.kind === "engagement" && config.backend !== "docker")
     issues.push({
       field: "network",
       reason:
-        'The per-engagement network is only valid with backend "docker" until the Podman, WSL2 and Lima scoped paths are proven',
+        'The per-engagement network is only valid with backend "docker" until the Podman, WSL2, Lima and remote scoped paths are proven',
     })
   if (reference.digest !== config.image.digest)
     issues.push({ field: "image.reference", reason: "The reference digest must equal image.digest" })
@@ -135,6 +147,7 @@ export function effective(config: Config): ForkCyberKali.Config {
     ...(config.backend === "lima"
       ? { lima: { vm: config.lima?.vm ?? ForkCyberRuntimeLima.DEFAULT_VM } }
       : {}),
+    ...(config.backend === "remote" && config.remote !== undefined ? { remote: config.remote } : {}),
     image: config.image.id,
     network: config.network,
     ...(config.memory_mb === undefined ? {} : { memory_mb: config.memory_mb }),
@@ -285,6 +298,7 @@ export function load(directory: string): Effect.Effect<Loaded> {
           source: undefined,
           wsl: undefined,
           lima: undefined,
+          remote: undefined,
         },
         digest: null,
         reference: null,
@@ -314,7 +328,7 @@ export type Report = {
   ready: boolean
   checked: boolean
   source: "managed" | "legacy" | null
-  backend: "docker" | "podman" | "wsl" | "lima" | null
+  backend: "docker" | "podman" | "wsl" | "lima" | "remote" | null
   path: string
   runtime_path: string
   legacy_path: string
@@ -334,9 +348,9 @@ export type Report = {
   docker: { status: EngineStatus; error: string | null }
   engine: {
     name: "docker" | "podman" | null
-    // WSL2 and Lima report the Podman engine behind wsl.exe or limactl, so the engine and the process boundary are
-    // separate fields.
-    cli: "docker" | "podman" | "wsl.exe" | "limactl" | null
+    // WSL2, Lima and remote report the Podman engine behind wsl.exe, limactl or ssh, so the engine and the process
+    // boundary are separate fields.
+    cli: "docker" | "podman" | "wsl.exe" | "limactl" | "ssh" | null
     status: EngineStatus
     error: string | null
   }
@@ -357,6 +371,17 @@ export type Report = {
     vm: string | null
     present: boolean | null
     state: "running" | "stopped" | "broken" | "unknown" | null
+    error: string | null
+  }
+  remote: {
+    status: EngineStatus
+    available: boolean | null
+    version: string | null
+    host: string | null
+    user: string | null
+    port: number | null
+    podman: EngineStatus
+    rootless: boolean | null
     error: string | null
   }
   podman: {
@@ -398,7 +423,7 @@ export type Report = {
   local_effects: readonly string[]
   runtime: {
     checked: boolean
-    backend: "docker" | "podman" | "wsl" | "lima" | null
+    backend: "docker" | "podman" | "wsl" | "lima" | "remote" | null
     engine: "docker" | "podman" | null
     rootless: boolean | null
     daemon: EngineStatus
@@ -461,6 +486,15 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       : typeof options.lima === "function"
         ? options.lima(limaSettings)
         : options.lima
+  const remoteSettings =
+    loaded.status === "ready" && backend === "remote" ? loaded.config.remote : undefined
+  // A remote probe factory needs the loaded host and user. Tests may inject a direct probe pair.
+  const remoteProbes =
+    options.remote === undefined || remoteSettings === undefined
+      ? undefined
+      : typeof options.remote === "function"
+        ? options.remote(remoteSettings)
+        : options.remote
   const probe =
     backend === "podman"
       ? options.podman
@@ -470,15 +504,24 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           ? wslProbes?.podman
           : backend === "lima"
             ? limaProbes?.podman
-            : undefined
+            : backend === "remote"
+              ? remoteProbes?.podman
+              : undefined
   const scoped = loaded.status === "ready" && loaded.config.network.kind === "scoped"
   const engaged = loaded.status === "ready" && loaded.config.network.kind === "engagement"
   const networkName =
     loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
   const checked = probe !== undefined && loaded.status === "ready"
   let engine: Report["engine"] = {
-    name: backend === "wsl" || backend === "lima" ? "podman" : backend,
-    cli: backend === "wsl" ? "wsl.exe" : backend === "lima" ? "limactl" : backend,
+    name: backend === "wsl" || backend === "lima" || backend === "remote" ? "podman" : backend,
+    cli:
+      backend === "wsl"
+        ? "wsl.exe"
+        : backend === "lima"
+          ? "limactl"
+          : backend === "remote"
+            ? "ssh"
+            : backend,
     status: "not_checked",
     error: null,
   }
@@ -522,6 +565,30 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
           vm: limaSettings.vm,
           present: null,
           state: null,
+          error: null,
+        }
+  let remote: Report["remote"] =
+    remoteSettings === undefined
+      ? {
+          status: "not_checked",
+          available: null,
+          version: null,
+          host: null,
+          user: null,
+          port: null,
+          podman: "not_checked",
+          rootless: null,
+          error: null,
+        }
+      : {
+          status: "not_checked",
+          available: null,
+          version: null,
+          host: remoteSettings.host,
+          user: remoteSettings.user,
+          port: remoteSettings.port ?? null,
+          podman: "not_checked",
+          rootless: null,
           error: null,
         }
   let podman: Report["podman"] = {
@@ -842,6 +909,84 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     }
   }
 
+  // Remote: local ssh and the operator-provided SSH target come before Podman. The probe reads remote podman info and
+  // the B2 readiness checks and refuses scoped networking. The shared block below inspects the image over the same SSH
+  // prefix. No probe here starts a container or touches a remote VM.
+  if (loaded.status === "ready" && probe && backend === "remote" && remoteProbes && remoteSettings) {
+    const result = yield* ForkCyberRuntimeRemote.probe(loaded.config, {
+      podman: probe,
+      control: remoteProbes.ssh,
+      image: false,
+    })
+    remote = {
+      status:
+        result.remote.available && result.remote.podman === "available" && result.remote.rootless === true
+          ? "available"
+          : "unavailable",
+      available: result.remote.available,
+      version: result.remote.version,
+      host: result.remote.host,
+      user: result.remote.user,
+      port: result.remote.port,
+      podman: result.remote.podman,
+      rootless: result.remote.rootless,
+      error: result.error ?? result.remote.error,
+    }
+    warnings.push("The remote backend is not a microVM; do not run hostile artifacts on the remote host.")
+    if (result.daemon === "available" && result.remote.rootless === true) {
+      engine = { name: "podman", cli: "ssh", status: "available", error: null }
+      podman = {
+        status: "available",
+        error: null,
+        rootless: result.info?.host.rootless ?? result.info?.host.security?.rootless ?? null,
+        remote: result.info?.host.serviceIsRemote ?? null,
+        cgroup_version: result.info?.host.cgroupVersion ?? null,
+        cgroup_manager: result.info?.host.cgroupManager ?? null,
+        controllers: result.info?.host.cgroupControllers ?? [],
+        network_backend: result.info?.host.networkBackend ?? null,
+        dns_backend: result.info?.host.networkBackendInfo?.dns?.package ?? null,
+        rootless_network: result.info?.host.rootlessNetworkCmd ?? null,
+        seccomp: result.info?.host.seccompEnabled ?? result.info?.host.security?.seccompEnabled ?? null,
+        log_driver: result.info?.host.logDriver ?? null,
+        scoped: scoped ? "unsupported" : "not_checked",
+        checks: result.checks,
+      }
+      for (const check of result.checks.filter(
+        (item) => item.name !== "ssh" && item.name !== "scoped" && item.name !== "engagement" && item.status === "fail",
+      ))
+        repair.push("Remote Podman " + check.name + ": " + check.detail)
+    } else {
+      const rootful = result.remote.podman === "available" && result.remote.rootless !== true
+      const error = rootful
+        ? "The remote host runs rootful Podman; the remote backend requires rootless Podman"
+        : (result.error ?? "Remote Podman is unavailable")
+      engine = { name: "podman", cli: "ssh", status: "unavailable", error }
+      podman = { ...podman, status: "unavailable", error, checks: result.checks }
+      if (!result.remote.available)
+        repair.push(
+          'Install an OpenSSH client and retry "opencyber runtime doctor"; OpenCyber never falls back to Docker automatically.',
+        )
+      else if (rootful)
+        repair.push(
+          "The remote host runs rootful Podman. Configure rootless Podman for " +
+            remoteSettings.user +
+            "; the remote backend does not run rootful Podman. OpenCyber never falls back to local Docker automatically.",
+        )
+      else repair.push(error)
+    }
+    if (scoped) {
+      network = {
+        status: "unsupported",
+        kind: "scoped",
+        name: networkName,
+        error: ForkCyberRuntimeRemote.SCOPED_REASON,
+      }
+      repair.push(ForkCyberRuntimeRemote.SCOPED_REASON)
+    } else if (result.daemon === "available") {
+      network = { status: "none", kind: null, name: null, error: null }
+    }
+  }
+
   // Lima: limactl availability and the managed VM come before Podman. The probe may start a stopped VM (the report
   // lists that local effect), reads podman info and the B2 readiness checks, and refuses scoped networking. The shared
   // block below inspects the image through the same limactl prefix.
@@ -934,7 +1079,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       const inspected = yield* probe([
         "image",
         "inspect",
-        backend === "podman" || backend === "wsl" || backend === "lima"
+        backend === "podman" || backend === "wsl" || backend === "lima" || backend === "remote"
           ? ForkCyberRuntimePodman.imageArgument(loaded.config.image)
           : loaded.config.image,
       ]).pipe(Effect.result)
@@ -950,7 +1095,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         }
         repair.push(`The recorded image ${loaded.config.image} is not present. Reinstall the recorded digest.`)
       } else {
-        // WSL2 and Lima use Podman's inspect shape even though the backend name is not "podman".
+        // WSL2, Lima and remote use Podman's inspect shape even though the backend name is not "podman".
         const parsed = yield* ForkCyberRuntimeProbe.parseInspect(
           inspected.success.stdout,
           engine.name === "podman" ? "podman" : "docker",
@@ -1001,7 +1146,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
       // cgroup v2 swap cap. Status never starts a container.
       if (
         capability &&
-        (backend === "podman" || backend === "wsl" || backend === "lima") &&
+        (backend === "podman" || backend === "wsl" || backend === "lima" || backend === "remote") &&
         image.status === "available" &&
         podman.status === "available"
       ) {
@@ -1041,7 +1186,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
             ? "disposable WSL2 Podman capability probe (one short-lived container, no network)"
             : backend === "lima"
               ? "disposable Lima Podman capability probe (one short-lived container, no network)"
-              : "disposable Podman capability probe (one short-lived container, no network)",
+              : backend === "remote"
+                ? "disposable remote Podman capability probe (one short-lived container over SSH, no network)"
+                : "disposable Podman capability probe (one short-lived container, no network)",
         )
         const passed = run._tag === "Success" && run.success.code === 0 && run.success.stdout.toString().trim() === "0"
         podman = {
@@ -1073,7 +1220,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
   const digestOk = digest.status !== "mismatch"
   const networkOk = network.status !== "missing" && network.status !== "unsupported"
   const podmanOk =
-    (backend !== "podman" && backend !== "wsl" && backend !== "lima") ||
+    (backend !== "podman" && backend !== "wsl" && backend !== "lima" && backend !== "remote") ||
     podman.checks.every((check) => check.status !== "fail")
   const ok = loaded.status === "ready" && engineOk && imageOk && signatureOk && digestOk && networkOk && podmanOk
   const ready =
@@ -1110,6 +1257,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     engine,
     wsl,
     lima,
+    remote,
     podman,
     image,
     signature,

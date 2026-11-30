@@ -38,7 +38,7 @@ The resolver, guard and workload attach exactly as they do to an operator-provid
 
 The network is removed after the last OpenCyber container for that owner is stopped. Removal is ownership-checked and idempotent. If a foreign container is still attached (for example, a laboratory target or a target container the operator started), cleanup leaves the network in place and reports `network.removed: false`; it never disconnects or deletes that container. Removing the target and stopping the engagement removes the network. A missing network is reported as `removed: false`, not an error.
 
-The per-engagement mode is Docker-only. The managed configuration rejects it for `backend: "podman"`, `"wsl"` and `"lima"`, and the engine refuses it before a budget reservation or container if a caller bypasses the configuration. The refusal uses the same reason as the scoped Podman/WSL2/Lima path: their nftables guard, pinned hosts and resolver deny are not proven. `network: "none"` is unaffected.
+The per-engagement mode is Docker-only. The managed configuration rejects it for `backend: "podman"`, `"wsl"`, `"lima"` and `"remote"`, and the engine refuses it before a budget reservation or container if a caller bypasses the configuration. The remote backend also refuses runtime callbacks with an explicit reason because no remote network path is proven. The refusal uses the same reason as the scoped Podman/WSL2/Lima path: their nftables guard, pinned hosts and resolver deny are not proven. `network: "none"` is unaffected.
 
 ## Runtime SSRF callback
 
@@ -82,7 +82,7 @@ Real Docker on the development Windows machine, with the locally built `opencybe
 
 Gated and not executed here:
 
-- Podman, WSL2 and Lima per-engagement networking (refused by design and by unit tests; no real run);
+- Podman, WSL2, Lima and remote per-engagement networking (refused by design and by unit tests; no real run);
 - a target behind WSL2, Lima or a VPN reaching the runtime callback;
 - an external relay or public callback address;
 - a real Chromium sidecar, real CDP attach, and any XSS or SSRF behind those networks;

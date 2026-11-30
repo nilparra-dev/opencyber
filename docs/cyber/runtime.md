@@ -2,7 +2,7 @@
 
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
-Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. Phase B5 adds the Docker per-engagement network, the runtime SSRF callback listener and the browser CDP attach path; the managed Chromium sidecar and remote or microVM runners (B6) remain later work. The network and callback are real on Docker only; see [network controls](network.md).
+Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. Phase B5 adds the Docker per-engagement network, the runtime SSRF callback listener and the browser CDP attach path; see [network controls](network.md). Phase B6 adds an opt-in remote SSH backend that runs the same B2 Podman lifecycle and B1 signed image installer on an operator-managed host. MicroVM/Firecracker/Kata isolation is not implemented, and the remote backend is not a hostile-artifact boundary.
 
 ## Operator flow
 
@@ -24,6 +24,8 @@ opencyber runtime install \
 Add `--backend wsl --wsl-distro <name> --wsl-user <user> --wsl-rootfs <tar> --wsl-sha256 <hex>` to import the managed WSL2 distro; see [Windows WSL2](#windows-wsl2).
 
 Add `--backend lima --lima-template <file> --lima-template-sha256 <hex>` to start the managed Lima VM on macOS; see [macOS Lima](#macos-lima).
+
+Add `--backend remote --remote-host <host> --remote-user <user>` to install and verify the image through an operator-managed SSH host; see [Remote SSH host](#remote-ssh-host).
 
 Add `--network <name>` to record an existing scoped container network. The default is `{"kind":"none"}`. Scoped Podman networking is capability-gated; see [Rootless Podman](#rootless-podman).
 
@@ -51,7 +53,7 @@ opencyber runtime doctor
 opencyber runtime doctor --json
 ```
 
-`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the configured engine, the recorded image ID, the digest binding, the cosign signature, the scoped network and, on Podman, rootless readiness. Repair hints name the next operator action without exposing the assessed project's data. JSON output includes `backend`, `engine` and the Podman `checks`.
+`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the configured engine, the recorded image ID, the digest binding, the cosign signature, the scoped network and, on Podman, WSL2, Lima or remote, rootless readiness. Repair hints name the next operator action without exposing the assessed project's data. JSON output includes `backend`, `engine`, the Podman `checks` and, for remote, the `remote` host, user, SSH version, Podman readiness and rootless flag.
 
 A configured Podman that is missing is a hard error. The loader never falls back to Docker, and the legacy `opencyber-kali.jsonc` file remains Docker-only.
 
@@ -66,7 +68,7 @@ There is no registry tag resolver. To move to a new build, read its published di
 
 ## Configuration
 
-The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project. `backend` is required and is `"docker"`, `"podman"`, `"wsl"` or `"lima"`. The `wsl` object is only valid with `"backend": "wsl"`; it defaults to `{"distro":"opencyber-runtime","user":"opencyber"}`, and the user must not be root. The `lima` object is only valid with `"backend": "lima"`; it defaults to `{"vm":"opencyber-runtime"}`, and the shared `default` instance is refused.
+The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project. `backend` is required and is `"docker"`, `"podman"`, `"wsl"`, `"lima"` or `"remote"`. The `wsl` object is only valid with `"backend": "wsl"`; it defaults to `{"distro":"opencyber-runtime","user":"opencyber"}`, and the user must not be root. The `lima` object is only valid with `"backend": "lima"`; it defaults to `{"vm":"opencyber-runtime"}`, and the shared `default` instance is refused. The `remote` object is required with `"backend": "remote"` and is refused with every other backend; its host, user, port and local trust files are operator values, never model or job input.
 
 ```jsonc
 {
@@ -141,6 +143,36 @@ A Lima configuration records only the managed VM name next to the same signed im
 }
 ```
 
+A remote configuration records the operator SSH target and optional local trust files next to the same signed image fields:
+
+```jsonc
+{
+  "format": "opencyber-runtime-v1",
+  "backend": "remote",
+  "remote": {
+    "host": "lab.example.test",
+    "user": "opencyber",
+    "port": 2222,
+    "identity": "/home/operator/.ssh/id_ed25519",
+    "known_hosts": "/home/operator/.ssh/known_hosts"
+  },
+  "image": {
+    "reference": "ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>",
+    "digest": "sha256:<64 hex characters>",
+    "id": "sha256:<local image ID on the remote host>"
+  },
+  "signature": {
+    "type": "cosign-keyless",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "identity": "https://github.com/nilparra-dev/opencyber/.github/workflows/fork-runtime.yml@refs/heads/custom",
+    "verified_at": "2026-01-01T00:00:00.000Z",
+    "image_id": "sha256:<local image ID on the remote host>",
+    "digest": "sha256:<64 hex characters>"
+  },
+  "network": { "kind": "none" }
+}
+```
+
 The resource fields and the `network` union are the same bounded fields used by the Kali manager. The loader rejects:
 
 - a reference that is not `registry-host/repository@sha256:<64 hex>`;
@@ -149,7 +181,8 @@ The resource fields and the `network` union are the same bounded fields used by 
 - a signature issuer or identity other than the workflow values below; and
 - a reference whose digest differs from `image.digest`;
 - a `wsl` object with `backend` other than `"wsl"`, or a root `wsl.user`;
-- a `lima` object with `backend` other than `"lima"`, or the shared `default` VM name.
+- a `lima` object with `backend` other than `"lima"`, or the shared `default` VM name;
+- a missing `remote` object, a `remote` object with another backend, a root `remote.user`, a host or user with whitespace or shell characters, a port outside 1-65535, or a relative identity or known-hosts path.
 
 Execution uses `image.id`. The digest and reference are copied into the execution provenance as `image_digest` and `image_source`.
 
@@ -161,8 +194,9 @@ Execution uses `image.id`. The digest and reference are copied into the executio
 | Rootless Podman | `"backend": "podman"` | Linux, user namespaces, `uidmap`, subuid/subgid, cgroup v2, netavark and pasta or slirp4netns |
 | WSL2 Podman | `"backend": "wsl"` | Windows with WSL2, an imported managed rootfs that already contains rootless Podman and the requested user |
 | Lima Podman | `"backend": "lima"` | macOS with Lima, a reviewed mount-free template that already contains rootless Podman for its default user |
+| Remote Podman | `"backend": "remote"` | A local OpenSSH client and an operator-managed Linux host with rootless Podman and a real SSH host key |
 
-The installer and the runtime use the same engine. `opencyber runtime install --backend podman` checks that Podman answers before cosign or a pull. A missing Podman is reported as `Podman is unavailable` with a doctor repair; it never becomes a Docker installation. Idempotence also requires the same backend, so changing `--backend` deliberately reinstalls.
+The installer and the runtime use the same engine. `opencyber runtime install --backend podman` checks that Podman answers before cosign or a pull. `--backend remote` checks local SSH and remote rootless Podman before cosign or a pull. A missing Podman or SSH client is reported with a doctor repair; it never becomes a Docker installation. Idempotence also requires the same backend and, for remote, the same host, user, port and trust files, so changing either deliberately reinstalls.
 
 Docker image IDs are already `sha256:<64 hex>`. Podman may report a bare 64-hex ID from `image inspect`; the probe normalizes it to `sha256:<64 hex>` before it reaches the configuration, signature record or evidence. Execution passes Podman the bare ID because that is the engine's native image argument; Docker keeps its existing `sha256:` argument. The managed configuration always stores the normalized form.
 
@@ -414,6 +448,104 @@ The gated tests run only on macOS:
 
 The B4 acceptance (`Same tests; no admin required`) remains gated until that macOS run exists with a reviewed template and the published signed toolbox.
 
+## Remote SSH host
+
+Phase B6 adds an opt-in remote backend. It runs the same B2 Podman lifecycle and the same B1 signed image installer on an operator-managed Linux host over SSH. It does not use Docker Desktop and it does not create or manage a remote VM. The host, user, port and trust files are operator configuration; the model, a job and the assessed project never supply them.
+
+This is a tier 3 execution boundary in the plan's sense: a place to run fuzzing bursts or reach cloud-only targets away from the workstation. It is not a microVM. It shares the remote Linux kernel, and the remote account, SSH server and Podman installation are the operator's responsibility. Do not run hostile binaries, malware, kernel exploits or untrusted artifacts on it, and do not treat a successful remote job as evidence that hostile-artifact isolation exists. Firecracker, Kata, gVisor and any other microVM tier are not implemented in this change.
+
+### Prerequisites
+
+- a local OpenSSH client on macOS, Linux or Windows (`ssh -V`);
+- a dedicated Linux host reachable over SSH with a host key the operator has verified;
+- rootless Podman on that host that satisfies the B2 readiness checks in [rootless Podman](#rootless-podman): `uidmap`, subuid/subgid coverage, cgroup v2 delegation, netavark, aardvark-dns, pasta or slirp4netns, and seccomp;
+- a digest-pinned, cosign-signed toolbox image. The pull happens on the remote host, so that host needs registry access;
+- an SSH identity, or an agent available to the local `ssh` process, and a known-hosts entry for the host. OpenCyber never turns host-key checking off.
+
+Use a dedicated host or a dedicated account. If an operator nevertheless runs an untrusted artifact, the host must be dedicated to that purpose; even then this backend is not a microVM and does not provide hostile-artifact isolation. The remote host's other tenants, containers and data are outside OpenCyber's boundary, and this backend does not inventory or isolate them.
+
+### Install and update
+
+```bash
+opencyber runtime install \
+  --backend remote \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
+  --remote-host lab.example.test \
+  --remote-user opencyber \
+  --remote-port 2222 \
+  --remote-identity /home/operator/.ssh/id_ed25519 \
+  --remote-known-hosts /home/operator/.ssh/known_hosts
+```
+
+`--remote-port`, `--remote-identity` and `--remote-known-hosts` are optional; the port defaults to SSH's own default, and the identity and known-hosts paths default to the local user's SSH configuration. When supplied, both files must exist and be absolute. The user must not be root.
+
+The installer:
+
+1. validates the reference, host, user, port and absolute trust paths before any process;
+2. proves the local `ssh -V` client;
+3. runs `ssh ... podman info --format json` on the remote host and refuses a rootful Podman or an unreachable host;
+4. verifies the cosign keyless signature for the workflow identity and issuer;
+5. pulls the digest-pinned image through the remote Podman;
+6. inspects it through the remote Podman, checks the recorded reference and digest, and records the remote image ID;
+7. writes `opencyber-runtime.jsonc` atomically with mode 0600 and the operator's remote settings.
+
+A missing SSH client, a host-key rejection, a failed remote `podman info`, a rootful Podman, a failed signature, a failed pull or an inspection mismatch aborts before the write. The previous configuration is preserved. A configured remote backend never falls back to local Docker.
+
+A managed installation for the same host, user and trust files can repair or update its image without repeating the host flags; `install` still proves the SSH connection and the remote rootless Podman before the unchanged-image check. Changing any remote setting is a different installation and requires the flags again.
+
+### SSH trust and command boundary
+
+Every remote Podman call uses one fixed argv prefix:
+
+```text
+ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  [-o UserKnownHostsFile=<absolute path>] [-i <absolute identity>] [-p <port>] \
+  <user>@<host> podman <quoted args...>
+```
+
+`-T` disables pseudo-terminal allocation, `BatchMode=yes` disables interactive password and passphrase prompts, and `StrictHostKeyChecking=yes` refuses an unknown host key. There is no `StrictHostKeyChecking=no`, no `UserKnownHostsFile=/dev/null`, no agent forwarding (`-A`) and no other host-key bypass. Host and user are validated against a narrow character set, the port is an integer from 1 to 65535, and identity and known-hosts paths must be absolute and free of NUL and line breaks.
+
+SSH joins its remaining arguments with spaces and the remote login shell evaluates the result. OpenCyber therefore sends one command element and applies POSIX single-quote quoting to every Podman argument:
+
+```text
+podman 'exec' '-i' 'env' 'true'
+```
+
+A single quote in an argument becomes the four-character sequence `'\''` inside the quoted token, so it cannot close the token. Semicolons, backticks, `$()`, braces, newlines, leading dashes and empty strings stay data. The fixed `podman` executable is the only unquoted word. Unit tests assert the exact argv and the exact quoted command for these cases; a remote shell has no model- or job-supplied argv to interpret.
+
+The adapter reuses the B2 Podman `createArgs`, image argument, readiness checks, labels, admission lock, budgets, evidence kinds, timeout and cleanup. Its label is `Remote Podman` and its provenance is `remote-podman-ssh-v1`. Container names, labels, resource caps and cleanup remain the same as local Podman.
+
+Cancellation kills the local `ssh` process for that call. The remote container may outlive the client until the engine's cleanup removes it; the remote host is not modified outside containers, images and the network objects this backend owns. Idle `shutdown` is a no-op: OpenCyber does not stop or restart a remote VM, Podman service or SSH daemon.
+
+### Network, callbacks and scope
+
+`network: "none"` is the only supported mode. The installer refuses `--network <name>` for `--backend remote`, and the engine refuses scoped and per-engagement networking before the admission lock, the budget reservation or any container, because there is no proven remote nftables guard, pinned-host path, resolver deny or per-engagement network. Runtime callbacks are also unavailable: a callback requires the per-engagement network, which this backend refuses. The refusal is explicit in status, doctor and the job error.
+
+The remote backend is not selected automatically. There is one admission per owner and profile, no scoped or burst networking, and no remote VM lifecycle. An operator who needs those must wait for a planned remote network path or use the Docker backend where the per-engagement network is proven.
+
+### Status and doctor
+
+`status` and `doctor` report:
+
+- local `ssh -V` availability and the parsed OpenSSH client version;
+- the configured host, user and port;
+- remote `podman info` rootless readiness with the B2 checks: local service, rootless, subuid/subgid, `newuidmap`, cgroup v2, controllers, delegation, netavark, aardvark-dns, pasta/slirp4netns and seccomp;
+- the recorded image ID, image digest and cosign signature;
+- for scoped configurations, the explicit remote refusal and a warning that the backend is not a microVM.
+
+Status never starts a container, pulls an image or changes the remote host. Doctor may run the one disclosed B2 capability probe through remote Podman (`--network none`, read-only, no-new-privileges, `memory.swap.max=0`) and lists it as a remote Podman local effect. Both commands print a human-readable report or `--json`, and doctor exits 1 when a hard check fails.
+
+### What was executed
+
+The remote backend was exercised with injected SSH and Podman probes only. The evidence covers the exact SSH argv, single-quote quoting and injection resistance, configuration bindings, status and doctor computation, installer refusals and ordering, the shared lifecycle through a fake Podman, and the network and callback refusals. No real remote host was contacted during this change.
+
+The gated tests run only when the operator provides a host:
+
+- `OPENCYBER_TEST_REMOTE_HOST=<host>` with optional `OPENCYBER_TEST_REMOTE_USER` (default `opencyber`), `OPENCYBER_TEST_REMOTE_PORT`, `OPENCYBER_TEST_REMOTE_IDENTITY` and `OPENCYBER_TEST_REMOTE_KNOWN_HOSTS` runs a real `ssh ... podman info` and requires rootless Podman;
+- adding `OPENCYBER_TEST_KALI_IMAGE=<id>` runs a real `network: "none"` lifecycle with input and output artifacts on that host.
+
+The real remote run and the microVM tier remain gated and are not claimed by this change.
+
 ## Daemonless CI
 
 `.github/workflows/fork-runtime-podman.yml` is a standalone lane. It installs rootless Podman, uidmap, passt, netavark, aardvark-dns and nftables; configures subuid/subgid and systemd cgroup delegation; verifies `podman info` (rootless, cgroup v2, cpu/memory/pids, netavark, DNS, pasta, seccomp); builds `fork-kali` with `podman build`; normalizes the image ID; attempts the rootless nftables guard spike; and runs the runtime, Kali, network and services suites with `OPENCYBER_TEST_RUNTIME=podman`. It then stops and masks Docker and re-runs the Podman conformance and doctor checks. If cgroup delegation is unavailable the readiness check fails loudly; it does not silently skip the limit tests. If the scoped spike fails, scoped tests are skipped explicitly, the workflow records `Scoped networking proven: false`, and the refusal gate remains active.
@@ -468,13 +600,14 @@ The installer pulls that digest, records its local image ID and replaces the con
 
 ## Limitations
 
-- B1-B5 implement Docker, Linux rootless Podman, Windows WSL2 Podman and macOS Lima Podman, plus the Docker per-engagement network, runtime SSRF callback and browser CDP attach path. A managed Chromium sidecar image and microVM or remote runners (B6) are not implemented.
+- B1-B6 implement Docker, Linux rootless Podman, Windows WSL2 Podman, macOS Lima Podman and the opt-in remote SSH Podman backend, plus the Docker per-engagement network, runtime SSRF callback and browser CDP attach path. A managed Chromium sidecar image, a microVM/Firecracker/Kata tier and remote scoped networking are not implemented. The remote backend is not a hostile-artifact isolation boundary.
 - The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the B5 engagement/callback lab ran against a local Docker build of image 8, not `opencyber-toolbox`. Image 9 with the A3 fuzz tools was not built, signed, published or pulled from GHCR during this change.
 - The WSL2 installer requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro, and this change does not publish a signed rootfs artifact. A missing or invalid digest or detached signature is refused before import.
 - WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
 - The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped and per-engagement networking are refused for the same reasons as WSL2.
 - The B5 engagement network and callback sidecar ran against real Docker on this machine. Podman, WSL2 and Lima per-engagement networking, targets behind WSL2/Lima/VPN, external relays, a real Chromium sidecar/CDP attach and XSS/SSRF behind those networks were not executed and remain gated. `cyber_web_test` SSRF still uses its host listener.
-- Unit tests inject the Docker, Podman, WSL2, Lima and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, template mount validation, atomicity, status computation and the shared lifecycle through fake WSL2 and Lima Podman backends, not a real registry pull, signature, published rootfs, macOS VM or template install.
+- The B6 remote backend was not run against a real SSH host. Its injected tests prove quoting and injection resistance, not a working remote host or a real remote lifecycle.
+- Unit tests inject the Docker, Podman, WSL2, Lima, remote SSH and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, template mount validation, remote quoting and injection resistance, atomicity, status computation and the shared lifecycle through fake WSL2, Lima and remote Podman backends, not a real registry pull, signature, published rootfs, macOS VM, remote host or template install.
 - The Podman acceptance proof is `.github/workflows/fork-runtime-podman.yml`. Rootless scoped networking is unproven until its spike passes; by default the runtime refuses `kind: "scoped"` on Podman and `network: "none"` remains available. There is no scoped parity or byte-budget claim without that proof.
 - A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields. It is Docker-only.
 - `cyber_container`'s `pull` action and `packages/core/src/fork-cyber/image-pull.ts` still use the host Docker CLI. They are not routed through the Podman adapter, so a Podman-only installation cannot use that action. The signed installer is the supported image path.

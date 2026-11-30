@@ -6,6 +6,7 @@ import { ForkCyberRuntimeDocker } from "./runtime/docker.js"
 import { ForkCyberRuntimeFake } from "./runtime/fake.js"
 import { ForkCyberRuntimeLima } from "./runtime/lima.js"
 import { ForkCyberRuntimePodman } from "./runtime/podman.js"
+import { ForkCyberRuntimeRemote } from "./runtime/remote.js"
 import { ForkCyberRuntimeWsl } from "./runtime/wsl.js"
 
 export { Config, INPUT_LIMIT, Run, excerpt, limits } from "./runtime/contract.js"
@@ -24,6 +25,7 @@ export type {
   JobResult,
   Leased,
   NetworkHandle,
+  RemoteStatus,
   RuntimeStatus,
   StopResult,
   Store,
@@ -66,6 +68,8 @@ export type RuntimeOptions = {
   wsl?: ForkCyberRuntimeWsl.Options
   // Injected probe boundary for the Lima backend. Production uses limactl and no caller supplies this.
   lima?: ForkCyberRuntimeLima.Options
+  // Injected probe boundary for the remote backend. Production uses ssh and no caller supplies this.
+  remote?: ForkCyberRuntimeRemote.Options
 }
 
 // A fake backend must be selected explicitly. Otherwise the managed configuration chooses the engine; a job
@@ -76,6 +80,8 @@ export function make(options: RuntimeOptions): Runtime {
   const engine = options.backend ?? options.config.backend ?? "docker"
   if (engine === "wsl") return ForkCyberRuntimeWsl.make(options.store, options.profile, options.config, options.wsl)
   if (engine === "lima") return ForkCyberRuntimeLima.make(options.store, options.profile, options.config, options.lima)
+  if (engine === "remote")
+    return ForkCyberRuntimeRemote.make(options.store, options.profile, options.config, options.remote)
   return engine === "podman"
     ? ForkCyberRuntimePodman.make(options.store, options.profile, options.config, {
         scoped: options.podmanScoped,

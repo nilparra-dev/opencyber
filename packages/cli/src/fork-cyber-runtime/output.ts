@@ -13,6 +13,9 @@ export function installText(result: ForkCyberRuntimeInstall.InstallResult) {
         ? []
         : [`WSL:      ${result.wsl.distro} (user ${result.wsl.user})`]),
       ...(result.lima === undefined ? [] : [`Lima:     ${result.lima.vm}`]),
+      ...(result.remote === undefined
+        ? []
+        : [`Remote:   ${result.remote.user}@${result.remote.host}${result.remote.port ? `:${result.remote.port}` : ""}`]),
       `Image:    ${result.image_id}`,
       `Digest:   ${result.digest}`,
       `Signature: cosign-keyless`,
@@ -39,6 +42,11 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
       : [
           `Lima:    ${report.lima.status}${report.lima.version ? ` ${report.lima.version}` : ""}; VM ${report.lima.vm} (${report.lima.present ? report.lima.state ?? "present" : "missing"})`,
         ]),
+    ...(report.remote.host === null
+      ? []
+      : [
+          `Remote:  ${report.remote.status}${report.remote.version ? ` ${report.remote.version}` : ""}; ${report.remote.user}@${report.remote.host}${report.remote.port ? `:${report.remote.port}` : ""}; Podman ${report.remote.podman}${report.remote.rootless === null ? "" : report.remote.rootless ? " (rootless)" : " (rootful)"}`,
+        ]),
     `Image:   ${report.image.status}${report.image.actual ? ` (${report.image.actual})` : ""}`,
     `Digest:  ${report.digest.status}${report.digest.digest ? ` (${report.digest.digest})` : ""}`,
     `Signature: ${report.signature.status}`,
@@ -47,12 +55,21 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
     `OK:      ${report.ok ? "yes" : "no"}`,
   ]
   if (
-    (report.backend === "podman" || report.backend === "wsl" || report.backend === "lima") &&
+    (report.backend === "podman" ||
+      report.backend === "wsl" ||
+      report.backend === "lima" ||
+      report.backend === "remote") &&
     report.podman.checks.length
   )
     lines.push(
       "",
-      report.backend === "wsl" ? "WSL2 Podman:" : report.backend === "lima" ? "Lima Podman:" : "Podman:",
+      report.backend === "wsl"
+        ? "WSL2 Podman:"
+        : report.backend === "lima"
+          ? "Lima Podman:"
+          : report.backend === "remote"
+            ? "Remote Podman:"
+            : "Podman:",
       ...report.podman.checks.map((check) => `- ${check.name}: ${check.status} (${check.detail})`),
     )
   if (report.local_effects.length) lines.push("", "Local effects:", ...report.local_effects.map((effect) => `- ${effect}`))

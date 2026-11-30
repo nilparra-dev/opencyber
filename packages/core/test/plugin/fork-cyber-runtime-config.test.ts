@@ -147,7 +147,7 @@ it.live("the per-engagement network is on demand on Docker and refused for other
       expect(invalid.errors).toContainEqual({
         field: "network",
         reason:
-          'The per-engagement network is only valid with backend "docker" until the Podman, WSL2 and Lima scoped paths are proven',
+          'The per-engagement network is only valid with backend "docker" until the Podman, WSL2, Lima and remote scoped paths are proven',
       })
 
     const calls: string[] = []

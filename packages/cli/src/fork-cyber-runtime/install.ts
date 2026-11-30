@@ -25,6 +25,13 @@ export default Runtime.handler(
       signature: Option.getOrUndefined(input.limaTemplateSignature),
       certificate: Option.getOrUndefined(input.limaTemplateCertificate),
     }
+    const remote = {
+      host: Option.getOrUndefined(input.remoteHost),
+      user: Option.getOrUndefined(input.remoteUser),
+      port: Option.getOrUndefined(input.remotePort),
+      identity: Option.getOrUndefined(input.remoteIdentity),
+      known_hosts: Option.getOrUndefined(input.remoteKnownHosts),
+    }
     const backend =
       input.backend === "podman"
         ? "podman"
@@ -32,15 +39,19 @@ export default Runtime.handler(
           ? "wsl"
           : input.backend === "lima"
             ? "lima"
-            : "docker"
+            : input.backend === "remote"
+              ? "remote"
+              : "docker"
     const wslProvided = backend === "wsl" || Object.values(wsl).some((value) => value !== undefined)
     const limaProvided = backend === "lima" || Object.values(lima).some((value) => value !== undefined)
+    const remoteProvided = backend === "remote" || Object.values(remote).some((value) => value !== undefined)
     const result = yield* ForkCyberRuntimeInstall.install({
       directory: global.config,
       reference: input.image,
       backend,
       ...(wslProvided ? { wsl } : {}),
       ...(limaProvided ? { lima } : {}),
+      ...(remoteProvided ? { remote } : {}),
       ...(network === undefined
         ? {}
         : network === "engagement"
