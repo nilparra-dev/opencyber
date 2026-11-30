@@ -544,6 +544,10 @@ describe("LocationServiceMap", () => {
               "cyber_obligations",
               "cyber_authz",
               "cyber_fuzz",
+              // fork: the A4 critic, variant and chain tools are native cyber tools in every Location (F-014).
+              "cyber_critic",
+              "cyber_variants",
+              "cyber_chain",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([
             "edit",

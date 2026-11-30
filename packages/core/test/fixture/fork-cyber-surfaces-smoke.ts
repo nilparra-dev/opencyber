@@ -80,6 +80,33 @@ await Effect.runPromise(
         rationale: "Legacy TLS reproduced with healthy control",
         evidence: [positive.evidence, control.evidence],
       })
+      const confirmation = {
+        task: "tls-validation",
+        asset: "target:8444",
+        method: "dynamic" as const,
+        identity: "unauthenticated laboratory client",
+        expected: "Reject TLSv1",
+        observed: "TLSv1 handshake succeeded",
+        controls: "target:8443 rejects TLSv1",
+        reproduction: "Probe both listeners with the same client and compare negotiated protocols",
+        remediation: "Disable legacy TLS versions",
+        impact: "The local TLS service accepts the deprecated protocol in the recorded negotiation",
+      }
+      // The critic runs in a different session from validation and must support this exact subject.
+      yield* env.store.advice.review(
+        root.owner,
+        { session: "critic-child", agent: "cyber-critic" },
+        {
+          finding: "legacy-tls",
+          revision: 1,
+          validation: confirmation,
+          evidence: [positive.evidence, control.evidence],
+          verdict: "support",
+          reasons: "The probe output reproduces TLSv1 on 8444 and the healthy control rejects it on 8443",
+          control: "target:8443 rejects TLSv1 with the same client",
+          control_evidence: [control.evidence],
+        },
+      )
       yield* env.store.finding(root.owner, {
         id: "legacy-tls",
         revision: 1,
@@ -87,18 +114,7 @@ await Effect.runPromise(
         status: "confirmed",
         rationale: "TLSv1 handshake succeeds; healthy control requires modern TLS. Trust and impact remain untested",
         evidence: [positive.evidence, control.evidence],
-        validation: {
-          task: "tls-validation",
-          asset: "target:8444",
-          method: "dynamic",
-          identity: "unauthenticated laboratory client",
-          expected: "Reject TLSv1",
-          observed: "TLSv1 handshake succeeded",
-          controls: "target:8443 rejects TLSv1",
-          reproduction: "Probe both listeners with the same client and compare negotiated protocols",
-          remediation: "Disable legacy TLS versions",
-          impact: "The local TLS service accepts the deprecated protocol in the recorded negotiation",
-        },
+        validation: confirmation,
       })
       const report = {
         findings: yield* env.store.findings(root.owner),
