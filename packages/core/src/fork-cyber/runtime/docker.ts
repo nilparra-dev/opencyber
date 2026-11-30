@@ -200,7 +200,10 @@ export function callbackArgs(input: ForkCyberRuntimeEngine.CallbackInput) {
 
 // Docker reports a missing or stopped container on stderr with exit 1. The job did not finish its command.
 export function environmentGone(stderr: Buffer): boolean {
-  return /Error response from daemon:.*(?:No such container|is not running)|No such container:/i.test(stderr.toString())
+  // Inspect can race a concurrent rm and returns "No such object" instead of "No such container".
+  return /Error response from daemon:.*(?:No such container|is not running|No such object)|No such (?:container|object):/i.test(
+    stderr.toString(),
+  )
 }
 
 // Bound both CLI duration and retained bytes. Killing the client alone does not stop docker exec;

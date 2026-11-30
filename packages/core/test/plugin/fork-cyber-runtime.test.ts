@@ -240,6 +240,7 @@ test("a vanished environment is a failed job, not a command exit", () => {
   expect(
     ForkCyberRuntimeDocker.environmentGone(Buffer.from("Error response from daemon: Container abc is not running")),
   ).toBe(true)
+  expect(ForkCyberRuntimeDocker.environmentGone(Buffer.from("Error: No such object: abc"))).toBe(true)
   expect(ForkCyberRuntimeDocker.environmentGone(Buffer.from("permission denied"))).toBe(false)
   expect(ForkCyberRuntimeDocker.environmentGone(Buffer.from(""))).toBe(false)
 })
