@@ -1,0 +1,144 @@
+export * as ForkCyberRuntimeContract from "./contract.js"
+
+import { Effect, Schema } from "effect"
+import { ForkCyberScope } from "../scope.js"
+import { ForkCyberStore } from "../store.js"
+
+const integer = (minimum: number, maximum: number) =>
+  Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum, maximum }))
+export const FileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/))
+export const Config = Schema.Struct({
+  image: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
+  network: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("none") }),
+    Schema.Struct({
+      kind: Schema.Literal("scoped"),
+      name: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/)),
+    }),
+  ]),
+  memory_mb: Schema.optional(integer(256, 8192)),
+  work_mb: Schema.optional(integer(16, 1024)),
+  cpus: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: 0.1, maximum: 8 }))),
+  timeout_ms: Schema.optional(integer(100, 900000)),
+  executable_work: Schema.optional(Schema.Boolean),
+})
+export type Config = typeof Config.Type
+export const Run = Schema.Struct({
+  network: Schema.optional(Schema.Literal("none")),
+  argv: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16384))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(128),
+  ),
+  timeout_ms: Schema.optional(integer(100, 900000)),
+  inputs: Schema.optional(
+    Schema.Array(Schema.Struct({ name: FileName, artifact: Schema.String })).check(Schema.isMaxLength(16)),
+  ),
+  outputs: Schema.optional(Schema.Array(FileName).check(Schema.isMaxLength(16))),
+})
+export type Run = typeof Run.Type
+export type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
+export type Assessment = { owner: string; session: string; agent: string; manifest: ForkCyberScope.Manifest }
+// A leased value written into the job as one file. Only the caller holds the value; it is never part of `Run`,
+// so the stored execution input cannot carry it.
+export type Leased = { name: string; value: Buffer }
+export const INPUT_LIMIT = 2 * 1024 * 1024
+
+export function limits(config: Config) {
+  return {
+    memory_mb: config.memory_mb ?? 512,
+    cpus: config.cpus ?? 1,
+    work_mb: config.work_mb ?? 128,
+    executable_work: config.executable_work ?? false,
+    profile_timeout_ms: config.timeout_ms ?? 300000,
+    default_job_timeout_ms: Math.min(60000, config.timeout_ms ?? 300000),
+    input_artifact_bytes: INPUT_LIMIT,
+    combined_input_base64_bytes: 4 * 1024 * 1024,
+    input_files: 16,
+    output_files: 16,
+  }
+}
+
+export type Backend = "docker" | "fake"
+
+export type RuntimeStatus = {
+  backend: Backend
+  ready: boolean
+  daemon: "available" | "unavailable"
+  image: "available" | "missing" | "not_checked"
+  network: "available" | "missing" | "none" | "not_checked"
+}
+
+export type Diagnosis = {
+  checked: true
+  daemon: "available" | "unavailable"
+  image: "available" | "missing" | "not_checked"
+  network: "available" | "missing" | "none" | "not_checked"
+}
+
+export type ActiveJob = {
+  id: string
+  running: boolean
+  kind: string | undefined
+  policy: string | undefined
+  execution: string | undefined
+}
+
+export type StopResult = { removed: string[]; evidence_preserved: true }
+
+export type JobFile = { name: string; artifact: string; bytes: number }
+
+export type JobNetwork =
+  | {
+      kind: "scoped"
+      budget: {
+        before: { total: number; reserved: number; remaining: number; unit: string }
+        reservation: number
+        reserved: number
+        remaining: number
+        limits: typeof ForkCyberScope.NetworkBudget.Type
+        http_max_rps_applies: false
+      }
+    }
+  | { kind: "none"; reservation: 0 }
+
+export type Artifact = {
+  id: string
+  execution: string
+  kind: string
+  media_type: string
+  sha256: string
+  bytes: number
+}
+
+export type JobResult<Capture = never> = {
+  execution: string
+  stdout: string
+  stderr: string
+  stdout_excerpt: { preview: string; next_offset: number | null }
+  stderr_excerpt: { preview: string; next_offset: number | null }
+  exit_code: number
+  network: JobNetwork
+  files: readonly JobFile[]
+  environment: string
+  evidence: string
+  completion_evidence: readonly string[]
+  artifacts: readonly Artifact[]
+  capture?: Capture
+}
+
+export type CaptureSpec<Capture> = {
+  tool: string
+  parse: (result: {
+    execution: string
+    exit_code: number
+    files: readonly JobFile[]
+  }) => Effect.Effect<Capture, Error>
+}
+
+// A long stream returns a redacted preview and the position to continue from. `evidence` reads from that position.
+export function excerpt(bytes: Buffer) {
+  const text = bytes.toString("utf8")
+  const preview = ForkCyberStore.preview(text)
+  const whole = ForkCyberStore.preview(text, 0, "output", Number.MAX_SAFE_INTEGER)
+  return { preview, next_offset: preview.length < whole.length ? preview.length : null }
+}

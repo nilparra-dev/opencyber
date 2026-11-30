@@ -4,6 +4,12 @@ Phase 4 adds optional `kali_run` and `kali_environment` tools. Docker runs on th
 
 The implementation uses a fresh container per job, associated with the top-level engagement and data profile. Docker's unique container name admits one job per engagement across processes. Separate engagements can run concurrently. Files move between jobs through explicit artifact inputs and outputs. This replaces the roadmap's proposed persistent workspace: temporary state and background processes cannot silently carry into the next job.
 
+## Runtime interface
+
+Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`) and delegates to the default Docker adapter in `runtime/docker.ts`. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are unchanged; `opencyber-kali.jsonc` is still the configuration file.
+
+`runtime/fake.ts` is an in-memory backend for tests and future adapters. It never spawns a process and needs no Docker. It mirrors the manager contract: idempotent `ensure`, per-owner single-job admission, stdout/stderr and declared-file evidence, `stop` scoped to one owner, and idle `shutdown`. Select it explicitly with `ForkCyberKali.manager(store, profile, config, { backend: "fake" })`; it is never the default. A fake result proves the interface and manager-level behavior, not container isolation, cgroups or network enforcement, which still require the Docker suite. Contract checks live in `packages/core/test/plugin/fork-cyber-runtime.test.ts`; its Docker half follows the same `OPENCYBER_TEST_KALI_IMAGE` opt-in.
+
 ## Build and enable
 
 Use Docker with Linux containers and a Docker CLI accessible to the OpenCyber service. Build from the repository root:
