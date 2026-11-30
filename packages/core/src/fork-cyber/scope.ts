@@ -196,6 +196,34 @@ const Credentials = Schema.Array(Credential).check(
   ),
 )
 
+const WebOrigin = Schema.String.check(
+  Schema.makeFilter<string>((value) => {
+    if (!URL.canParse(value)) return "Expected an absolute HTTP(S) origin"
+    const url = new URL(value)
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") === true &&
+        !url.username &&
+        !url.password &&
+        url.pathname === "/" &&
+        !url.search &&
+        !url.hash || "Expected a bare HTTP(S) origin such as https://app.example.test"
+    )
+  }),
+)
+
+export const WebIdentity = Schema.Struct({
+  label: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,62}$/)),
+  origin: WebOrigin,
+})
+export type WebIdentity = typeof WebIdentity.Type
+
+const WebIdentities = Schema.Array(WebIdentity).check(
+  Schema.isMaxLength(16),
+  Schema.makeFilter<ReadonlyArray<WebIdentity>>(
+    (list) => new Set(list.map((entry) => entry.label)).size === list.length || "Web identity labels must be unique",
+  ),
+)
+
 export const Manifest = Schema.Struct({
   engagement: Text,
   authorized_by: Text,
@@ -218,6 +246,9 @@ export const Manifest = Schema.Struct({
     // Third-party lookups (certificate transparency) reveal interest in the target (R-9), so they need this declaration.
     passive_osint: Schema.optional(Schema.Boolean),
     credentials: Schema.optional(Credentials),
+    // Operator-declared web identities. A sequence may use only a label and origin recorded here; the store is not
+    // an authorization boundary.
+    web_identities: Schema.optional(WebIdentities),
   }),
   // Compatibility with existing session records. New manifests need no derived flag.
   derived: Schema.optional(Schema.Boolean),
@@ -226,6 +257,12 @@ export const Manifest = Schema.Struct({
   ),
 })
 export type Manifest = typeof Manifest.Type
+
+export function webIdentity(manifest: Manifest, label: string, origin: string) {
+  return manifest.rules_of_engagement.web_identities?.find(
+    (entry) => entry.label === label && entry.origin === origin,
+  )
+}
 
 export function render(manifest: Manifest) {
   return [
@@ -240,6 +277,7 @@ export function render(manifest: Manifest) {
     `Excluded services (take precedence): ${JSON.stringify(manifest.scope.excluded_services ?? [])}`,
     `Authorized cloud resources: ${list(manifest.scope.resources ?? [])}`,
     "Hosts and networks authorize all TCP/UDP ports. For service-only scope leave those lists empty and use services. Protocol means TCP or UDP transport, not an application protocol or URL path.",
+    `Web identities: ${JSON.stringify(manifest.rules_of_engagement.web_identities ?? [])}.`,
     `Rules of engagement: max ${manifest.rules_of_engagement.max_rps} requests/second${
       manifest.rules_of_engagement.no_dos ? ", no denial-of-service" : ""
     }, window ${manifest.rules_of_engagement.window}. Security contact: ${manifest.rules_of_engagement.contact}.`,

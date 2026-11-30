@@ -548,6 +548,9 @@ describe("LocationServiceMap", () => {
               "cyber_critic",
               "cyber_variants",
               "cyber_chain",
+              "cyber_interact",
+              "cyber_supply_chain",
+              "http_sequence",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([
             "edit",

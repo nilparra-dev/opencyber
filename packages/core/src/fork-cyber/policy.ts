@@ -33,6 +33,8 @@ const reviewTools = [
   "cyber_critic",
   "cyber_variants",
   "cyber_chain",
+  "cyber_interact",
+  "cyber_supply_chain",
 ] as const
 
 const assessmentTools = [
@@ -65,6 +67,9 @@ const assessmentTools = [
   "http_replay",
   "cyber_authz",
   "cyber_fuzz",
+  "http_sequence",
+  "cyber_interact",
+  "cyber_supply_chain",
   "finding_retest",
   "cyber_browser",
   "kali_run",

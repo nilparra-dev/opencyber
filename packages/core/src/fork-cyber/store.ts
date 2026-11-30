@@ -18,6 +18,8 @@ import { ForkCyberStoreFindings } from "./store-findings.js"
 import { ForkCyberStoreAsg } from "./store-asg.js"
 import { ForkCyberStoreObligations } from "./store-obligations.js"
 import { ForkCyberStoreArchive } from "./store-archive.js"
+import { ForkCyberInteract } from "./interact.js"
+import { ForkCyberStoreWebSession } from "./store-web-session.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
 // Several Locations can open the same fresh database in one process. Serialize the startup migration so each
@@ -335,6 +337,8 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     assertConfirmable: advice.assertConfirmable,
   })
   const asg = ForkCyberStoreAsg.make(sql, { obligations: obligations.summary })
+  const interact = ForkCyberInteract.repository(sql)
+  const webSession = ForkCyberStoreWebSession.make(sql)
   const archive = ForkCyberStoreArchive.make(sql, { digest, manifest })
   return {
     decision: credentials.decision,
@@ -354,6 +358,8 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     asg,
     advice,
     obligations,
+    interact,
+    webSession,
     manifest,
     saveManifest,
     approvedManifest,

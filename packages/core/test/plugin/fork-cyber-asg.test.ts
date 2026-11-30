@@ -120,7 +120,7 @@ test("migrations 14 and 15 create the attack surface graph and obligations and p
           database.run(`DROP TABLE ${table}`)
         database.run("PRAGMA user_version = 13")
         const store = yield* ForkCyberStore.open(file)
-        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 16 })
+        expect(database.query("PRAGMA user_version").get()).toEqual({ user_version: 19 })
         expect((yield* store.notes("owner"))[0]?.content).toBe("existing evidence")
         expect(listing(yield* store.asg.list("owner"))).toMatchObject({ items: [], has_more: false, next_cursor: null })
         expect((yield* store.asg.report("owner")).obligations).toMatchObject({
