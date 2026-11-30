@@ -50,6 +50,9 @@ concurrency:
 env:
   IMAGE_VERSION: "8"
   OPENCYBER_TEST_RUNTIME: podman
+  # The core test preload changes HOME to an isolated temporary directory. Podman's default rootless
+  # storage follows HOME, so the build and the tests must share an explicit absolute storage config.
+  CONTAINERS_STORAGE_CONF: /tmp/opencyber-podman-storage.conf
 
 jobs:
   rootless:
@@ -81,6 +84,14 @@ jobs:
           sudo systemctl restart "user@$(id -u).service" || true
           systemctl --user start dbus || true
           podman system reset -f || true
+          mkdir -p /tmp/opencyber-podman/storage /tmp/opencyber-podman/runroot
+          cat > "$CONTAINERS_STORAGE_CONF" <<'EOF'
+          [storage]
+          driver = "overlay"
+          graphroot = "/tmp/opencyber-podman/storage"
+          runroot = "/tmp/opencyber-podman/runroot"
+          EOF
+          podman info --format json >/dev/null
 
       - name: Verify rootless Podman readiness
         run: |
