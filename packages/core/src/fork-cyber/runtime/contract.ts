@@ -8,6 +8,9 @@ const integer = (minimum: number, maximum: number) =>
   Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum, maximum }))
 export const FileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/))
 export const Config = Schema.Struct({
+  // Selected only by the operator's managed configuration. A job configuration without a backend keeps the
+  // historical Docker behavior, including the legacy opencyber-kali.jsonc file.
+  backend: Schema.optional(Schema.Literals(["docker", "podman"])),
   image: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
   // A managed installation records the signed registry digest and reference next to the local image ID.
   digest: Schema.optional(Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))),
@@ -69,21 +72,26 @@ export function limits(config: Config) {
   }
 }
 
-export type Backend = "docker" | "fake"
+export type Engine = "docker" | "podman"
+export type Backend = Engine | "fake"
 
 export type RuntimeStatus = {
   backend: Backend
+  engine: Engine | null
   ready: boolean
   daemon: "available" | "unavailable"
   image: "available" | "missing" | "not_checked"
-  network: "available" | "missing" | "none" | "not_checked"
+  network: "available" | "missing" | "none" | "unsupported" | "not_checked"
 }
 
 export type Diagnosis = {
   checked: true
+  engine?: Engine
   daemon: "available" | "unavailable"
   image: "available" | "missing" | "not_checked"
-  network: "available" | "missing" | "none" | "not_checked"
+  network: "available" | "missing" | "none" | "unsupported" | "not_checked"
+  // Podman only: the rootless readiness checks, so status and doctor explain a refusal instead of guessing.
+  podman?: readonly { name: string; status: "pass" | "fail" | "skip"; detail: string }[]
 }
 
 export type ActiveJob = {

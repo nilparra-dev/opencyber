@@ -20,11 +20,47 @@ test("runtime install parses a digest-pinned image, an optional network and JSON
       command: "runtime install",
       input: {
         image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+        backend: "docker",
         network: Option.some("audit-lab"),
         json: true,
       },
     },
   ])
+})
+
+test("runtime install accepts an explicit Podman backend", async () => {
+  const calls = await run([
+    "runtime",
+    "install",
+    "--image",
+    "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+    "--backend",
+    "podman",
+  ])
+  expect(calls).toEqual([
+    {
+      command: "runtime install",
+      input: {
+        image: "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+        backend: "podman",
+        network: Option.none(),
+        json: false,
+      },
+    },
+  ])
+})
+
+test("runtime install rejects a backend other than docker or podman", async () => {
+  await expect(
+    run([
+      "runtime",
+      "install",
+      "--image",
+      "registry.example.test/opencyber/toolbox@sha256:" + "a".repeat(64),
+      "--backend",
+      "containerd",
+    ]),
+  ).rejects.toThrow()
 })
 
 test("runtime status and doctor parse as read-only subcommands", async () => {

@@ -2,7 +2,7 @@
 
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
-This phase is Docker-only. Podman, WSL2, Lima, the browser sidecar and remote or microVM runners are later phases.
+Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. WSL2 (B3), Lima (B4), the browser sidecar and remote or microVM runners (B5/B6) are later phases.
 
 ## Operator flow
 
@@ -13,7 +13,15 @@ opencyber runtime install \
   --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>
 ```
 
-Add `--network <name>` to record an existing scoped Docker network. The default is `{"kind":"none"}`.
+Add `--backend podman` to install the Linux rootless Podman backend:
+
+```bash
+opencyber runtime install \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
+  --backend podman
+```
+
+Add `--network <name>` to record an existing scoped container network. The default is `{"kind":"none"}`. Scoped Podman networking is capability-gated; see [Rootless Podman](#rootless-podman).
 
 ```bash
 opencyber runtime install \
@@ -23,15 +31,15 @@ opencyber runtime install \
 
 The installer:
 
-1. refuses tags and unpinned references before running Docker or cosign;
+1. refuses tags and unpinned references before running the configured engine or cosign;
 2. verifies the cosign keyless signature for the workflow identity and issuer below;
 3. pulls the reference by digest;
-4. checks that Docker recorded exactly that reference and digest, and records the local image ID;
+4. checks that the engine recorded exactly that reference and digest, and records the local image ID;
 5. writes `opencyber-runtime.jsonc` atomically with mode 0600.
 
 A missing cosign, a failed signature, a failed pull or an inspection mismatch aborts before the write. The previous configuration is preserved.
 
-`status` and `doctor` are read-only. Both print a human-readable report by default and accept `--json`:
+`status` and `doctor` select the backend recorded in `opencyber-runtime.jsonc`. Status is read-only. Doctor may run one short-lived, networkless capability container on Podman and lists that local effect in its report. Both print a human-readable report by default and accept `--json`:
 
 ```bash
 opencyber runtime status
@@ -39,7 +47,9 @@ opencyber runtime doctor
 opencyber runtime doctor --json
 ```
 
-`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the Docker daemon, the recorded image ID, the digest binding, the cosign signature and the scoped network. Repair hints name the next operator action without exposing the assessed project's data.
+`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the configured engine, the recorded image ID, the digest binding, the cosign signature, the scoped network and, on Podman, rootless readiness. Repair hints name the next operator action without exposing the assessed project's data. JSON output includes `backend`, `engine` and the Podman `checks`.
+
+A configured Podman that is missing is a hard error. The loader never falls back to Docker, and the legacy `opencyber-kali.jsonc` file remains Docker-only.
 
 `update` is a thin reinstall of a different digest-pinned reference:
 
@@ -52,12 +62,12 @@ There is no registry tag resolver. To move to a new build, read its published di
 
 ## Configuration
 
-The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project.
+The managed file is `opencyber-runtime.jsonc` in the service's operator configuration directory (`Global.config`, or the isolated profile's configuration directory). It is not read from the assessed project. `backend` is required and is either `"docker"` or `"podman"`.
 
 ```jsonc
 {
   "format": "opencyber-runtime-v1",
-  "backend": "docker",
+  "backend": "podman",
   "image": {
     "reference": "ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>",
     "digest": "sha256:<64 hex characters>",
@@ -88,6 +98,54 @@ The resource fields and the `network` union are the same bounded fields used by 
 - a reference whose digest differs from `image.digest`.
 
 Execution uses `image.id`. The digest and reference are copied into the execution provenance as `image_digest` and `image_source`.
+
+## Backends and images
+
+| Backend | Selection | Requirements |
+| --- | --- | --- |
+| Docker | `"backend": "docker"`, or a legacy `opencyber-kali.jsonc` | A Docker CLI and daemon with Linux containers |
+| Rootless Podman | `"backend": "podman"` | Linux, user namespaces, `uidmap`, subuid/subgid, cgroup v2, netavark and pasta or slirp4netns |
+
+The installer and the runtime use the same engine. `opencyber runtime install --backend podman` checks that Podman answers before cosign or a pull. A missing Podman is reported as `Podman is unavailable` with a doctor repair; it never becomes a Docker installation. Idempotence also requires the same backend, so changing `--backend` deliberately reinstalls.
+
+Docker image IDs are already `sha256:<64 hex>`. Podman may report a bare 64-hex ID from `image inspect`; the probe normalizes it to `sha256:<64 hex>` before it reaches the configuration, signature record or evidence. Execution passes Podman the bare ID because that is the engine's native image argument; Docker keeps its existing `sha256:` argument. The managed configuration always stores the normalized form.
+
+## Rootless Podman
+
+```bash
+sudo apt-get install podman uidmap passt slirp4netns netavark aardvark-dns
+sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
+loginctl enable-linger "$USER"
+opencyber runtime install --backend podman --image <digest-pinned reference>
+opencyber runtime doctor
+```
+
+`doctor` reads `podman info --format json` and `podman unshare -- true`, then reports named checks:
+
+- local service, not a remote Podman socket;
+- rootless mode;
+- subuid and subgid mappings that cover container UID/GID 0 and 1000;
+- `newuidmap`/`newgidmap` usable through `podman unshare`;
+- cgroup v2 with `cpu`, `memory` and `pids` controllers, a systemd manager and delegation;
+- netavark with aardvark-dns;
+- pasta or slirp4netns for rootless networking;
+- seccomp enabled.
+
+When the image is present, doctor also runs one disposable `podman run --rm` container with `--network none`, `--log-driver none`, `--read-only`, `--read-only-tmpfs=false`, `--cap-drop all`, `no-new-privileges`, `memory.swap.max=0` and the configured image. It proves the image starts under those flags and that the swap cap is enforced. The report lists this local effect; `status` never starts a container.
+
+Podman job flags differ from Docker deliberately: `--add-host host:ip`, `--security-opt no-new-privileges`, `--cap-drop all`, `--read-only-tmpfs=false`, `notmpcopyup` on both tmpfs mounts, and `--cgroup-conf memory.swap.max=0` instead of Docker's `--memory-swap`. Docker's argv is unchanged.
+
+### Scoped networking is gated
+
+`network: "none"` works on rootless Podman and is the default. Scoped networking needs the same nftables guard as Docker: a root container with `NET_ADMIN`, a workload joined with `--network container:<guard>`, pinned hosts, and Podman's own resolver denied explicitly. Whether rootless nftables can install that guard depends on the kernel and the runner.
+
+The runtime refuses `kind: "scoped"` until that capability is proven. The refusal happens before the admission lock, before `reserveNetwork` and before any container is created. `status` reports `network: "unsupported"`; the engine is not reported as broken. The opt-in switch is `OPENCYBER_PODMAN_SCOPED=1`, and it defaults to off. Set it only after the CI spike below passes. The runtime adds Podman-specific DNS deny rules for every nameserver in the guard's `/etc/resolv.conf`; Docker's 127.0.0.11 stays covered by the existing loopback deny.
+
+## Daemonless CI
+
+`.github/workflows/fork-runtime-podman.yml` is a standalone lane. It installs rootless Podman, uidmap, passt, netavark, aardvark-dns and nftables; configures subuid/subgid and systemd cgroup delegation; verifies `podman info` (rootless, cgroup v2, cpu/memory/pids, netavark, DNS, pasta, seccomp); builds `fork-kali` with `podman build`; normalizes the image ID; attempts the rootless nftables guard spike; and runs the runtime, Kali, network and services suites with `OPENCYBER_TEST_RUNTIME=podman`. It then stops and masks Docker and re-runs the Podman conformance and doctor checks. If cgroup delegation is unavailable the readiness check fails loudly; it does not silently skip the limit tests. If the scoped spike fails, scoped tests are skipped explicitly, the workflow records `Scoped networking proven: false`, and the refusal gate remains active.
+
+The workflow has not been executed on the development machine. It is the proof required for the Podman claims in this document; a local Windows run proves the injected probes and the refusal, not real Podman behavior.
 
 ## Signature identity
 
@@ -131,12 +189,14 @@ opencyber runtime install \
   --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<previous digest>
 ```
 
-The installer pulls that digest, records its local image ID and replaces the configuration atomically. The previous image remains in Docker until the operator removes it.
+The installer pulls that digest, records its local image ID and replaces the configuration atomically. The previous image remains in the engine's storage until the operator removes it.
 
 ## Limitations
 
-- B1 is Docker-only. Podman (B2), WSL2 (B3), Lima (B4), the browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
-- The signed multi-arch publish workflow was written and reviewed but has not been executed on this machine. There is no Docker daemon, no cosign and no registry access here, so the image was not built, signed, published or pulled during this change.
-- Unit tests inject the Docker and cosign executors. They prove the refusals, bindings, atomicity and status computation, not a real registry pull, signature or container run.
-- A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields.
+- B2 implements Docker and Linux rootless Podman. WSL2 (B3), Lima (B4), the browser sidecar and per-engagement network namespaces (B5), and microVM or remote runners (B6) are not implemented.
+- The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no Docker daemon, no Podman, no cosign and no registry access here, so the image was not built, signed, published or pulled during this change.
+- Unit tests inject the Docker, Podman and cosign executors. They prove the refusals, bindings, flag translation, image-ID normalization, atomicity and status computation, not a real registry pull, signature or container run.
+- The Podman acceptance proof is `.github/workflows/fork-runtime-podman.yml`. Rootless scoped networking is unproven until its spike passes; by default the runtime refuses `kind: "scoped"` on Podman and `network: "none"` remains available. There is no scoped parity or byte-budget claim without that proof.
+- A legacy configuration runs but is unmanaged: no digest binding, no signature verification and no managed provenance fields. It is Docker-only.
+- `cyber_container`'s `pull` action and `packages/core/src/fork-cyber/image-pull.ts` still use the host Docker CLI. They are not routed through the Podman adapter, so a Podman-only installation cannot use that action. The signed installer is the supported image path.
 - The model cannot change the image, backend, signature or runtime flags. Only the operator's CLI and configuration do.

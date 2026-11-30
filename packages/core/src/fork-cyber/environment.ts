@@ -28,6 +28,9 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
       source: kali.status === "ready" ? kali.source : null,
       managed: kali.status === "ready" ? kali.managed : false,
       legacy: kali.status === "ready" ? kali.legacy : false,
+      backend: report.backend,
+      engine: report.engine.name,
+      rootless: report.podman.rootless,
       digest: kali.status === "ready" ? kali.digest : null,
       signature:
         kali.status === "ready" && kali.signature
@@ -43,6 +46,7 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
       errors: kali.status === "ready" ? [] : kali.errors,
       limits: kali.status === "ready" ? ForkCyberKali.limits(kali.config) : null,
       runtime: report.runtime,
+      checks: report.podman.checks,
       ok: report.ok,
       ready: report.ready,
       warnings: report.warnings,
@@ -56,10 +60,7 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
     },
     target_contacted: false,
     local_effects: report.checked
-      ? [
-          "read-only Docker daemon/image/network inspection",
-          ...(report.source === "managed" ? ["read-only cosign signature verification"] : []),
-        ]
+      ? [`read-only ${report.engine.name ?? "runtime"} engine/image/network inspection`, ...report.local_effects]
       : [],
   }
 })

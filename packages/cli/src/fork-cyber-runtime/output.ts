@@ -8,6 +8,7 @@ export function installText(result: ForkCyberRuntimeInstall.InstallResult) {
       result.changed
         ? `Installed and verified ${result.reference}`
         : `Runtime already installed: ${result.reference}`,
+      `Backend:  ${result.backend}`,
       `Image:    ${result.image_id}`,
       `Digest:   ${result.digest}`,
       `Signature: cosign-keyless`,
@@ -22,7 +23,8 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
   const lines = [
     `Runtime: ${report.source === "managed" ? "managed (signed)" : report.source === "legacy" ? "legacy (unmanaged)" : report.config.status}`,
     `Config:  ${report.path}`,
-    `Docker:  ${report.docker.status}`,
+    `Backend: ${report.backend ?? "none"}`,
+    `Engine:  ${report.engine.name ?? "none"} (${report.engine.status})`,
     `Image:   ${report.image.status}${report.image.actual ? ` (${report.image.actual})` : ""}`,
     `Digest:  ${report.digest.status}${report.digest.digest ? ` (${report.digest.digest})` : ""}`,
     `Signature: ${report.signature.status}`,
@@ -30,6 +32,9 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
     `Ready:   ${report.ready ? "yes" : "no"}`,
     `OK:      ${report.ok ? "yes" : "no"}`,
   ]
+  if (report.backend === "podman" && report.podman.checks.length)
+    lines.push("", "Podman:", ...report.podman.checks.map((check) => `- ${check.name}: ${check.status} (${check.detail})`))
+  if (report.local_effects.length) lines.push("", "Local effects:", ...report.local_effects.map((effect) => `- ${effect}`))
   if (report.warnings.length) lines.push("", "Warnings:", ...report.warnings.map((warning) => `- ${warning}`))
   if (report.repair.length) lines.push("", "Repair:", ...report.repair.map((hint) => `- ${hint}`))
   return lines.join(EOL) + EOL

@@ -69,6 +69,7 @@ export function make(
 
   const statusNow = (): ForkCyberRuntimeContract.RuntimeStatus => ({
     backend: "fake",
+    engine: null,
     ready: ensured,
     daemon: "available",
     image: "available",

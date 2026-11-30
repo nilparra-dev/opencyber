@@ -1,9 +1,9 @@
 export * as ForkCyberServicesLab from "./lab.js"
 
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import path from "node:path"
-import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import * as RuntimeFixture from "../fork-cyber-runtime-shared"
 import { tmpdirScoped } from "../tmpdir"
 
 export const assessment = {
@@ -33,7 +33,7 @@ export const assessment = {
 
 export const docker = (args: string[], stdin?: string) =>
   Effect.tryPromise(async () => {
-    const child = Bun.spawn(["docker", ...args], {
+    const child = Bun.spawn([RuntimeFixture.engine, ...args], {
       stdin: stdin === undefined ? "ignore" : Buffer.from(stdin),
       stdout: "pipe",
       stderr: "pipe",
@@ -102,14 +102,9 @@ for _ in range(100):
 else: raise RuntimeError('Service lab did not start')
 `,
     ])
-    const addresses = (yield* docker([
-      "inspect",
-      "--format",
-      "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.GlobalIPv6Address}}{{end}}",
-      container,
-    ])).split(" ")
-    const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({ image, network: { kind: "scoped", name: network } })
-    const manager = ForkCyberKali.manager(store, tmp.path, config)
+    const addresses = RuntimeFixture.networkAddresses(yield* docker(["inspect", container]))
+    const config = RuntimeFixture.config({ image, network: { kind: "scoped", name: network } })
+    const manager = RuntimeFixture.manager(store, tmp.path, { network: { kind: "scoped", name: network } })
     yield* Effect.addFinalizer(() => manager.cleanup(assessment.owner).pipe(Effect.orDie))
     yield* store.coordination.run(
       { ...assessment, agent: "build" },
@@ -123,5 +118,5 @@ else: raise RuntimeError('Service lab did not start')
       },
     )
     yield* store.coordination.run(assessment, { action: "claim", key: "management-exposure", revision: 1 })
-    return { store, config, profile: tmp.path, ipv4: addresses[0]!, ipv6: addresses[1]! }
+    return { store, config, profile: tmp.path, ipv4: addresses.ipv4, ipv6: addresses.ipv6 }
   })

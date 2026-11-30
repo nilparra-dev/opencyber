@@ -1,26 +1,31 @@
 # Kali jobs
 
-Phase 4 adds optional `kali_run` and `kali_environment` tools. Docker runs on the operator's host; the model supplies command arguments and artifact references. The Core plugin captures stdout, stderr, selected files, package inventory, image ID, engagement scope and runtime configuration in the phase 2 evidence database.
+Phase 4 adds optional `kali_run` and `kali_environment` tools. A Docker or rootless Podman engine runs on the operator's host; the model supplies command arguments and artifact references. The Core plugin captures stdout, stderr, selected files, package inventory, image ID, engagement scope and runtime configuration in the phase 2 evidence database.
 
-The implementation uses a fresh container per job, associated with the top-level engagement and data profile. Docker's unique container name admits one job per engagement across processes. Separate engagements can run concurrently. Files move between jobs through explicit artifact inputs and outputs. This replaces the roadmap's proposed persistent workspace: temporary state and background processes cannot silently carry into the next job.
+The implementation uses a fresh container per job, associated with the top-level engagement and data profile. The engine's unique container name admits one job per engagement across processes. Separate engagements can run concurrently. Files move between jobs through explicit artifact inputs and outputs. This replaces the roadmap's proposed persistent workspace: temporary state and background processes cannot silently carry into the next job.
 
 ## Runtime interface
 
-Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`) and delegates to the default Docker adapter in `runtime/docker.ts`. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are unchanged.
+Phase B0 of [coverage and runtime](coverage-runtime.md) puts the container commands behind a backend seam in `packages/core/src/fork-cyber/runtime.ts`. `kali.ts` keeps the public API (`Config`, `Run`, `limits`, `INPUT_LIMIT`, `manager`, `command`, `excerpt`, `diagnose`). Phase B2 extracts the shared lifecycle into `runtime/engine.ts` and adds `runtime/docker.ts` and `runtime/podman.ts` adapters. Container names, labels, the admission lock, scoped-network policy, budgets, evidence kinds, caps, timeouts and cleanup are shared. Docker's argv is unchanged.
 
 Phase B1 adds the managed configuration in [runtime](runtime.md). `opencyber-runtime.jsonc` records the signed registry digest, the local image ID and the cosign keyless signature; the manager receives the local image ID and copies the digest and reference into execution provenance. An installation with only `opencyber-kali.jsonc` still works as a legacy, unmanaged configuration.
 
-`runtime/fake.ts` is an in-memory backend for tests and future adapters. It never spawns a process and needs no Docker. It mirrors the manager contract: idempotent `ensure`, per-owner single-job admission, stdout/stderr and declared-file evidence, `stop` scoped to one owner, and idle `shutdown`. Select it explicitly with `ForkCyberKali.manager(store, profile, config, { backend: "fake" })`; it is never the default. A fake result proves the interface and manager-level behavior, not container isolation, cgroups or network enforcement, which still require the Docker suite. Contract checks live in `packages/core/test/plugin/fork-cyber-runtime.test.ts`; its Docker half follows the same `OPENCYBER_TEST_KALI_IMAGE` opt-in.
+`runtime/fake.ts` is an in-memory backend for tests and future adapters. It never spawns a process and needs no Docker. It mirrors the manager contract: idempotent `ensure`, per-owner single-job admission, stdout/stderr and declared-file evidence, `stop` scoped to one owner, and idle `shutdown`. Select it explicitly with `ForkCyberKali.manager(store, profile, config, { backend: "fake" })`; it is never the default. A fake result proves the interface and manager-level behavior, not container isolation, cgroups or network enforcement, which still require the real-container suite. Contract checks live in `packages/core/test/plugin/fork-cyber-runtime.test.ts`; its real-engine half follows the same `OPENCYBER_TEST_KALI_IMAGE` opt-in.
 
 ## Install and enable
 
-Use Docker with Linux containers and a Docker CLI accessible to the OpenCyber service. The operator installs the signed image with the runtime command; there is no image-ID edit:
+Use Docker with Linux containers, or Linux rootless Podman, and a CLI accessible to the OpenCyber service. The operator installs the signed image with the runtime command; there is no image-ID edit:
 
 ```bash
 opencyber runtime install \
   --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters>
+opencyber runtime install \
+  --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<64 hex characters> \
+  --backend podman
 opencyber runtime doctor
 ```
+
+Docker remains the default when `--backend` is omitted. The managed `opencyber-runtime.jsonc` records the backend; a configured Podman that is missing is an error, never a Docker fallback. Rootless Podman must satisfy the uidmap, subuid/subgid, cgroup v2, netavark, aardvark-dns, pasta/slirp4netns and seccomp checks in [signed runtime](runtime.md); `doctor` reports each one by name.
 
 See [signed runtime](runtime.md) for the signature identity, configuration format, rollback and limitations. For development or a laboratory build, the multi-stage recipe still builds locally:
 
@@ -36,6 +41,8 @@ The Dockerfile pins the official Kali base by digest. Its package repository is 
 The recipe removes Nmap's packaged file capabilities so it can run under the existing capability-free workload. The [TCP inventory module](services.md) invokes the underlying binary with `--unprivileged`; arbitrary privileged/raw scans remain unavailable.
 
 The installer writes `opencyber-runtime.jsonc` in the service's operator configuration directory, `Global.config`. With the optional profile launcher this is that profile's configuration directory. Neither file is loaded from the assessed project's `.opencode` directory.
+
+Podman may report a bare 64-hex image ID. The runtime normalizes it to `sha256:<64 hex>` at the probe boundary and stores that form in the configuration and evidence. It passes Podman the bare ID for execution; Docker keeps `sha256:<64 hex>`.
 
 A legacy installation keeps its existing `opencyber-kali.jsonc` in the same directory:
 
@@ -127,11 +134,13 @@ For an audit network provisioned by the operator, use the enforced profile:
 
 The named network must already exist. Built-in `host`, `bridge` and `none` names are rejected. The manager installs manifest-derived nftables rules before creating the workload. A separate manager-only root container owns `NET_ADMIN`; the workload retains UID 1000 and zero capabilities. See [CY-10 network controls](network.md) for mandatory network budgets, pinned names, evidence and migration. Legacy `operator-managed` configuration is rejected; it cannot silently retain unrestricted networking.
 
+Rootless Podman scoped networking is unsupported until `.github/workflows/fork-runtime-podman.yml` proves the rootless nftables guard, `--network container:<guard>` and pinned hosts. The runtime reports `network: "unsupported"` and refuses `kind: "scoped"` before reserving a budget or creating any container. `OPENCYBER_PODMAN_SCOPED=1` opts in after the proof and defaults to off. `network: "none"` works without it.
+
 Workloads do not receive raw-socket capabilities, host networking, USB access or wireless devices. TCP connect scans work within the scoped profile. Raw-packet and device workflows need a separately designed profile. Cyber phase agents cannot use the host shell, even under permissive agent configuration. The ordinary primary agent remains outside this boundary.
 
 ## Verification
 
-The Docker suite builds no mocks. It executes the selected Kali image, transfers exact binary bytes, reopens the evidence store, checks fresh workspaces, validates cgroup limits and network isolation, exercises a local HTTP fixture on an internal Docker network, tests timeout/output overflow, cancellation, concurrent clients, nonzero exits and symlink rejection. The Location suite tests native registration, optional configuration, scope, reporting restrictions and permission denials.
+The real-container suite builds no mocks. It executes the selected Kali image, transfers exact binary bytes, reopens the evidence store, checks fresh workspaces, validates cgroup limits and network isolation, exercises a local HTTP fixture on an internal container network, tests timeout/output overflow, cancellation, concurrent clients, nonzero exits and symlink rejection. The Location suite tests native registration, optional configuration, scope, reporting restrictions and permission denials.
 
 PowerShell:
 
@@ -141,7 +150,7 @@ Set-Location packages/core
 bun test test/plugin/fork-cyber-kali.test.ts test/plugin/fork-cyber-network.test.ts
 ```
 
-Without `OPENCYBER_TEST_KALI_IMAGE`, the ordinary test run skips the real-Docker cases. `.github/workflows/fork-kali.yml` builds the image and sets this variable on Linux. Its `docker` check complements the existing fork CI; it is not automatically added to GitHub branch protection. No image is published by this workflow.
+Without `OPENCYBER_TEST_KALI_IMAGE`, the ordinary test run skips the real-container cases. Set `OPENCYBER_TEST_RUNTIME=podman` for the Podman lane; the shared fixture normalizes a bare image ID. `.github/workflows/fork-kali.yml` builds the image and sets this variable on Linux. `.github/workflows/fork-runtime-podman.yml` does the same with `podman build`, verifies rootless readiness, attempts the scoped spike, and re-runs the conformance after stopping Docker. Neither workflow is automatically added to GitHub branch protection, and neither has been executed on the development machine. No image is published by these workflows.
 
 Phase B1 adds `packages/core/test/plugin/fork-cyber-runtime-config.test.ts`. Its installer, status and doctor cases inject the Docker and cosign executors, so they run without a daemon, cosign or network. `.github/workflows/fork-runtime.yml` builds and tests the multi-arch image and publishes the signed digest; that workflow has not been executed locally.
 

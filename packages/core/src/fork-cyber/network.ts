@@ -20,7 +20,7 @@ for host in json.load(sys.stdin):
 json.dump(result,sys.stdout)
 `
 
-export function policy(manifest: ForkCyberScope.Manifest, addresses: Addresses) {
+export function policy(manifest: ForkCyberScope.Manifest, addresses: Addresses, resolvers: readonly string[] = []) {
   const budget = manifest.rules_of_engagement.network
   if (!budget) throw new Error("Scoped Kali networking requires explicit network budgets in the engagement")
   const resolve = (values: readonly string[]) =>
@@ -45,6 +45,20 @@ export function policy(manifest: ForkCyberScope.Manifest, addresses: Addresses) 
         ),
       )
       .join("\n")
+  // Podman's resolver is a routable address, unlike Docker's 127.0.0.11. Deny the runtime's own nameservers unless the
+  // engagement explicitly includes them as a DNS service. The empty string keeps Docker's policy byte-for-byte.
+  const dnsAllow = new Set(
+    (manifest.scope.services ?? [])
+      .filter((entry) => entry.ports.includes(53))
+      .flatMap((entry) => resolve([entry.target])),
+  )
+  const dns = [...new Set(resolvers.filter((value) => isIP(value) !== 0 && !dnsAllow.has(value)))]
+    .flatMap((address) => {
+      const family = isIP(address) === 4 ? "ip" : "ip6"
+      return [`${family} daddr ${address} udp dport 53 counter drop`, `${family} daddr ${address} tcp dport 53 counter drop`]
+    })
+    .map((line) => `\n      ${line}`)
+    .join("")
   // After conntrack (-200), before Docker's output DNAT (-100), including embedded DNS.
   return `table inet opencyber {
     quota traffic { over ${budget.bytes_per_job} bytes; }
@@ -60,7 +74,7 @@ export function policy(manifest: ForkCyberScope.Manifest, addresses: Addresses) 
       ${match(deny, "counter drop")}
       ${services(manifest.scope.excluded_services ?? [], "counter drop")}
       ip daddr 127.0.0.0/8 counter drop
-      ip6 daddr ::1 counter drop
+      ip6 daddr ::1 counter drop${dns}
       ${match(allow, "jump permitted")}
       ${services(manifest.scope.services ?? [], "jump permitted")}
     }

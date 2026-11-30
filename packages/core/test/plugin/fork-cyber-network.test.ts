@@ -2,13 +2,12 @@ import { expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { Effect, Exit, Schema } from "effect"
 import path from "node:path"
-import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import * as RuntimeFixture from "../fixture/fork-cyber-runtime"
 import { tmpdirScoped } from "../fixture/tmpdir"
 
-const image = process.env.OPENCYBER_TEST_KALI_IMAGE
-const dockerTest = image ? test : test.skip
+const image = RuntimeFixture.image
 const budget = {
   connections_per_second: 100,
   packets_per_second: 10000,
@@ -29,17 +28,7 @@ const assessment = {
   },
 }
 
-const docker = (args: string[]) =>
-  Effect.tryPromise(async () => {
-    const child = Bun.spawn(["docker", ...args], { stdout: "pipe", stderr: "pipe" })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ])
-    if (code !== 0) throw new Error(stderr)
-    return stdout.trim()
-  })
+const docker = RuntimeFixture.cli
 
 const fixture = Effect.gen(function* () {
   const tmp = yield* tmpdirScoped()
@@ -80,20 +69,12 @@ const fixture = Effect.gen(function* () {
         "-c",
         "import socket,time\nfor i in range(100):\n s=socket.socket();s.settimeout(.1)\n if s.connect_ex(('127.0.0.1',8000))==0: break\n time.sleep(.05)\nelse: raise RuntimeError('fixture not ready')",
       ])
-      const addresses = (yield* docker([
-        "inspect",
-        "--format",
-        "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.GlobalIPv6Address}}{{end}}",
-        container,
-      ])).split(" ")
-      return { container, ipv4: addresses[0]!, ipv6: addresses[1]! }
+      const addresses = RuntimeFixture.networkAddresses(yield* docker(["inspect", container]))
+      const resolvers = yield* Effect.promise(() => RuntimeFixture.nameservers(container))
+      return { container, ipv4: addresses.ipv4, ipv6: addresses.ipv6, resolvers }
     }),
   )
-  const manager = ForkCyberKali.manager(
-    store,
-    tmp.path,
-    Schema.decodeUnknownSync(ForkCyberKali.Config)({ image, network: { kind: "scoped", name: network } }),
-  )
+  const manager = RuntimeFixture.manager(store, tmp.path, { network: { kind: "scoped", name: network } })
   yield* Effect.addFinalizer(() => manager.cleanup(assessment.owner).pipe(Effect.orDie))
   return { manager, store, targets }
 })
@@ -122,7 +103,7 @@ test("schema 3 migration retains evidence and installs an empty persistent netwo
   )
 })
 
-dockerTest(
+RuntimeFixture.scopedTest(
   "CIDR scope honors exclusions and the manifest bounds raw job duration",
   async () => {
     await Effect.runPromise(
@@ -223,7 +204,7 @@ test("network reservations are shared across clients, survive reopening and cann
   )
 })
 
-dockerTest(
+RuntimeFixture.scopedTest(
   "scoped processes reach allowed IPv4/IPv6 but not exclusions, redirects, DNS or firewall controls",
   async () => {
     await Effect.runPromise(
@@ -239,6 +220,7 @@ dockerTest(
               env.targets[0]!.ipv6,
               env.targets[1]!.ipv4,
               env.targets[1]!.ipv6,
+              env.targets[0]!.resolvers.join(","),
             ],
           })
           expect((yield* env.store.readArtifact("owner", result.stderr)).bytes.toString()).toBe("")
@@ -258,7 +240,7 @@ dockerTest(
   120000,
 )
 
-dockerTest(
+RuntimeFixture.scopedTest(
   "byte quota limits a raw TCP download and the next job cannot reset the reserved total",
   async () => {
     await Effect.runPromise(
@@ -306,7 +288,7 @@ print('quota verified')`,
   120000,
 )
 
-dockerTest(
+RuntimeFixture.scopedTest(
   "connection and packet limits constrain concurrent raw clients",
   async () => {
     await Effect.runPromise(
@@ -404,6 +386,7 @@ for host in ['blocked',sys.argv[3],'['+sys.argv[4]+']','[::ffff:'+sys.argv[3]+']
  assert curl('http://'+host+':8000/denied')!=0,host
 assert curl('http://target:8000/redirect')!=0
 assert subprocess.run(['nft','flush','ruleset'],capture_output=True).returncode!=0
-assert subprocess.run(['dig','@127.0.0.11','target','+time=1','+tries=1'],capture_output=True).returncode!=0
+for resolver in sys.argv[5].split(','):
+ if resolver: assert subprocess.run(['dig','@'+resolver,'target','+time=1','+tries=1'],capture_output=True).returncode!=0,resolver
 print('boundaries verified')
 `

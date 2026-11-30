@@ -3,6 +3,7 @@ import { Cause, Effect, Exit, Fiber, Schema } from "effect"
 import path from "node:path"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import * as RuntimeFixture from "../fixture/fork-cyber-runtime"
 import { tmpdirScoped } from "../fixture/tmpdir"
 
 const assessment = {
@@ -29,8 +30,8 @@ const assessment = {
     },
   },
 }
-const image = process.env.OPENCYBER_TEST_KALI_IMAGE
-const dockerTest = image ? test : test.skip
+const image = RuntimeFixture.image
+const dockerTest = RuntimeFixture.real
 const decode = Schema.decodeUnknownSync(ForkCyberKali.Config)
 
 test("Kali configuration requires an immutable image and bounded resources; transfer names cannot escape /work", () => {
@@ -52,7 +53,7 @@ test("Kali configuration requires an immutable image and bounded resources; tran
 const fixture = Effect.gen(function* () {
   const tmp = yield* tmpdirScoped()
   const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-  const manager = ForkCyberKali.manager(store, tmp.path, decode({ image, network: { kind: "none" } }))
+  const manager = RuntimeFixture.manager(store, tmp.path)
   yield* Effect.addFinalizer(() => manager.cleanup(assessment.owner).pipe(Effect.orDie))
   return { store, manager, profile: tmp.path }
 })
@@ -214,19 +215,9 @@ print('isolated')`
   120000,
 )
 
-const docker = (args: string[]) =>
-  Effect.tryPromise(async () => {
-    const process = Bun.spawn(["docker", ...args], { stdout: "pipe", stderr: "pipe" })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(process.stdout).text(),
-      new Response(process.stderr).text(),
-      process.exited,
-    ])
-    if (code !== 0) throw new Error(stderr)
-    return stdout.trim()
-  })
+const docker = RuntimeFixture.cli
 
-dockerTest(
+RuntimeFixture.scopedTest(
   "scoped networking reaches an isolated fixture; stop cancels work without deleting another engagement",
   async () => {
     await Effect.runPromise(
@@ -254,14 +245,9 @@ dockerTest(
             "/opt/opencyber",
           ])
           yield* Effect.addFinalizer(() => docker(["rm", "-f", target]).pipe(Effect.orDie))
-          const connected = ForkCyberKali.manager(
-            env.store,
-            env.profile,
-            decode({
-              image,
-              network: { kind: "scoped", name: network },
-            }),
-          )
+          const connected = RuntimeFixture.manager(env.store, env.profile, {
+            network: { kind: "scoped", name: network },
+          })
           const result = yield* connected.run(
             {
               ...assessment,
@@ -362,7 +348,7 @@ dockerTest(
             )
               yield* Effect.sleep(100)
           }).pipe(Effect.timeout(20000))
-          const other = ForkCyberKali.manager(store, profile, decode({ image, network: { kind: "none" } }))
+          const other = RuntimeFixture.manager(store, profile)
           expect(Exit.isFailure(yield* other.run(assessment, { argv: ["true"] }).pipe(Effect.exit))).toBe(true)
           expect(yield* manager.status("another-engagement")).toEqual([])
           yield* Fiber.interrupt(job)

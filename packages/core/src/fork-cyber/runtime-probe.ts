@@ -3,17 +3,24 @@ export * as ForkCyberRuntimeProbe from "./runtime-probe.js"
 import { spawn } from "node:child_process"
 import { Effect, Schema } from "effect"
 import { ForkCyberKali } from "./kali.js"
+import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 
 export type CommandResult = { stdout: Buffer; stderr: Buffer; code: number }
-// Both probes are injected in tests and future backends. The defaults are the only places that spawn a process.
+// Both engine probes are injected in tests. The defaults are the only places that spawn a process.
 export type Docker = (args: readonly string[]) => Effect.Effect<CommandResult, Error>
 export type VerifyInput = { reference: string; digest: string; issuer: string; identity: string }
 export type Verify = (input: VerifyInput) => Effect.Effect<void, Error>
-export type Probes = { docker?: Docker; verify?: Verify }
+export type Engine = "docker" | "podman"
+export type Probes = { docker?: Docker; podman?: Docker; verify?: Verify; podmanScoped?: boolean }
 
 // A failed Docker operation is a value, not an exception: the caller decides whether a missing image is expected.
 export const docker: Docker = (args) =>
   ForkCyberKali.command([...args], undefined, 300000, undefined, true).pipe(
+    Effect.map((result) => ({ stdout: result.stdout, stderr: result.stderr, code: result.code })),
+  )
+
+export const podman: Docker = (args) =>
+  ForkCyberRuntimePodman.command([...args], undefined, 300000, undefined, true).pipe(
     Effect.map((result) => ({ stdout: result.stdout, stderr: result.stderr, code: result.code })),
   )
 
@@ -81,20 +88,38 @@ export const verify: Verify = (input) =>
   })
 
 export function probes(): Probes {
-  return { docker, verify }
+  return { docker, podman, verify }
 }
 
-export const Inspect = Schema.Array(
+const DockerInspect = Schema.Array(
   Schema.Struct({
     Id: Schema.String,
     RepoDigests: Schema.Array(Schema.String),
   }),
 ).check(Schema.isMinLength(1))
-export type Inspect = typeof Inspect.Type
+// Podman omits RepoDigests for some locally built or imported images and may report a bare 64-hex ID. The caller
+// decides whether the missing digest is acceptable; parsing itself must not crash the status report.
+const PodmanInspect = Schema.Array(
+  Schema.Struct({
+    Id: Schema.String,
+    RepoDigests: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  }),
+).check(Schema.isMinLength(1))
+export type Inspect = { Id: string; RepoDigests: string[] }
 
-export function parseInspect(stdout: Buffer): Effect.Effect<Inspect, Error> {
-  return Schema.decodeUnknownEffect(Schema.fromJsonString(Inspect))(stdout.toString()).pipe(
-    Effect.mapError((error) => new Error(`Unexpected docker image inspect output: ${String(error)}`)),
-    Effect.map((value) => value.slice(0, 1)),
+export function parseInspect(stdout: Buffer, engine: Engine = "docker"): Effect.Effect<Inspect, Error> {
+  return (
+    engine === "podman"
+      ? Schema.decodeUnknownEffect(Schema.fromJsonString(PodmanInspect))(stdout.toString()).pipe(
+          Effect.mapError((error) => new Error(`Unexpected podman image inspect output: ${String(error)}`)),
+        )
+      : Schema.decodeUnknownEffect(Schema.fromJsonString(DockerInspect))(stdout.toString()).pipe(
+          Effect.mapError((error) => new Error(`Unexpected docker image inspect output: ${String(error)}`)),
+        )
+  ).pipe(
+    Effect.map((value) => ({
+      Id: ForkCyberRuntimePodman.normalizeImageID(value[0]!.Id),
+      RepoDigests: [...(value[0]!.RepoDigests ?? [])],
+    })),
   )
 }

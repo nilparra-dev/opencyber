@@ -2,12 +2,14 @@ export * as ForkCyberRuntimeInstall from "./runtime-install.js"
 
 import { Effect } from "effect"
 import { ForkCyberRuntimeConfig } from "./runtime-config.js"
+import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 import { ForkCyberRuntimeProbe } from "./runtime-probe.js"
 import { ForkCyberScope } from "./scope.js"
 
 export type InstallOptions = {
   directory: string
   reference: string
+  backend?: "docker" | "podman"
   network?: ForkCyberRuntimeConfig.Config["network"]
   limits?: {
     memory_mb?: number
@@ -17,12 +19,14 @@ export type InstallOptions = {
     executable_work?: boolean
   }
   docker?: ForkCyberRuntimeProbe.Docker
+  podman?: ForkCyberRuntimeProbe.Docker
   verify?: ForkCyberRuntimeProbe.Verify
 }
 
 export type InstallResult = {
   changed: boolean
   path: string
+  backend: "docker" | "podman"
   reference: string
   digest: string
   image_id: string
@@ -31,9 +35,14 @@ export type InstallResult = {
   config: ForkCyberRuntimeConfig.Config
 }
 
+const inspectArgument = (backend: "docker" | "podman", image: string) =>
+  backend === "podman" ? ForkCyberRuntimePodman.imageArgument(image) : image
+
 // The model never reaches this function: only the operator CLI calls it with a digest-pinned reference. Every refusal
 // and verification happens before a write, so a failure leaves the previous configuration untouched.
 export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (options: InstallOptions) {
+  const backend = options.backend ?? "docker"
+  const label = backend === "podman" ? "Podman" : "Docker"
   const image = ForkCyberScope.imageReference(options.reference)
   if (!image)
     return yield* Effect.fail(
@@ -41,25 +50,45 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         `Refusing "${options.reference}": expected registry-host/repository@sha256:<64 hex characters>. Tags and unpinned references are not installed.`,
       ),
     )
-  const docker = options.docker ?? ForkCyberRuntimeProbe.docker
+  const command =
+    backend === "podman"
+      ? (options.podman ?? ForkCyberRuntimeProbe.podman)
+      : (options.docker ?? ForkCyberRuntimeProbe.docker)
   const verify = options.verify ?? ForkCyberRuntimeProbe.verify
   const digest = image.digest
   const existing = yield* ForkCyberRuntimeConfig.load(options.directory)
 
+  // A configured Podman that is missing is a hard error. It never becomes a Docker installation or a silent fallback.
+  if (backend === "podman") {
+    const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
+    if (info._tag === "Failure" || info.success.code !== 0)
+      return yield* Effect.fail(
+        new Error(
+          `Podman is unavailable: ${info._tag === "Failure" ? String(info.failure) : info.success.stderr.toString().trim() || `exit ${info.success.code}`}. Install rootless Podman and uidmap, then run "opencyber runtime doctor". The configuration was not changed.`,
+        ),
+      )
+  }
+
   if (
     existing.status === "ready" &&
     existing.managed &&
+    existing.config.backend === backend &&
     existing.digest === digest &&
     existing.reference === options.reference &&
     existing.signature
   ) {
-    const present = yield* docker(["image", "inspect", existing.config.image]).pipe(Effect.result)
+    const present = yield* command([
+      "image",
+      "inspect",
+      inspectArgument(backend, existing.config.image),
+    ]).pipe(Effect.result)
     if (present._tag === "Success" && present.success.code === 0) {
-      const parsed = yield* ForkCyberRuntimeProbe.parseInspect(present.success.stdout).pipe(Effect.result)
-      if (parsed._tag === "Success" && parsed.success[0]!.Id === existing.config.image)
+      const parsed = yield* ForkCyberRuntimeProbe.parseInspect(present.success.stdout, backend).pipe(Effect.result)
+      if (parsed._tag === "Success" && parsed.success.Id === existing.config.image)
         return {
           changed: false,
           path: existing.path,
+          backend,
           reference: existing.reference,
           digest,
           image_id: existing.config.image,
@@ -67,7 +96,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           signature: existing.signature,
           config: {
             format: ForkCyberRuntimeConfig.FORMAT,
-            backend: "docker" as const,
+            backend,
             image: {
               reference: existing.reference,
               digest,
@@ -101,35 +130,35 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     ),
   )
 
-  const pulled = yield* docker(["pull", options.reference])
+  const pulled = yield* command(["pull", options.reference])
   if (pulled.code !== 0)
     return yield* Effect.fail(
       new Error(
-        `Docker could not pull ${options.reference}: ${pulled.stderr.toString().trim().slice(0, 2000) || "exit " + pulled.code}. The configuration was not changed.`,
+        `${label} could not pull ${options.reference}: ${pulled.stderr.toString().trim().slice(0, 2000) || "exit " + pulled.code}. The configuration was not changed.`,
       ),
     )
 
-  const inspected = yield* docker(["image", "inspect", options.reference])
+  const inspected = yield* command(["image", "inspect", options.reference])
   if (inspected.code !== 0)
     return yield* Effect.fail(
       new Error(
-        `Docker could not inspect ${options.reference} after pulling it: ${inspected.stderr.toString().trim().slice(0, 2000) || "exit " + inspected.code}. The configuration was not changed.`,
+        `${label} could not inspect ${options.reference} after pulling it: ${inspected.stderr.toString().trim().slice(0, 2000) || "exit " + inspected.code}. The configuration was not changed.`,
       ),
     )
-  const parsed = yield* ForkCyberRuntimeProbe.parseInspect(inspected.stdout).pipe(
+  const parsed = yield* ForkCyberRuntimeProbe.parseInspect(inspected.stdout, backend).pipe(
     Effect.mapError(
-      (error) => new Error(`Docker returned an unreadable image record for ${options.reference}: ${error.message}. The configuration was not changed.`),
+      (error) => new Error(`${label} returned an unreadable image record for ${options.reference}: ${error.message}. The configuration was not changed.`),
     ),
   )
-  const found = parsed[0]
-  if (!found)
+  const found = parsed
+  if (!found.Id)
     return yield* Effect.fail(
-      new Error(`Docker returned no image for ${options.reference}. The configuration was not changed.`),
+      new Error(`${label} returned no image for ${options.reference}. The configuration was not changed.`),
     )
   if (!found.RepoDigests.includes(options.reference))
     return yield* Effect.fail(
       new Error(
-        `Docker did not record ${options.reference} on the pulled image (RepoDigests: ${found.RepoDigests.join(", ") || "none"}). The configuration was not changed.`,
+        `${label} did not record ${options.reference} on the pulled image (RepoDigests: ${found.RepoDigests.join(", ") || "none"}). The configuration was not changed.`,
       ),
     )
   const recorded = found.RepoDigests.map((entry) => entry.slice(entry.lastIndexOf("@") + 1))
@@ -143,7 +172,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   const verified_at = new Date().toISOString()
   const config: ForkCyberRuntimeConfig.Config = {
     format: ForkCyberRuntimeConfig.FORMAT,
-    backend: "docker",
+    backend,
     image: {
       reference: options.reference,
       digest,
@@ -174,6 +203,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
   return {
     changed: true,
     path: written,
+    backend,
     reference: options.reference,
     digest,
     image_id: found.Id,

@@ -13,7 +13,7 @@ docker image inspect opencyber-kali:8 --format '{{.Id}}'
 
 The recipe removes the packaged Nmap binary's file capabilities. The module invokes `/usr/lib/nmap/nmap --unprivileged` directly because Kali's `/usr/bin/nmap` wrapper requests privileged mode for non-root users. The workload retains `cap-drop=ALL` and `no-new-privileges`; no raw-socket profile is added. Rebuilding against the rolling package repository can change installed versions. The immutable image ID and captured package inventory identify the actual tools.
 
-Configure the printed image ID and a dedicated scoped Docker network in the operator's `opencyber-kali.jsonc`, following [Kali configuration](kali.md) and [network enforcement](network.md). Record an explicit, non-derived engagement with network budgets. Service-only authorization now uses `scope.services` with target, TCP/UDP transport and explicit ports, leaving whole-host/network lists empty. Every requested scan port must be authorized. See the [phase 7 surface guide](surfaces.md).
+Configure the printed image ID and a dedicated scoped container network in the operator's runtime configuration, following [Kali configuration](kali.md) and [network enforcement](network.md). Record an explicit, non-derived engagement with network budgets. Service-only authorization now uses `scope.services` with target, TCP/UDP transport and explicit ports, leaving whole-host/network lists empty. Every requested scan port must be authorized. See the [phase 7 surface guide](surfaces.md).
 
 Read procedures without installing Docker or configuring Kali:
 

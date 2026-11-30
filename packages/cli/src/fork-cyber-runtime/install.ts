@@ -13,6 +13,7 @@ export default Runtime.handler(
     const result = yield* ForkCyberRuntimeInstall.install({
       directory: global.config,
       reference: input.image,
+      backend: input.backend === "podman" ? "podman" : "docker",
       ...(network === undefined ? {} : { network: { kind: "scoped" as const, name: network } }),
     })
     process.stdout.write(input.json ? JSON.stringify(result, null, 2) + "\n" : installText(result))

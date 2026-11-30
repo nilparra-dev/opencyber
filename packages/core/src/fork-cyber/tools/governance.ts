@@ -38,7 +38,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       options: { codemode: false },
       input: Schema.Struct({ runtime: Schema.optional(Schema.Boolean) }),
       description:
-        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects Docker, pinned image and network using read-only commands. A valid configuration is not a successful runtime check.",
+        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the scoped network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check.",
       execute: (input, context) =>
         Effect.gen(function* () {
           const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)

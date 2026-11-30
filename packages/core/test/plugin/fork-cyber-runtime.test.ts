@@ -4,6 +4,7 @@ import path from "node:path"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberRuntimeDocker } from "@opencode/core/fork-cyber/runtime/docker"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import * as RuntimeFixture from "../fixture/fork-cyber-runtime"
 import { tmpdirScoped } from "../fixture/tmpdir"
 
 const assessment = {
@@ -18,10 +19,8 @@ const assessment = {
     rules_of_engagement: { no_dos: true, max_rps: 1, window: "test", contact: "operator" },
   },
 }
-const image = process.env.OPENCYBER_TEST_KALI_IMAGE
-const dockerTest = image ? test : test.skip
 const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
-  image: image ?? `sha256:${"a".repeat(64)}`,
+  image: `sha256:${"a".repeat(64)}`,
   network: { kind: "none" },
 })
 
@@ -314,16 +313,16 @@ test("fake backend conforms to the runtime contract", () =>
     ),
   ))
 
-dockerTest(
-  "Docker backend conforms to the runtime contract",
+RuntimeFixture.real(
+  `${RuntimeFixture.engine} backend conforms to the runtime contract`,
   async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const tmp = yield* tmpdirScoped()
           const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-          const runtime = ForkCyberKali.manager(store, tmp.path, config)
-          const owners = { owner: `runtime-docker-${crypto.randomUUID()}`, other: `runtime-other-${crypto.randomUUID()}` }
+          const runtime = RuntimeFixture.manager(store, tmp.path)
+          const owners = { owner: `runtime-${RuntimeFixture.engine}-${crypto.randomUUID()}`, other: `runtime-other-${crypto.randomUUID()}` }
           yield* Effect.addFinalizer(() =>
             Effect.all([runtime.stop(owners.owner), runtime.stop(owners.other)], { discard: true }).pipe(Effect.orDie),
           )

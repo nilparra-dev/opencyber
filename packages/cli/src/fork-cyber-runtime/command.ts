@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import { Flag } from "effect/cli"
 import { Spec } from "../framework/spec"
 
@@ -11,12 +12,20 @@ const imageFlag = () =>
 
 const networkFlag = () =>
   Flag.String("network").pipe(
-    Flag.withDescription("Existing scoped Docker network for jobs; omit for network: none"),
+    Flag.withDescription("Existing scoped container network for jobs; omit for network: none"),
     Flag.optional,
+  )
+
+const backendFlag = () =>
+  Flag.String("backend").pipe(
+    Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman)$/))),
+    Flag.withDescription("Container engine: docker or podman"),
+    Flag.withDefault("docker"),
   )
 
 const install = {
   image: imageFlag(),
+  backend: backendFlag(),
   network: networkFlag(),
   json: jsonFlag(),
 }

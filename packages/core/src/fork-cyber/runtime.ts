@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { ForkCyberRuntimeContract } from "./runtime/contract.js"
 import { ForkCyberRuntimeDocker } from "./runtime/docker.js"
 import { ForkCyberRuntimeFake } from "./runtime/fake.js"
+import { ForkCyberRuntimePodman } from "./runtime/podman.js"
 
 export { Config, INPUT_LIMIT, Run, excerpt, limits } from "./runtime/contract.js"
 export { command, diagnose } from "./runtime/docker.js"
@@ -14,6 +15,7 @@ export type {
   Backend,
   CaptureSpec,
   Diagnosis,
+  Engine,
   JobFile,
   JobNetwork,
   JobResult,
@@ -51,11 +53,19 @@ export type RuntimeOptions = {
   config: ForkCyberRuntimeContract.Config
   backend?: ForkCyberRuntimeContract.Backend
   fake?: ForkCyberRuntimeFake.FakeOptions
+  // Rootless Podman scoped networking is opt-in until the CI spike proves it. The default refusal is the honest state.
+  podmanScoped?: boolean
 }
 
-// A fake backend must be selected explicitly; Docker remains the default.
+// A fake backend must be selected explicitly. Otherwise the managed configuration chooses the engine; a job
+// configuration without a backend keeps the historical Docker default, including legacy opencyber-kali.jsonc.
 export function make(options: RuntimeOptions): Runtime {
-  return options.backend === "fake"
-    ? ForkCyberRuntimeFake.make(options.store, options.profile, options.config, options.fake)
+  if (options.backend === "fake")
+    return ForkCyberRuntimeFake.make(options.store, options.profile, options.config, options.fake)
+  const engine = options.backend ?? options.config.backend ?? "docker"
+  return engine === "podman"
+    ? ForkCyberRuntimePodman.make(options.store, options.profile, options.config, {
+        scoped: options.podmanScoped,
+      })
     : ForkCyberRuntimeDocker.make(options.store, options.profile, options.config)
 }
