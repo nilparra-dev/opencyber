@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { Effect, Exit, Fiber, Schema } from "effect"
 import path from "node:path"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
+import { ForkCyberRuntimeDocker } from "@opencode/core/fork-cyber/runtime/docker"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { tmpdirScoped } from "../fixture/tmpdir"
 
@@ -231,6 +232,17 @@ test("fake runtime refuses shutdown while a job is active and clears idle state 
       }),
     ),
   ))
+
+test("a vanished environment is a failed job, not a command exit", () => {
+  expect(
+    ForkCyberRuntimeDocker.environmentGone(Buffer.from("Error response from daemon: No such container: abc")),
+  ).toBe(true)
+  expect(
+    ForkCyberRuntimeDocker.environmentGone(Buffer.from("Error response from daemon: Container abc is not running")),
+  ).toBe(true)
+  expect(ForkCyberRuntimeDocker.environmentGone(Buffer.from("permission denied"))).toBe(false)
+  expect(ForkCyberRuntimeDocker.environmentGone(Buffer.from(""))).toBe(false)
+})
 
 test("manager returns the Docker runtime by default and selects the fake backend explicitly", () =>
   Effect.runPromise(
