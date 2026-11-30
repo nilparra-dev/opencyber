@@ -39,6 +39,7 @@ const declared: Readonly<Record<string, Declaration>> = {
   cyber_local_validation: "R2",
   cyber_report: "R0",
   cyber_services: { procedures: "R0", scan: "R1", version: "R1", udp_top: "R1", probe: "R1" },
+  cyber_surface_map: { ingest: "R0", list: "R0", get: "R0", gaps: "R0", report: "R0" },
   cyber_surface: {
     procedures: "R0",
     import: "R0",

@@ -34,6 +34,7 @@ const read = [
   "cyber_capabilities",
   "cyber_credentials",
   "cyber_report",
+  "cyber_surface_map",
 ]
 const observe = [
   ...read,

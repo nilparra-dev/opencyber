@@ -20,6 +20,7 @@ import { ForkCyberStore } from "../fork-cyber/store.js"
 import { ForkCyberAnalysisTools } from "../fork-cyber/tools/analysis.js"
 import { ForkCyberGovernanceTools } from "../fork-cyber/tools/governance.js"
 import { ForkCyberNetworkTools } from "../fork-cyber/tools/network.js"
+import { ForkCyberSurfaceMapTools } from "../fork-cyber/tools/surface-map.js"
 import { ForkCyberToolHooks } from "../fork-cyber/tools/hooks.js"
 import { ForkCyberToolRuntime } from "../fork-cyber/tools/runtime.js"
 import { ForkCyberWebTools } from "../fork-cyber/tools/web.js"
@@ -132,6 +133,7 @@ export const Plugin = define({
     yield* ForkCyberWebTools.register(runtime)
     yield* ForkCyberNetworkTools.register(runtime)
     yield* ForkCyberAnalysisTools.register(runtime)
+    yield* ForkCyberSurfaceMapTools.register(runtime)
     yield* ForkCyberToolHooks.register(runtime)
   }),
 })
