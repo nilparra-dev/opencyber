@@ -611,7 +611,7 @@ podmanTest("the real Podman backend runs the daemonless none lifecycle, evidence
         expect(yield* runtime.status(owner)).toEqual([])
 
         const job = yield* runtime
-          .run({ ...assessment, owner }, { argv: ["sleep", "30"] })
+          .run({ ...assessment, owner }, { argv: ["sleep", "60"] })
           .pipe(Effect.forkChild({ startImmediately: true }))
         yield* Effect.gen(function* () {
           while (!(yield* runtime.status(owner)).some((item) => item.kind === "environment" && item.running))

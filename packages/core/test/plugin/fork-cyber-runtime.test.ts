@@ -284,7 +284,7 @@ const conformance = (runtime: ForkCyberKali.Runtime, store: ForkCyberKali.Store,
     expect(yield* runtime.status(owners.owner)).toEqual([])
 
     const job = yield* runtime
-      .run({ ...assessment, owner: owners.owner }, { argv: ["sh", "-c", "sleep 30"] })
+      .run({ ...assessment, owner: owners.owner }, { argv: ["sh", "-c", "sleep 60"] })
       .pipe(Effect.forkChild({ startImmediately: true }))
     yield* waitForRunning(runtime, owners.owner)
     const early = yield* Effect.exit(Fiber.await(job).pipe(Effect.timeout("1 second")))
