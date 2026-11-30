@@ -37,7 +37,9 @@ const wslUserFlag = () =>
 
 const wslRootfsFlag = () =>
   Flag.String("wsl-rootfs").pipe(
-    Flag.withDescription("Signed rootfs tarball (.tar or .tar.gz) to import; required for --backend wsl"),
+    Flag.withDescription(
+      "Rootfs tarball (.tar or .tar.gz) to import; required for a first --backend wsl install. Add --wsl-signature/--wsl-certificate to verify a signed bundle",
+    ),
     Flag.optional,
   )
 

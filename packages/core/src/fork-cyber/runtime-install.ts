@@ -165,6 +165,21 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         }
       : undefined
 
+  const existing = yield* ForkCyberRuntimeConfig.load(options.directory)
+  const existingWsl = existing.status === "ready" ? existing.config.wsl : undefined
+  const sameWsl =
+    backend !== "wsl" ||
+    ((existingWsl?.distro ?? ForkCyberRuntimeWsl.DEFAULT_DISTRO) === settings!.distro &&
+      (existingWsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER) === settings!.user)
+  // A managed installation of the same distro can repair or update its image without importing the distro again.
+  // A first install, or a configured distro that no longer exists, still needs the rootfs.
+  const reuseWsl =
+    backend === "wsl" &&
+    existing.status === "ready" &&
+    existing.managed &&
+    existing.config.backend === "wsl" &&
+    sameWsl
+
   if (backend === "wsl") {
     if (settings!.user === "root")
       return yield* Effect.fail(
@@ -178,19 +193,19 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       return yield* Effect.fail(
         new Error("Refusing --wsl-user: use letters, digits, underscore or hyphen. The configuration was not changed."),
       )
-    if (options.wsl?.rootfs === undefined)
+    if (!reuseWsl && options.wsl?.rootfs === undefined)
       return yield* Effect.fail(
-        new Error("The WSL2 backend requires --wsl-rootfs <tar|tar.gz>. The configuration was not changed."),
+        new Error("The WSL2 backend requires --wsl-rootfs <tar|tar.gz> for a first install. The configuration was not changed."),
       )
-    if (options.wsl.sha256 === undefined)
+    if (!reuseWsl && options.wsl?.sha256 === undefined)
       return yield* Effect.fail(
-        new Error("The WSL2 backend requires --wsl-sha256 <64 hex characters>. The configuration was not changed."),
+        new Error("The WSL2 backend requires --wsl-sha256 <64 hex characters> for a first install. The configuration was not changed."),
       )
-    if (!SHA256.test(options.wsl.sha256))
+    if (options.wsl?.sha256 !== undefined && !SHA256.test(options.wsl.sha256))
       return yield* Effect.fail(
         new Error("Refusing --wsl-sha256: expected 64 hex characters. The configuration was not changed."),
       )
-    if ((options.wsl.signature === undefined) !== (options.wsl.certificate === undefined))
+    if ((options.wsl?.signature === undefined) !== (options.wsl?.certificate === undefined))
       return yield* Effect.fail(
         new Error(
           "A detached rootfs signature requires both --wsl-signature and --wsl-certificate. The configuration was not changed.",
@@ -198,7 +213,10 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       )
   }
 
-  if (backend === "wsl") yield* verifyRootfs(options, verifyBlob)
+  // A supplied rootfs is verified before any WSL control call or import, including on an update. A reused
+  // managed distro may omit it.
+  if (backend === "wsl" && options.wsl?.rootfs !== undefined && options.wsl.sha256 !== undefined)
+    yield* verifyRootfs(options, verifyBlob)
 
   const command =
     backend === "wsl"
@@ -206,13 +224,6 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       : backend === "podman"
         ? (options.podman ?? ForkCyberRuntimeProbe.podman)
         : (options.docker ?? ForkCyberRuntimeProbe.docker)
-  const existing = yield* ForkCyberRuntimeConfig.load(options.directory)
-  const existingWsl = existing.status === "ready" ? existing.config.wsl : undefined
-  const sameWsl =
-    backend !== "wsl" ||
-    ((existingWsl?.distro ?? ForkCyberRuntimeWsl.DEFAULT_DISTRO) === settings!.distro &&
-      (existingWsl?.user ?? ForkCyberRuntimeWsl.DEFAULT_USER) === settings!.user)
-
   // A configured Podman or WSL2 backend that is missing is a hard error. It never becomes a Docker installation.
   if (backend === "podman") {
     const info = yield* command(["info", "--format", "json"]).pipe(Effect.result)
@@ -308,31 +319,41 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
             ". The rootfs was not imported and the configuration was not changed.",
         ),
       )
-    if (present.success)
+    if (present.success && !reuseWsl)
       return yield* Effect.fail(
         new Error(
           "Refusing to import " +
             settings!.distro +
-            ": the distro already exists. OpenCyber never overwrites or unregisters an existing distro. Remove it yourself or use a different --wsl-distro. The configuration was not changed.",
+            ": the distro already exists. OpenCyber never overwrites or unregisters an unmanaged distro. Remove it yourself or use a different --wsl-distro. The configuration was not changed.",
         ),
       )
-    const rootfs = path.resolve(options.wsl!.rootfs!)
-    importDirectory = path.join(options.directory, "wsl", settings!.distro)
-    yield* Effect.tryPromise(() => mkdir(importDirectory!, { recursive: true, mode: 0o700 }))
-    yield* ForkCyberRuntimeWsl.importRootfs({
-      distro: settings!.distro,
-      directory: importDirectory,
-      rootfs,
-      control,
-    }).pipe(
-      Effect.mapError(
-        (error) =>
+    if (!present.success) {
+      if (options.wsl?.rootfs === undefined || options.wsl.sha256 === undefined)
+        return yield* Effect.fail(
           new Error(
-            error.message + ". The configuration was not changed and no distro was imported.",
+            "The managed WSL2 distro " +
+              settings!.distro +
+              " is missing. Pass --wsl-rootfs <tar|tar.gz> and --wsl-sha256 <64 hex characters> to import it. The configuration was not changed.",
           ),
-      ),
-    )
-    imported = true
+        )
+      const rootfs = path.resolve(options.wsl.rootfs)
+      importDirectory = path.join(options.directory, "wsl", settings!.distro)
+      yield* Effect.tryPromise(() => mkdir(importDirectory!, { recursive: true, mode: 0o700 }))
+      yield* ForkCyberRuntimeWsl.importRootfs({
+        distro: settings!.distro,
+        directory: importDirectory,
+        rootfs,
+        control,
+      }).pipe(
+        Effect.mapError(
+          (error) =>
+            new Error(
+              error.message + ". The configuration was not changed and no distro was imported.",
+            ),
+        ),
+      )
+      imported = true
+    }
   }
 
   const provision = Effect.gen(function* () {

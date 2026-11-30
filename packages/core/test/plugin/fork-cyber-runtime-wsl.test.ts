@@ -616,6 +616,27 @@ test("the installer imports with --import, proves rootless Podman and records th
         verifyBlob: verifyBlobProbe().verifyBlob,
       })
       expect(again.changed).toBe(false)
+
+      // An update reuses the managed distro: no import, no rootfs, but a new verified image.
+      const nextDigest = "sha256:" + "c".repeat(64)
+      const nextReference = reference.slice(0, reference.lastIndexOf("@") + 1) + nextDigest
+      const updateProbe = wslProbe({
+        image: { stdout: JSON.stringify([{ Id: bareImageId, RepoDigests: [nextReference] }]) },
+      })
+      const updated = yield* ForkCyberRuntimeInstall.install({
+        directory: tmp.path,
+        reference: nextReference,
+        backend: "wsl",
+        wsl: { distro, user, command: updateProbe.probes },
+        verify: verifyProbe().verify,
+        verifyBlob: verifyBlobProbe().verifyBlob,
+      })
+      expect(updated).toMatchObject({ changed: true, backend: "wsl", digest: nextDigest })
+      expect(updateProbe.calls.control.some((args) => args[0] === "--import")).toBe(false)
+      expect(JSON.parse(yield* read(path.join(tmp.path, "opencyber-runtime.jsonc"))).image).toMatchObject({
+        reference: nextReference,
+        digest: nextDigest,
+      })
     }),
   ))
 

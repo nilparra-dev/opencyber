@@ -194,12 +194,14 @@ The installer:
 1. validates the reference, distro, user, rootfs path and 64-hex digest;
 2. computes the rootfs SHA-256 and refuses on a mismatch;
 3. verifies the detached signature, when supplied, with the workflow identity and issuer below;
-4. refuses an existing distro name instead of overwriting or unregistering it;
+4. refuses an existing distro name that has no matching managed configuration instead of overwriting or unregistering it; a matching managed distro is reused;
 5. runs `wsl.exe --import <distro> <config-dir>\wsl\<distro> <rootfs> --version 2`; it never runs `--set-default`;
 6. runs `podman info` as the requested user and refuses a rootful Podman or a missing user;
 7. verifies the image signature, pulls the digest-pinned image through WSL2 Podman, records the image ID and writes the configuration.
 
-A digest or signature refusal happens before the import directory is created and before any configuration write. If a later step fails after the import, the installer unregisters the distro it just created and reports that in the error. It never unregisters a distro it did not create.
+A digest mismatch or an invalid detached signature is refused before the import directory is created and before any configuration write. Without --wsl-signature, the installer verifies only the operator-supplied SHA-256; it does not establish who published the tarball. If a later step fails after the import, the installer unregisters the distro it just created and reports that in the error. It never unregisters a distro it did not create.
+
+When a managed configuration for the same distro and user already exists, `install` updates or repairs the image without importing the distro again: the rootfs flags are optional, an existing image is reused, and a missing image is verified and pulled. A configured distro that is missing still requires the rootfs flags.
 
 ### Command boundary
 
