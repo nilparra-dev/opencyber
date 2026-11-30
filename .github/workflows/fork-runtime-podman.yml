@@ -113,7 +113,8 @@ jobs:
             *) image_id="sha256:$image_id" ;;
           esac
           echo "OPENCYBER_TEST_KALI_IMAGE=$image_id" >> "$GITHUB_ENV"
-          podman image inspect "$image_id" --format '{{.Id}}'
+          # Podman accepts its bare ID; keep the canonical form only in the test environment.
+          podman image inspect "${image_id#sha256:}" --format '{{.Id}}'
 
       - name: Attempt the rootless nftables guard spike
         id: scoped
@@ -126,8 +127,8 @@ jobs:
             if podman exec "$guard" nft add table inet opencyber &&
                podman exec "$guard" nft 'add chain inet opencyber out { type filter hook output priority 0; policy drop; }' &&
                podman exec "$guard" nft 'add rule inet opencyber out ip daddr 192.0.2.10 tcp dport 8000 accept' &&
-               podman run --rm --network "container:$guard" --add-host target:192.0.2.10 --entrypoint /bin/cat "$image" /etc/hosts |
-                 grep -q 'target:192.0.2.10'; then
+               podman run --rm --network "container:$guard" --add-host target:192.0.2.10 --entrypoint /bin/sh "$image" -c 'cat /etc/hosts' |
+                 grep -Eq '192\.0\.2\.10[[:space:]]+target'; then
               proven=true
             fi
           fi
