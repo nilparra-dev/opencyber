@@ -69,8 +69,9 @@ export function make(
       (item) => (includeLock || item.kind !== "lock") && (execution === undefined || item.execution === execution),
     )
     const order = (kind: string | undefined) => (kind === "lock" ? 2 : kind === "guard" ? 1 : 0)
+    // Removal is idempotent: another client or the job finalizer can remove the same container between status and rm.
     for (const container of containers.toSorted((a, b) => order(a.kind) - order(b.kind)))
-      yield* command(["rm", "-f", container.id])
+      yield* command(["rm", "-f", container.id], undefined, 30000, undefined, true)
     return { removed: containers.map((item) => item.id), evidence_preserved: true as const }
   })
   const run = <Capture = never>(
@@ -263,6 +264,10 @@ export function make(
             )
             if (result.code === 124 || result.code === 137)
               return yield* Effect.fail(new Error(`Command timed out or was killed (exit ${result.code})`))
+            // Cleanup or another client can remove the environment before the exec starts. That is a failed job, not
+            // a command that ran and returned this exit code.
+            if (result.code !== 0 && environmentGone(result.stderr))
+              return yield* Effect.fail(new Error(`Kali environment ended during the job (exit ${result.code})`))
             const artifacts = yield* Effect.forEach(input.outputs ?? [], (file) =>
               Effect.gen(function* () {
                 const output = yield* command(["exec", environment, "python3", "-I", "-c", OUTPUT, file])
@@ -357,7 +362,13 @@ export function make(
         })
         // A failed evidence write must still release the admission lock. Failed cleanup remains visible.
         return yield* operation.pipe(
-          Effect.ensuring(cleanup(owner, false, id).pipe(Effect.andThen(command(["rm", "-f", lock])), Effect.orDie)),
+          Effect.ensuring(
+            cleanup(owner, false, id).pipe(
+              // The test client or another manager can remove the lock first; removal is idempotent.
+              Effect.andThen(command(["rm", "-f", lock], undefined, 30000, undefined, true)),
+              Effect.orDie,
+            ),
+          ),
         )
       }),
     )
@@ -488,6 +499,11 @@ function createArgs(
     // The daemon also expires the environment if the host process dies mid-job.
     String(Math.ceil(timeout / 1000) + 120),
   ]
+}
+
+// Docker reports a missing or stopped container on stderr with exit 1. The job did not finish its command.
+export function environmentGone(stderr: Buffer): boolean {
+  return /Error response from daemon:.*(?:No such container|is not running)|No such container:/i.test(stderr.toString())
 }
 
 const INPUTS = `import os,json,sys,base64
