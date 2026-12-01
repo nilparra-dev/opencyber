@@ -21,8 +21,19 @@ json.dump(result,sys.stdout)
 `
 
 export function policy(manifest: ForkCyberScope.Manifest, addresses: Addresses, resolvers: readonly string[] = []) {
-  const budget = manifest.rules_of_engagement.network
+  const budget = manifest.rules_of_engagement.network ?? (manifest.unrestricted ? ForkCyberScope.FreeNetwork : undefined)
   if (!budget) throw new Error("Scoped Kali networking requires explicit network budgets in the engagement")
+  // Free mode still uses a per-job byte quota, but it has no destination, service or resolver policy.
+  if (manifest.unrestricted)
+    return `table inet opencyber {
+    quota traffic { over ${budget.bytes_per_job} bytes; }
+    chain output {
+      type filter hook output priority -150; policy accept;
+      quota name traffic counter drop
+    }
+    chain input { type filter hook input priority 0; policy accept; }
+    chain forward { type filter hook forward priority 0; policy accept; }
+  }`
   const resolve = (values: readonly string[]) =>
     values.flatMap((value) => {
       const host = ForkCyberScope.normalize(value)

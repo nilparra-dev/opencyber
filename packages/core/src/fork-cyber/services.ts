@@ -117,7 +117,7 @@ export const run = Effect.fn("ForkCyberServices.run")(function* (
   input: Exclude<Action, Probe>,
 ) {
   const role = assessment.agent
-  if (!ForkCyberRoles.allowed(role, "cyber_services"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(role, "cyber_services"))
     return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_services`))
   if (input.action === "procedures") return procedures
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
@@ -138,7 +138,10 @@ export const run = Effect.fn("ForkCyberServices.run")(function* (
   yield* Effect.try(() => {
     if (config.network.kind !== "scoped") throw new Error("TCP scans require a scoped Kali network")
     if (assessment.manifest.derived) throw new Error("TCP scans require explicit engagement scope")
-    if (assessment.manifest.scope.excluded.some((entry) => matches(host, entry)))
+    if (
+      !assessment.manifest.unrestricted &&
+      assessment.manifest.scope.excluded.some((entry) => matches(host, entry))
+    )
       throw new Error("TCP destination is excluded")
     ports.forEach((port) => ForkCyberScope.authorize(assessment.manifest, host, "tcp", port))
     if (isIP(host) && (isIP(host) === 6) !== (input.family === "ipv6"))
@@ -227,14 +230,17 @@ export const probe = Effect.fn("ForkCyberServices.probe")(function* (
   assessment: Assessment,
   input: Probe,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_services"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_services"))
     return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_services`))
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
   const host = ForkCyberScope.normalize(input.host)
   yield* Effect.try(() => {
     if (config.network.kind !== "scoped") throw new Error("Service probes require a scoped Kali network")
     if (assessment.manifest.derived) throw new Error("Service probes require explicit engagement scope")
-    if (assessment.manifest.scope.excluded.some((entry) => matches(host, entry)))
+    if (
+      !assessment.manifest.unrestricted &&
+      assessment.manifest.scope.excluded.some((entry) => matches(host, entry))
+    )
       throw new Error("TCP destination is excluded")
     ForkCyberScope.authorize(assessment.manifest, host, "tcp", input.port)
     if (isIP(host) && (isIP(host) === 6) !== (input.family === "ipv6"))

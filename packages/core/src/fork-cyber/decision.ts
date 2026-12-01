@@ -7,8 +7,9 @@ import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberScope } from "./scope.js"
 
-// Risk classes from docs/cyber/toolset.md (R-2). R3 is never declared. R2 is reachable only in assessment mode,
-// and only for actions the engagement declares; each use then waits for an operator approval (OC-401).
+// Risk classes from docs/cyber/toolset.md (R-2). No tool declares R3, but free mode allows every class. R2 is
+// reachable only in assessment mode, and only for actions the engagement declares; each use then waits for an
+// operator approval (OC-401). Free mode skips the declaration and approval gates.
 export const Risk = Schema.Literals(["R0", "R1", "R2", "R3"])
 export type Risk = typeof Risk.Type
 
@@ -85,6 +86,7 @@ const ceilings: Record<ForkCyberPolicy.Mode, readonly Risk[]> = {
   development: ["R0", "R1"],
   review: ["R0"],
   assessment: ["R0", "R1", "R2"],
+  free: ["R0", "R1", "R2", "R3"],
 }
 
 const Discriminator = Schema.Struct({
@@ -101,6 +103,7 @@ const order: Record<Risk, number> = { R0: 0, R1: 1, R2: 2, R3: 3 }
 
 // A risk class is permitted when the mode allows it and the phase's own ceiling reaches it (R-4).
 export function permits(mode: ForkCyberPolicy.Mode, agent: string, risk: Risk) {
+  if (mode === "free") return true
   if (!ceilings[mode].includes(risk)) return false
   const limit = ForkCyberRoles.ceiling(agent)
   if (limit === undefined) return true
@@ -141,6 +144,7 @@ export function decide(request: {
   input: unknown
   declared?: readonly string[]
 }): Verdict {
+  if (request.mode === "free") return { decision: "allow", reason: "allowed" }
   if (!ForkCyberPolicy.allowed(request.mode, request.agent, request.tool))
     return { decision: "deny", reason: "outside_role_or_mode" }
   const governed = declaration(request.tool)

@@ -62,6 +62,8 @@ test("assessment launcher overrides target configuration before child startup an
   expect(cyberProfile(temporary.path, {}).OPENCYBER_MODE).toBe("assessment")
   expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "assessment" }).OPENCYBER_MODE).toBe("assessment")
   expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "development" }).OPENCYBER_MODE).toBe("development")
+  expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "free" }).OPENCYBER_MODE).toBe("free")
+  expect(cyberProfile(temporary.path, {}, "free").OPENCYBER_MODE).toBe("free")
   expect(() => cyberProfile(temporary.path, { OPENCYBER_MODE: "unknown" })).toThrow("Invalid")
   const child = Bun.spawn(
     [

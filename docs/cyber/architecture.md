@@ -28,7 +28,7 @@ A normal OpenCode session goes prompt, server, `Session.prompt`, inbox, runner. 
 
 A cyber session adds this on top:
 
-- The mode (`development`, `review` or `assessment`) is chosen before the process starts.
+- The mode (`development`, `review`, `assessment` or the opt-in `free`) is chosen before the process starts. Free mode is documented in [free-mode.md](free-mode.md).
 - The engagement, its scope and its rules of engagement go into the context.
 - The tool catalog is filtered by role and risk ceiling.
 - Each call passes the `execute.before` gate, gets a decision, asks for R2 approval if needed, and is captured.

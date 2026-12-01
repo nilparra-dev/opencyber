@@ -32,6 +32,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Storage](storage.md) | Evidence archive, schema migrations, export and purge |
 | [Coordination](coordination.md) | Durable tasks, hypotheses, coverage and role permissions |
 | [Approvals](approval.md) | R2 actions, operator prompts and refusal reasons |
+| [Free mode](free-mode.md) | The opt-in operator mode that removes scope, role, permission and instruction gates |
 | [Credentials](credentials.md) | Brokered labels and credential custody |
 | [Network](network.md) | Destinations, exclusions, rates, byte budgets, per-engagement network, runtime SSRF callback and browser CDP isolation |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |

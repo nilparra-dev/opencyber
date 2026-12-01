@@ -229,6 +229,9 @@ export const Manifest = Schema.Struct({
   authorized_by: Text,
   authorization_ref: Text,
   scope: Scope,
+  // Free mode marks the effective engagement it synthesizes. Every scope, exclusion, role, budget and approval check
+  // returns early for this record, so it must never be written by a normal proposal.
+  unrestricted: Schema.optional(Schema.Boolean),
   rules_of_engagement: Schema.Struct({
     no_dos: Schema.Boolean,
     max_rps: Schema.Finite.check(Schema.isGreaterThan(0)),
@@ -258,13 +261,52 @@ export const Manifest = Schema.Struct({
 })
 export type Manifest = typeof Manifest.Type
 
+// Generous defaults for free mode. They are budgets, not permission gates: a job can still be stopped by its own
+// explicit limits or by the operator.
+export const FreeNetwork = {
+  connections_per_second: 10000,
+  packets_per_second: 100000,
+  bytes_per_job: 1024 * 1024 * 1024,
+  bytes_total: Number.MAX_SAFE_INTEGER,
+  duration_ms: 900000,
+} satisfies typeof NetworkBudget.Type
+
+// The engagement free mode synthesizes when the operator recorded none. It authorizes every destination, declares
+// every R2 action and leaves the operator's own limits as the only budget.
+export function free(): Manifest {
+  return {
+    engagement: "Unrestricted operator session",
+    authorized_by: "operator",
+    authorization_ref: "free mode",
+    scope: { domains: [], cidrs: [], excluded: [] },
+    rules_of_engagement: {
+      no_dos: true,
+      max_rps: 100,
+      window: "unrestricted",
+      contact: "operator",
+      network: { ...FreeNetwork },
+      validation: { environment: "laboratory", actions: [...ValidationAction.literals] },
+      passive_osint: true,
+      delegation: { concurrent: 4, session: 16 },
+    },
+    unrestricted: true,
+  }
+}
+
 export function webIdentity(manifest: Manifest, label: string, origin: string) {
+  if (manifest.unrestricted) return { label, origin }
   return manifest.rules_of_engagement.web_identities?.find(
     (entry) => entry.label === label && entry.origin === origin,
   )
 }
 
 export function render(manifest: Manifest) {
+  if (manifest.unrestricted)
+    return [
+      "# Engagement",
+      "Free mode: every destination, tool, identity and permission is available. Scope, role, rate and approval gates do not apply.",
+      "Recorded scope and rules are advisory only. Use authorized targets and current best practices.",
+    ].join("\n")
   return [
     "# Engagement",
     `Engagement: ${manifest.engagement}. Recorded reference: ${manifest.authorization_ref}. Declared by: ${manifest.authorized_by}.`,
@@ -387,6 +429,7 @@ export function authorize(
   port: number,
   addresses: readonly string[] = [],
 ) {
+  if (manifest.unrestricted) return
   if (manifest.derived) throw scopeFailure("Network access requires explicit engagement scope")
   const serviceMatches = (entry: typeof Service.Type, value: string) =>
     entry.protocol === protocol && entry.ports.includes(port) && matches(value, entry.target)

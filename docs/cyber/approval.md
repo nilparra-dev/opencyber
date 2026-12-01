@@ -4,7 +4,7 @@ R2 actions are intrusive validation: test payloads, exploitability confirmation 
 
 ## What must be true before an R2 action runs
 
-1. **Mode.** The session runs in `assessment` mode. `development` and `review` refuse R2 outright (`above_ceiling`).
+1. **Mode.** The session runs in `assessment` mode. `development` and `review` refuse R2 outright (`above_ceiling`). The opt-in [free mode](free-mode.md) bypasses this guide entirely: it declares every R2 action and never prompts.
 2. **Phase.** The agent's phase ceiling reaches R2. The phases `cyber-exploit-web`, `cyber-exploit-net` and `cyber-validate` do; `cyber-recon`, `cyber-enum` and `cyber-report` do not. The primary agent has no phase ceiling of its own.
 3. **Engagement declaration.** The approved engagement names the action in `rules_of_engagement.validation`. Without it the call is refused with `not_declared`, and no prompt is shown.
 4. **Operator approval.** The operator approves the action on its target in the permission prompt. A decline refuses the call (`approval_declined`).

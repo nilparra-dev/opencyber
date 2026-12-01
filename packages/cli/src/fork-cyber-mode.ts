@@ -1,20 +1,23 @@
-export type Mode = "development" | "review" | "assessment"
+export type Mode = "development" | "review" | "assessment" | "free"
 
-// fork: the published cyber build starts hardened (ADR-01). `--dev` and an explicit
+// fork: the published cyber build starts hardened (ADR-01). `--dev`, `--free` and an explicit
 // OPENCYBER_MODE keep ordinary OpenCode behavior, and so do other build channels.
-export function select(input: { channel: string; env: NodeJS.ProcessEnv; dev: boolean }): Mode {
+export function select(input: { channel: string; env: NodeJS.ProcessEnv; dev: boolean; free?: boolean }): Mode {
+  if (input.free) return "free"
   if (input.dev) return "development"
   if (input.env.OPENCYBER_MODE !== undefined) return input.env.OPENCYBER_MODE as Mode
   return input.channel === "cyber" ? "assessment" : "development"
 }
 
-// Runs before application modules resolve the policy. `--dev` also forces a private server:
+// Runs before application modules resolve the policy. `--dev` and `--free` also force a private server:
 // a shared background service keeps the mode it was started with.
 export function prepare(input: { argv: readonly string[]; env: NodeJS.ProcessEnv; channel: string }) {
   const dev = input.argv.includes("--dev")
-  const argv = dev ? input.argv.filter((argument) => argument !== "--dev") : [...input.argv]
-  input.env.OPENCYBER_MODE = select({ channel: input.channel, env: input.env, dev })
-  if (dev && !argv.includes("--standalone") && !argv.some(isServer) && !local.has(command(argv) ?? ""))
+  // The service environment can select free mode too; an inherited free value must not connect to a hardened server.
+  const free = input.argv.includes("--free") || input.env.OPENCYBER_MODE === "free"
+  const argv = input.argv.filter((argument) => argument !== "--dev" && argument !== "--free")
+  input.env.OPENCYBER_MODE = select({ channel: input.channel, env: input.env, dev, free })
+  if ((dev || free) && !argv.includes("--standalone") && !argv.some(isServer) && !local.has(command(argv) ?? ""))
     argv.push("--standalone")
   return argv
 }

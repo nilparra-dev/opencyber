@@ -15,6 +15,7 @@ import { ForkCyberFindingRetest } from "../finding-retest.js"
 import { ForkCyberFindings } from "../findings.js"
 import { ForkCyberLanguage } from "../language.js"
 import { ForkCyberNotes } from "../notes.js"
+import { ForkCyberPolicy } from "../policy.js"
 import { ForkCyberRedaction } from "../redaction.js"
 import { ForkCyberReportExport } from "../report-export.js"
 import { ForkCyberRoles } from "../roles.js"
@@ -61,6 +62,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 ]
                 // Match the request catalog's wholly-disabled rule; resource checks still happen at execution.
                 const permitted = (action: string) => {
+                  if (cyberMode === "free") return true
                   const rule = rules.findLast((rule) => Wildcard.match(action, rule.action))
                   return rule?.resource !== "*" || rule.effect !== "deny"
                 }
@@ -162,7 +164,10 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 }
               }
               const ownerID = yield* topLevel(context.sessionID)
-              if (ownerID !== context.sessionID || ForkCyberRoles.tools(context.agent))
+              if (
+                cyberMode !== "free" &&
+                (ownerID !== context.sessionID || ForkCyberRoles.tools(context.agent))
+              )
                 return yield* new Tool.Error({
                   message: "Only the top-level operator session can change engagement scope.",
                 })
@@ -180,7 +185,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 agent: context.agent,
                 source: { type: "tool", messageID: context.messageID, id: context.id },
               })
-              if (cyberMode !== "development")
+              if (!ForkCyberPolicy.unrestricted(cyberMode))
                 return {
                   content: JSON.stringify({
                     owner: context.sessionID,
@@ -212,7 +217,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         writes
           .withPermit(
             Effect.gen(function* () {
-              if (context.agent === "cyber-report" && input.append !== undefined)
+              if (cyberMode !== "free" && context.agent === "cyber-report" && input.append !== undefined)
                 return yield* new Tool.Error({ message: "The reporting agent can only read notes." })
               const ownerID = yield* topLevel(context.sessionID)
               yield* loadNotes(ownerID)
@@ -389,15 +394,19 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
           if (input.write) {
-            if (context.agent === "cyber-report")
+            if (cyberMode !== "free" && context.agent === "cyber-report")
               return yield* new Tool.Error({ message: "The reporting agent can only read findings." })
-            if (context.agent === "cyber-critic")
+            if (cyberMode !== "free" && context.agent === "cyber-critic")
               return yield* new Tool.Error({
                 message: "The critic agent can only read findings; record a verdict with cyber_critic.",
               })
             // Observation lanes bind delegated workers; the primary confirms under the
             // store's validation-evidence gates regardless of its claimed phase.
-            if (ForkCyberRoles.observeOnly(context.agent) && input.write.status === "confirmed")
+            if (
+              cyberMode !== "free" &&
+              ForkCyberRoles.observeOnly(context.agent) &&
+              input.write.status === "confirmed"
+            )
               return yield* new Tool.Error({
                 message: "Observation roles may record candidates or discard findings, but cannot confirm them.",
               })

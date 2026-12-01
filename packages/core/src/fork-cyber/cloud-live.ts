@@ -463,7 +463,7 @@ const inScope = (
       try: () => ForkCyberScope.authorize(manifest, request.host, "tcp", request.port),
       catch: (error) => (error instanceof ForkCyberDiagnostics.Failure ? error : new Error(String(error))),
     })
-  if (manifest.scope.resources?.includes(request.target)) return Effect.void
+  if (manifest.unrestricted || manifest.scope.resources?.includes(request.target)) return Effect.void
   return Effect.fail(failure("scope", "The target is outside scope.resources.", "Declare the target in the recorded scope."))
 }
 

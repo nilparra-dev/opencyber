@@ -163,7 +163,7 @@ export const run = Effect.fn(function* (
       }),
     )
   }
-  if (!assessment.manifest.scope.resources?.includes(input.resource))
+  if (!assessment.manifest.unrestricted && !assessment.manifest.scope.resources?.includes(input.resource))
     return yield* Effect.fail(new Error("Cloud resource is outside scope.resources"))
   if (input.action === "policy") {
     const raw = yield* store.readArtifact(assessment.owner, input.artifact)

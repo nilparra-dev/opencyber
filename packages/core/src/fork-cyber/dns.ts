@@ -23,12 +23,13 @@ export const run = Effect.fn(function* (
 ) {
   const host = ForkCyberScope.normalize(input.host)
   if (
-    assessment.manifest.derived ||
-    assessment.manifest.scope.excluded.some((entry) => ForkCyberScope.matches(host, entry)) ||
-    ![
-      ...assessment.manifest.scope.domains,
-      ...(assessment.manifest.scope.services ?? []).map((entry) => entry.target),
-    ].some((entry) => ForkCyberScope.matches(host, entry))
+    !assessment.manifest.unrestricted &&
+    (assessment.manifest.derived ||
+      assessment.manifest.scope.excluded.some((entry) => ForkCyberScope.matches(host, entry)) ||
+      ![
+        ...assessment.manifest.scope.domains,
+        ...(assessment.manifest.scope.services ?? []).map((entry) => entry.target),
+      ].some((entry) => ForkCyberScope.matches(host, entry)))
   )
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({

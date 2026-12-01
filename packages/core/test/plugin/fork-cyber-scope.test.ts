@@ -153,6 +153,18 @@ describe("manifest scope", () => {
     expect(() => ForkCyberHttp.authorize(new URL("https://app.example.test:8443/api"), decoded)).toThrow()
   })
 
+  test("free mode authorizes every destination, service and web identity", () => {
+    const free = ForkCyberScope.free()
+    expect(Schema.is(ForkCyberScope.Manifest)(free)).toBe(true)
+    expect(() => ForkCyberScope.authorize(free, "anything.example.test", "tcp", 8443)).not.toThrow()
+    expect(() => ForkCyberHttp.authorize(new URL("https://anything.example.test:8443/path"), free)).not.toThrow()
+    expect(ForkCyberScope.webIdentity(free, "any", "https://anything.example.test")).toEqual({
+      label: "any",
+      origin: "https://anything.example.test",
+    })
+    expect(ForkCyberScope.render(free)).toContain("Free mode")
+  })
+
   test("an invalid typed target fails the whole manifest", () => {
     const input = manifest({ ...empty, targets: [{ type: "url", value: "https://user:secret@app.example.test" }] })
     expect(Option.isNone(Schema.decodeUnknownOption(ForkCyberScope.Manifest)(input))).toBe(true)

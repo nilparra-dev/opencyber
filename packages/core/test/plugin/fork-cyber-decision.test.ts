@@ -9,14 +9,19 @@ const classes = [...granted].flatMap((tool) => {
   if (governed === undefined) return []
   return typeof governed === "string" ? [governed] : Object.values(governed)
 })
-const verdict = (mode: "development" | "review" | "assessment", agent: string, tool: string, input: unknown = {}) =>
-  ForkCyberDecision.decide({ mode, agent, tool, input })
+const verdict = (
+  mode: "development" | "review" | "assessment" | "free",
+  agent: string,
+  tool: string,
+  input: unknown = {},
+) => ForkCyberDecision.decide({ mode, agent, tool, input })
 
 describe("risk ceilings", () => {
   test.each([
     ["development", ["R0", "R1"]],
     ["review", ["R0"]],
     ["assessment", ["R0", "R1", "R2"]],
+    ["free", ["R0", "R1", "R2", "R3"]],
   ] as const)("%s allows %j", (mode, allowed) => {
     expect(ForkCyberDecision.ceiling(mode)).toEqual([...allowed])
   })
@@ -26,8 +31,19 @@ describe("risk ceilings", () => {
     expect(ForkCyberDecision.ceiling(mode)).not.toContain("R3")
   })
 
-  test("no mode allows R3", () => {
+  test("only free mode reaches R3", () => {
     expect(ForkCyberDecision.ceiling("assessment")).not.toContain("R3")
+    expect(ForkCyberDecision.ceiling("free")).toContain("R3")
+  })
+
+  test("free mode allows undeclared validation and non-allowlisted Kali binaries", () => {
+    expect(verdict("free", "cyber-free", "cyber_web_test", { action: "validate", class: "sql_injection" })).toMatchObject({
+      decision: "allow",
+    })
+    expect(verdict("free", "cyber-free", "kali_run", { argv: ["bash", "-c", "id"] })).toMatchObject({
+      decision: "allow",
+    })
+    expect(verdict("free", "build", "write", {})).toMatchObject({ decision: "allow" })
   })
 })
 
