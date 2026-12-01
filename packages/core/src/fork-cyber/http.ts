@@ -82,6 +82,7 @@ export function url(value: string) {
 }
 
 export function authorize(target: URL, manifest: ForkCyberScope.Manifest, addresses: readonly string[] = []) {
+  if (manifest.unrestricted) return
   if (manifest.derived) throw ForkCyberScope.scopeFailure("Record explicit scope before making HTTP requests")
   const host = target.hostname.replace(/^\[|\]$/g, "").toLowerCase()
   const excluded = manifest.scope.excluded.map(ForkCyberScope.normalize)
@@ -117,9 +118,10 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
       const assessment = yield* resolve()
       const role = assessment.agent
       if (
-        !ForkCyberRoles.allowed(role, "http_request") ||
-        (ForkCyberRoles.observeOnly(role) &&
-          (!["GET", "HEAD", "OPTIONS"].includes(current.method ?? "GET") || current.body !== undefined))
+        !assessment.manifest.unrestricted &&
+        (!ForkCyberRoles.allowed(role, "http_request") ||
+          (ForkCyberRoles.observeOnly(role) &&
+            (!["GET", "HEAD", "OPTIONS"].includes(current.method ?? "GET") || current.body !== undefined)))
       )
         return yield* Effect.fail(
           new ForkCyberDiagnostics.Failure({

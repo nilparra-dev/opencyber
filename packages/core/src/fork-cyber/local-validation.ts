@@ -44,20 +44,22 @@ export const run = Effect.fn(function* (
   assessment: ForkCyberSurface.Assessment,
   input: typeof Action.Type,
 ) {
-  const role = yield* store.coordination.role(assessment)
-  if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_local_validation"))
-    return yield* Effect.fail(
-      new ForkCyberDiagnostics.Failure({
-        category: "capability",
-        operation: "cyber_local_validation",
-        message: "Local candidate reproduction requires a claimed cyber-validate task",
-        target_started: false,
-        effects: "not_started",
-        recovery:
-          "Claim a validation task in the primary session or delegate it, with a reviewed minimal fixture, synthetic inputs and a healthy control.",
-      }),
-    )
-  yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted) {
+    const role = yield* store.coordination.role(assessment)
+    if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_local_validation"))
+      return yield* Effect.fail(
+        new ForkCyberDiagnostics.Failure({
+          category: "capability",
+          operation: "cyber_local_validation",
+          message: "Local candidate reproduction requires a claimed cyber-validate task",
+          target_started: false,
+          effects: "not_started",
+          recovery:
+            "Claim a validation task in the primary session or delegate it, with a reviewed minimal fixture, synthetic inputs and a healthy control.",
+        }),
+      )
+    yield* store.coordination.requireClaim(assessment)
+  }
   const source = yield* store.readArtifact(assessment.owner, input.source)
   if (source.bytes.length > 128 * 1024)
     return yield* Effect.fail(new Error("The minimal JavaScript fixture exceeds 128 KiB"))

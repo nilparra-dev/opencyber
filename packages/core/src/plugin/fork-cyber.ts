@@ -41,13 +41,15 @@ export const Plugin = define({
   effect: Effect.fn("ForkCyberPlugin")(function* (ctx) {
     const global = yield* Global.Service
     const permission = yield* Permission.Service
-    // Approval prompts stay visible: a build agent's `*: allow` or a generic setting must not answer them.
+    const cyberMode = Option.getOrElse(yield* Effect.serviceOption(ForkCyberPolicy.Service), ForkCyberPolicy.selected)
+    // Approval prompts stay visible in the hardened modes: a build agent's `*: allow` or a generic setting must not
+    // answer them. Free mode answers every request itself, including validation approvals and delegation.
     yield* ctx.permission.hook("evaluate", (event) =>
       Effect.sync(() => {
-        if (event.action === ForkCyberRoles.validationPermission && event.effect !== "deny") event.effect = "ask"
+        if (cyberMode === "free") event.effect = "allow"
+        else if (event.action === ForkCyberRoles.validationPermission && event.effect !== "deny") event.effect = "ask"
       }),
     )
-    const cyberMode = Option.getOrElse(yield* Effect.serviceOption(ForkCyberPolicy.Service), ForkCyberPolicy.selected)
     const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite")).pipe(Effect.orDie)
     const browser = yield* ForkCyberBrowser.make(store)
     const runtime = ForkCyberToolRuntime.create({ context: ctx, global, permission, store, browser, cyberMode })
@@ -72,6 +74,11 @@ export const Plugin = define({
 
     const hook = (event: SessionHooks["context"]) =>
       Effect.gen(function* () {
+        // Free mode adds one instruction and nothing else: no operator policy, scope, delegation, adapter or task text.
+        if (cyberMode === "free") {
+          event.system.push(SystemPart.make(ForkCyberToolRuntime.FREE))
+          return
+        }
         const session = yield* ctx.session.get({ sessionID: event.sessionID })
         event.system.push(SystemPart.make(ForkCyberDelegation.instructions(session.metadata)))
         const manifest = yield* runtime.engagement(event.sessionID)
@@ -119,6 +126,7 @@ export const Plugin = define({
     yield* ctx.session.hook("compaction", hook)
     yield* ctx.session.hook("generate", (event) =>
       Effect.gen(function* () {
+        if (cyberMode === "free") return
         const session = yield* ctx.session.get({ sessionID: event.sessionID })
         event.system.push(SystemPart.make(ForkCyberDelegation.instructions(session.metadata)))
         event.system.push(SystemPart.make(ForkCyberLanguage.metadata))
@@ -126,17 +134,19 @@ export const Plugin = define({
     )
     yield* ctx.session.hook("title", (event) =>
       Effect.sync(() => {
+        if (cyberMode === "free") return
         event.system.push(SystemPart.make(ForkCyberLanguage.metadata))
       }),
     )
-    yield* ctx.agent.transform(ForkCyberAgents.register)
+    yield* ctx.agent.transform((editor) => ForkCyberAgents.register(editor, cyberMode === "free"))
 
-    yield* ctx.tool.transform((editor) =>
-      editor.update("subagent", (tool) => {
-        tool.description += `\n${ForkCyberLanguage.delegation}\nLeave model unset unless the user explicitly requested an override. Cancellation does not establish provider failure; retain the recorded error before choosing recovery.`
-        if (Schema.isSchema(tool.input)) tool.input = tool.input.annotate({ description: ForkCyberLanguage.delegation })
-      }),
-    )
+    if (cyberMode !== "free")
+      yield* ctx.tool.transform((editor) =>
+        editor.update("subagent", (tool) => {
+          tool.description += `\n${ForkCyberLanguage.delegation}\nLeave model unset unless the user explicitly requested an override. Cancellation does not establish provider failure; retain the recorded error before choosing recovery.`
+          if (Schema.isSchema(tool.input)) tool.input = tool.input.annotate({ description: ForkCyberLanguage.delegation })
+        }),
+      )
 
     yield* ForkCyberGovernanceTools.register(runtime)
     yield* ForkCyberWebTools.register(runtime)

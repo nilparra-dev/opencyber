@@ -219,7 +219,7 @@ const layer = Layer.effect(
       const workingDirectory = yield* currentWorkingDirectory
       const located = yield* place(input.path, input.base, enabled, workingDirectory)
       const worktree = path.resolve(location.project.directory)
-      if (cyberMode !== "development" && !(yield* withinSourceRoots(located, worktree)))
+      if (!ForkCyberPolicy.unrestricted(cyberMode) && !(yield* withinSourceRoots(located, worktree)))
         return yield* Effect.fail(
           ForkCyberDiagnostics.toolError(
             new ForkCyberDiagnostics.Failure({

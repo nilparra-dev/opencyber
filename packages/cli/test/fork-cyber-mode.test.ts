@@ -19,6 +19,20 @@ test("prepare selects the mode before startup and runs --dev with a private serv
   expect(input.env.OPENCYBER_MODE).toBe("development")
 })
 
+test("--free selects free mode and runs a private server", () => {
+  const input = { argv: ["--free", "run"], env: {} as NodeJS.ProcessEnv, channel: "cyber" }
+  expect(prepare(input)).toEqual(["run", "--standalone"])
+  expect(input.env.OPENCYBER_MODE).toBe("free")
+  expect(select({ channel: "cyber", env: {}, dev: true, free: true })).toBe("free")
+  expect(select({ channel: "cyber", env: { OPENCYBER_MODE: "free" }, dev: false })).toBe("free")
+})
+
+test("an inherited free mode also runs a private server", () => {
+  const input = { argv: ["run"], env: { OPENCYBER_MODE: "free" } as NodeJS.ProcessEnv, channel: "cyber" }
+  expect(prepare(input)).toEqual(["run", "--standalone"])
+  expect(input.env.OPENCYBER_MODE).toBe("free")
+})
+
 test("prepare keeps an explicit server and does not repeat standalone", () => {
   expect(prepare({ argv: ["--dev", "--server", "http://127.0.0.1:4096"], env: {}, channel: "cyber" })).toEqual([
     "--server",

@@ -99,7 +99,17 @@ const CRITIC = [
 
 const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Read the assigned cyber_tasks key and claim its current revision before executing work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Complete your task with completion_evidence from your own executions, a rationale and hypothesis outcome. Block failed or interrupted work explicitly. Record a cyber_tasks.handoff with completed, partial or blocked status, performed work, completed evidence, and pending work with required capability and reason. Return that structured result to the coordinator. A missing capability does not invalidate completed observations. Read cyber_coverage and cyber_report before claiming coverage.`
 
-export function register(editor: AgentEditor) {
+export function register(editor: AgentEditor, free = false) {
+  if (free) {
+    editor.update(Agent.ID.make("cyber-free"), (agent) => {
+      agent.name = Agent.Name.make("Cyber Free")
+      agent.description =
+        "Unrestricted operator agent. Every tool and permission is available; no scope, role or approval check applies."
+      agent.mode = "all"
+      agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
+    })
+    editor.default(Agent.ID.make("cyber-free"))
+  }
   editor.update(Agent.ID.make("cyber-code-review"), (agent) => {
     agent.name = Agent.Name.make("Cyber Code Review")
     agent.description =
@@ -200,4 +210,6 @@ export function register(editor: AgentEditor) {
       "\nRead cyber_tasks and cyber_coverage to report pending, blocked and inconclusive work alongside findings. You cannot send network requests, operate environments, or mutate the archive."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-report"))
   })
+  // Append the allow rule after every existing rule, including a phase's `*: deny`, so the whole catalog is usable.
+  if (free) for (const agent of editor.list()) agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
 }

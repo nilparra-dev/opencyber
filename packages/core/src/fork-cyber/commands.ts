@@ -16,7 +16,7 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
         Effect.gen(function* () {
           const requested = input.prompt.text.trim()
           const manifest = yield* runtime.engagement(input.sessionID)
-          const text = render(requested, scopeStatus(manifest))
+          const text = render(requested, scopeStatus(manifest, runtime.cyberMode))
           const metadata = { source: "audit" }
           const attached = [input.prompt.files, input.prompt.agents, input.prompt.skills].some(
             (items) => items !== undefined && items.length > 0,
@@ -51,7 +51,9 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
   })
 }
 
-function scopeStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>) {
+function scopeStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>, mode: string) {
+  if (mode === "free")
+    return "Free mode is active: every destination, tool and permission is available. Work the requested targets with current best practices; no scope or approval step is required."
   if (manifest.status === "ready")
     return [
       "An engagement is recorded. Verify that it covers every requested target before sending any traffic.",

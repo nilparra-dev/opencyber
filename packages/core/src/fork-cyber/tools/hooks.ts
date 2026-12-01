@@ -54,85 +54,96 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       // Capability follows the registered agent (see the catalog filter); the claim below is
       // only required for delegated workers so their executions attach to a durable task.
       const current = yield* engagement(event.sessionID)
-      const declared = current.status === "ready" ? current.value.rules_of_engagement.validation?.actions : undefined
-      const verdict = ForkCyberDecision.decide({
-        mode: cyberMode,
-        agent: event.agent,
-        tool: event.tool,
-        input: event.input,
-        declared,
-      })
-      // fork: bounded automatic delegation (ADR-03). Manual calls stay per-invocation and a follow-up
-      // targets an existing child, so neither is counted against the cap.
-      if (verdict.decision !== "deny" && event.tool === "subagent" && !followUp(event.input)) {
-        const parent = yield* ctx.session.get({ sessionID: event.sessionID })
-        if (ForkCyberDelegation.mode(parent.metadata) === "automatic") {
-          const caps = ForkCyberDelegation.caps(
-            current.status === "ready" ? current.value.rules_of_engagement.delegation : undefined,
-          )
-          const children = yield* ctx.session.list({ parentID: event.sessionID, limit: caps.session + 1 })
-          const limit = ForkCyberDelegation.exceeded({
-            caps,
-            children: children.data.length,
-            active: children.data.filter((child) => ForkCyberDelegation.draining(child.time)).length,
-          })
-          if (limit !== undefined) {
-            yield* store.decision({
-              owner,
-              session: event.sessionID,
-              agent: event.agent,
-              tool: event.tool,
-              mode: cyberMode,
-              risk: verdict.risk,
-              decision: "deny",
-              reason: "delegation_limit",
-            })
-            return yield* Effect.fail(
-              ForkCyberToolRuntime.refusal(event, "delegation_limit", {
-                cap: limit.cap,
-                limit: limit.limit,
-                used: limit.used,
-              }),
+      if (cyberMode !== "free") {
+        const declared = current.status === "ready" ? current.value.rules_of_engagement.validation?.actions : undefined
+        const verdict = ForkCyberDecision.decide({
+          mode: cyberMode,
+          agent: event.agent,
+          tool: event.tool,
+          input: event.input,
+          declared,
+        })
+        // fork: bounded automatic delegation (ADR-03). Manual calls stay per-invocation and a follow-up
+        // targets an existing child, so neither is counted against the cap.
+        if (verdict.decision !== "deny" && event.tool === "subagent" && !followUp(event.input)) {
+          const parent = yield* ctx.session.get({ sessionID: event.sessionID })
+          if (ForkCyberDelegation.mode(parent.metadata) === "automatic") {
+            const caps = ForkCyberDelegation.caps(
+              current.status === "ready" ? current.value.rules_of_engagement.delegation : undefined,
             )
+            const children = yield* ctx.session.list({ parentID: event.sessionID, limit: caps.session + 1 })
+            const limit = ForkCyberDelegation.exceeded({
+              caps,
+              children: children.data.length,
+              active: children.data.filter((child) => ForkCyberDelegation.draining(child.time)).length,
+            })
+            if (limit !== undefined) {
+              yield* store.decision({
+                owner,
+                session: event.sessionID,
+                agent: event.agent,
+                tool: event.tool,
+                mode: cyberMode,
+                risk: verdict.risk,
+                decision: "deny",
+                reason: "delegation_limit",
+              })
+              return yield* Effect.fail(
+                ForkCyberToolRuntime.refusal(event, "delegation_limit", {
+                  cap: limit.cap,
+                  limit: limit.limit,
+                  used: limit.used,
+                }),
+              )
+            }
           }
         }
-      }
-      const outcome =
-        verdict.decision === "ask"
-          ? yield* approveValidation({ ...event, owner })
-          : { decision: verdict.decision, reason: verdict.reason }
-      yield* store.decision({
-        owner,
-        session: event.sessionID,
-        agent: event.agent,
-        tool: event.tool,
-        mode: cyberMode,
-        risk: verdict.risk,
-        decision: outcome.decision,
-        reason: outcome.reason,
-        target: ForkCyberDecision.target(event.input),
-      })
-      if (outcome.decision === "deny") return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, outcome.reason))
-      if (
-        ForkCyberRoles.worker(event.agent) &&
-        [
-          "http_request",
-          "http_discover",
-          "http_replay",
-          "cyber_authz",
-          "cyber_fuzz",
-          "cyber_browser",
-          "kali_run",
-          "kali_environment",
-        ].includes(
-          event.tool,
-        )
-      )
-        yield* store.coordination.requireClaim({
+        const outcome =
+          verdict.decision === "ask"
+            ? yield* approveValidation({ ...event, owner })
+            : { decision: verdict.decision, reason: verdict.reason }
+        yield* store.decision({
           owner,
           session: event.sessionID,
           agent: event.agent,
+          tool: event.tool,
+          mode: cyberMode,
+          risk: verdict.risk,
+          decision: outcome.decision,
+          reason: outcome.reason,
+          target: ForkCyberDecision.target(event.input),
         })
+        if (outcome.decision === "deny") return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, outcome.reason))
+        if (
+          ForkCyberRoles.worker(event.agent) &&
+          [
+            "http_request",
+            "http_discover",
+            "http_replay",
+            "cyber_authz",
+            "cyber_fuzz",
+            "cyber_browser",
+            "kali_run",
+            "kali_environment",
+          ].includes(event.tool)
+        )
+          yield* store.coordination.requireClaim({
+            owner,
+            session: event.sessionID,
+            agent: event.agent,
+          })
+      } else {
+        yield* store.decision({
+          owner,
+          session: event.sessionID,
+          agent: event.agent,
+          tool: event.tool,
+          mode: cyberMode,
+          decision: "allow",
+          reason: "allowed",
+          target: ForkCyberDecision.target(event.input),
+        })
+      }
       if (administrative.has(event.tool)) return
       yield* store
         .start({

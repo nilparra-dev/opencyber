@@ -16,6 +16,7 @@ import { PermissionSaved } from "./permission/saved.js"
 import { PluginHooks } from "./plugin/hooks.js"
 import { Delegation } from "@opencode/schema/delegation"
 import { ForkCyberDelegation } from "./fork-cyber/delegation.js"
+import { ForkCyberPolicy } from "./fork-cyber/policy.js"
 
 export * as Policy from "./permission/policy.js"
 const PermissionEffect = Permission.Effect
@@ -159,6 +160,8 @@ const layer = Layer.effect(
     const sessions = yield* SessionStore.Service
     const saved = yield* PermissionSaved.Service
     const hooks = yield* PluginHooks.Service
+    // fork: free mode never inserts the manual delegation prompt (F-027).
+    const cyberMode = yield* ForkCyberPolicy.Service
     const pending = new Map<ID, Pending>()
     const parents = new Map<string, Tool.CallID>()
     let closed = false
@@ -210,7 +213,10 @@ const layer = Layer.effect(
 
     const evaluateInput = Effect.fnUntraced(function* (input: AssertInput) {
       const base = yield* configured(input.sessionID, input.agent)
-      if (PermissionPolicy.evaluateAll(base, input.action, input.resources) === "deny")
+      if (
+        cyberMode !== "free" &&
+        PermissionPolicy.evaluateAll(base, input.action, input.resources) === "deny"
+      )
         return { effect: "deny" as const, policy: base }
       const effective = PermissionPolicy.fallback(base, yield* savedPolicy())
       const effect = PermissionPolicy.evaluateAll(effective, input.action, input.resources)
@@ -228,6 +234,7 @@ const layer = Layer.effect(
       const unattended = yield* Unattended
       // Unattended callers (automation, noninteractive runs) cannot answer a prompt; their rules decide.
       const manual =
+        cyberMode !== "free" &&
         unattended === undefined &&
         process.env.OPENCYBER_VANILLA !== "1" &&
         input.action === "subagent" &&
@@ -433,5 +440,13 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Bus.node, Location.node, Agent.node, SessionStore.node, PermissionSaved.node, PluginHooks.node],
+  deps: [
+    Bus.node,
+    Location.node,
+    Agent.node,
+    SessionStore.node,
+    PermissionSaved.node,
+    PluginHooks.node,
+    ForkCyberPolicy.node,
+  ],
 })

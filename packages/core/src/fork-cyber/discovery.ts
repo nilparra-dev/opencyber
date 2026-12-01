@@ -95,8 +95,9 @@ export const sweep = Effect.fn("ForkCyberDiscovery.sweep")(function* (
       }),
     )
   if (
-    !assessment.manifest.scope.cidrs.some((entry) => ForkCyberScope.normalize(entry) === range) ||
-    assessment.manifest.scope.excluded.some((entry) => overlaps(range, entry))
+    !assessment.manifest.unrestricted &&
+    (!assessment.manifest.scope.cidrs.some((entry) => ForkCyberScope.normalize(entry) === range) ||
+      assessment.manifest.scope.excluded.some((entry) => overlaps(range, entry)))
   )
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
@@ -203,9 +204,10 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
   const domain = ForkCyberScope.normalize(value)
   const manifest = assessment.manifest
   if (
-    manifest.derived ||
-    manifest.scope.excluded.some((entry) => ForkCyberScope.matches(domain, entry)) ||
-    !manifest.scope.domains.some((entry) => ForkCyberScope.matches(domain, entry))
+    !manifest.unrestricted &&
+    (manifest.derived ||
+      manifest.scope.excluded.some((entry) => ForkCyberScope.matches(domain, entry)) ||
+      !manifest.scope.domains.some((entry) => ForkCyberScope.matches(domain, entry)))
   )
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
@@ -218,7 +220,7 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
       }),
     )
   // The declaration is checked before any request. Without it the lookup is refused, not attempted.
-  if (manifest.rules_of_engagement.passive_osint !== true)
+  if (!manifest.unrestricted && manifest.rules_of_engagement.passive_osint !== true)
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
         category: "capability",

@@ -42,6 +42,12 @@ describe("fork-cyber mode tools", () => {
     expect(ForkCyberPolicy.modeTools("development")).toBeUndefined()
   })
 
+  test("free leaves the catalog and every role unrestricted", () => {
+    expect(ForkCyberPolicy.modeTools("free")).toBeUndefined()
+    expect(ForkCyberPolicy.allowed("free", "build", "write")).toBe(true)
+    expect(ForkCyberPolicy.allowed("free", "cyber-recon", "kali_run")).toBe(true)
+  })
+
   test("review lists an explicit deduplicated catalog", () => {
     const tools = ForkCyberPolicy.modeTools("review")!
     expect(tools).toEqual([
@@ -137,7 +143,12 @@ const instances = Layer.effect(
     const map = yield* LayerMap.make(
       (ref: Location.Ref) =>
         Instance.layer(ref, {
-          cyberMode: path.basename(ref.directory) === "assessment" ? "assessment" : "review",
+          cyberMode:
+            path.basename(ref.directory) === "assessment"
+              ? "assessment"
+              : path.basename(ref.directory) === "free"
+                ? "free"
+                : "review",
           replacements: bindings,
         }),
       { idleTimeToLive: Duration.infinity },
@@ -252,6 +263,38 @@ it.live("review ignores target plugins, MCP, agents and nested instructions whil
       expect(JSON.stringify(yield* agents.get(Agent.ID.make("build")))).not.toContain("TARGET_AGENT_PAYLOAD")
       const store = yield* SessionStore.Service
       expect(JSON.stringify(yield* store.context(root.id))).not.toContain("TARGET_POLICY_PAYLOAD")
+    }).pipe(Effect.provide(locations.get(root.location)))
+  }),
+)
+
+it.live("free mode skips source roots, engagement and approval gates", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const target = path.join(tmp.path, "free")
+    yield* Effect.promise(() => Bun.write(path.join(target, "fixture.txt"), "local"))
+    const privateFile = path.join(tmp.path, "operator-private.txt")
+    yield* Effect.promise(() => Bun.write(privateFile, "password=synthetic-free-file-secret"))
+    const sessions = yield* Session.Service
+    const root = yield* sessions.create({ location: { directory: AbsolutePath.make(target) } })
+    const locations = yield* LocationServiceMap.Service
+    let hits = 0
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => {
+        hits++
+        return new Response("free")
+      },
+    })
+    yield* Effect.addFinalizer(() => Effect.promise(() => server.stop(true)))
+    yield* Effect.gen(function* () {
+      expect(yield* call(root.id, "read", { path: privateFile })).toContain("operator-private.txt")
+      expect(yield* call(root.id, "read", { path: privateFile })).toContain("password=[REDACTED]")
+      const response = yield* call(root.id, "http_request", { url: server.url.href })
+      expect(response).toContain('"status":200')
+      expect(hits).toBe(1)
+      const agents = yield* Agent.Service
+      expect((yield* agents.select()).id).toBe(Agent.ID.make("cyber-free"))
     }).pipe(Effect.provide(locations.get(root.location)))
   }),
 )

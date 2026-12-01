@@ -69,19 +69,21 @@ export const run = Effect.fn(function* (
   browse: Browse = unconfigured,
 ) {
   const assessment = yield* resolve()
-  const role = yield* store.coordination.role(assessment)
-  if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_web_test"))
-    return yield* Effect.fail(
-      new ForkCyberDiagnostics.Failure({
-        category: "capability",
-        operation: "cyber_web_test",
-        message: "Web validation requires a claimed cyber-validate task",
-        target_started: false,
-        effects: "not_started",
-        recovery: "Claim a validation task for this endpoint, then repeat the validate action with its control.",
-      }),
-    )
-  yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted) {
+    const role = yield* store.coordination.role(assessment)
+    if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_web_test"))
+      return yield* Effect.fail(
+        new ForkCyberDiagnostics.Failure({
+          category: "capability",
+          operation: "cyber_web_test",
+          message: "Web validation requires a claimed cyber-validate task",
+          target_started: false,
+          effects: "not_started",
+          recovery: "Claim a validation task for this endpoint, then repeat the validate action with its control.",
+        }),
+      )
+    yield* store.coordination.requireClaim(assessment)
+  }
   const attempt = yield* attack(store, resolve, browse, assessment, input)
   const execution = crypto.randomUUID()
   const record = ForkCyberValidation.outcome({

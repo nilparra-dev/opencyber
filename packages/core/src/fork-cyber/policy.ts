@@ -4,8 +4,14 @@ import { Context, Layer, Schema } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { ForkCyberRoles } from "./roles.js"
 
-export const Mode = Schema.Literals(["development", "review", "assessment"])
+export const Mode = Schema.Literals(["development", "review", "assessment", "free"])
 export type Mode = typeof Mode.Type
+
+// Free mode is the operator's explicit opt-out of scope, role, permission and instruction policy. Development keeps
+// the ordinary OpenCode behavior without the cyber catalogs.
+export function unrestricted(mode: Mode) {
+  return mode === "development" || mode === "free"
+}
 
 // Explicit mode catalogs keep the policy independent of role narrowing: `assessment` keeps `cyber_directory`
 // and `cyber_local_validation` even if the `cyber-validate` role stops listing them.
@@ -85,9 +91,9 @@ const assessmentTools = [
   "cyber_local_validation",
 ] as const
 
-// Development is unrestricted; the other modes use their explicit catalog.
+// Development and free leave the catalog unrestricted; the other modes use their explicit catalog.
 export function modeTools(mode: Mode): readonly string[] | undefined {
-  if (mode === "development") return undefined
+  if (unrestricted(mode)) return undefined
   return mode === "review" ? reviewTools : assessmentTools
 }
 
@@ -106,6 +112,7 @@ export const node = makeLocationNode({
 })
 
 export function allowed(mode: Mode, agent: string, tool: string) {
+  if (mode === "free") return true
   if (!ForkCyberRoles.allowed(agent, tool)) return false
   const tools = modeTools(mode)
   return tools === undefined || tools.includes(tool)
