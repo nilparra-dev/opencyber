@@ -13,18 +13,24 @@ export function DialogRuntime() {
 
   dialog.setCentered(true)
 
+  const state = () => runtime?.status()
+  const busy = () => runtime?.busy()
+
   // The operator may have run `opencyber runtime setup` in another process since the Home notice loaded.
-  onMount(() => void runtime.refresh())
+  onMount(() => {
+    if (runtime) void runtime.refresh()
+  })
 
   const buttons = createMemo(() => {
-    if (runtime.busy() !== undefined) return []
-    if (runtime.status()?.state === "ready")
+    if (busy() !== undefined) return []
+    if (state()?.state === "ready")
       return [
-        { label: "Check", run: runtime.check },
+        { label: "Check", run: () => runtime?.check() },
         { label: "Close", run: () => dialog.clear() },
       ]
+    if (!runtime) return [{ label: "Close", run: () => dialog.clear() }]
     return [
-      { label: "Set up", run: runtime.setup },
+      { label: "Set up", run: () => runtime.setup() },
       { label: "Close", run: () => dialog.clear() },
     ]
   })
@@ -61,49 +67,49 @@ export function DialogRuntime() {
       }
     >
       <Switch>
-        <Match when={runtime.busy() === "checking"}>
+        <Match when={busy() === "checking"}>
           <Spinner shimmer={theme.text.base}>Checking the runtime…</Spinner>
         </Match>
-        <Match when={runtime.busy() === "setting_up"}>
+        <Match when={busy() === "setting_up"}>
           <Spinner shimmer={theme.text.base}>
-            {runtime.progress()?.message ?? "Installing the assessment runtime…"}
-            {runtime.progress()?.percent === undefined ? "" : ` ${runtime.progress()?.percent}%`}
+            {runtime?.progress()?.message ?? "Installing the assessment runtime…"}
+            {runtime?.progress()?.percent === undefined ? "" : ` ${runtime?.progress()?.percent}%`}
           </Spinner>
         </Match>
-        <Match when={runtime.busy() === "doctor"}>
+        <Match when={busy() === "doctor"}>
           <Spinner shimmer={theme.text.base}>Checking the configured engine…</Spinner>
         </Match>
-        <Match when={runtime.error()}>
+        <Match when={runtime?.error()}>
           <text fg={theme.text.feedback.error.base} wrapMode="word">
-            {runtime.error()}
+            {runtime?.error()}
           </text>
         </Match>
-        <Match when={runtime.doctor()}>
+        <Match when={runtime?.doctor()}>
           <text fg={theme.text.base} wrapMode="word">
-            {runtime.doctor()}
+            {runtime?.doctor()}
           </text>
         </Match>
-        <Match when={runtime.status()?.state === "ready"}>
+        <Match when={state()?.state === "ready"}>
           <box gap={1}>
             <text fg={theme.text.base}>
-              <b>{runtime.status()?.managed ? "Managed runtime" : "Legacy runtime (unmanaged)"}</b>
+              <b>{state()?.managed ? "Managed runtime" : "Legacy runtime (unmanaged)"}</b>
             </text>
-            <text fg={theme.text.muted}>Backend: {runtime.status()?.backend}</text>
-            <text fg={theme.text.muted}>Image: {runtime.status()?.image}</text>
-            <text fg={theme.text.muted}>Config: {runtime.status()?.path}</text>
+            <text fg={theme.text.muted}>Backend: {state()?.backend}</text>
+            <text fg={theme.text.muted}>Image: {state()?.image}</text>
+            <text fg={theme.text.muted}>Config: {state()?.path}</text>
             <text fg={theme.text.muted}>
               The tools are ready. Check verifies the engine and the recorded image.
             </text>
           </box>
         </Match>
-        <Match when={runtime.status()?.state === "legacy"}>
+        <Match when={state()?.state === "legacy"}>
           <box gap={1}>
             <text fg={theme.text.base}>
               <b>Legacy Docker runtime</b>
             </text>
-            <text fg={theme.text.muted}>Backend: {runtime.status()?.backend}</text>
-            <text fg={theme.text.muted}>Image: {runtime.status()?.image}</text>
-            <text fg={theme.text.muted}>Config: {runtime.status()?.path}</text>
+            <text fg={theme.text.muted}>Backend: {state()?.backend}</text>
+            <text fg={theme.text.muted}>Image: {state()?.image}</text>
+            <text fg={theme.text.muted}>Config: {state()?.path}</text>
             <text fg={theme.text.feedback.warning.base} wrapMode="word">
               This configuration has no digest or signature record and still depends on Docker.
             </text>
@@ -112,17 +118,17 @@ export function DialogRuntime() {
             </text>
           </box>
         </Match>
-        <Match when={runtime.status()?.state === "invalid"}>
+        <Match when={state()?.state === "invalid"}>
           <box gap={1}>
             <text fg={theme.text.feedback.error.base} wrapMode="word">
-              {runtime.status()?.message}
+              {state()?.message}
             </text>
             <text fg={theme.text.muted} wrapMode="word">
-              Fix or remove {runtime.status()?.path}, or run Set up to install a fresh runtime.
+              Fix or remove {state()?.path}, or run Set up to install a fresh runtime.
             </text>
           </box>
         </Match>
-        <Match when={runtime.status()?.state === "missing"}>
+        <Match when={state()?.state === "missing"}>
           <box gap={1}>
             <text fg={theme.text.base} wrapMode="word">
               The assessment runtime is not installed.
@@ -134,7 +140,7 @@ export function DialogRuntime() {
             </text>
           </box>
         </Match>
-        <Match when={!runtime.status()}>
+        <Match when={!state()}>
           <text fg={theme.text.muted}>Runtime information is unavailable in this client.</text>
         </Match>
       </Switch>

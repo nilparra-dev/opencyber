@@ -132,9 +132,9 @@ function RuntimeNotification(props: { width: number }) {
   const theme = useTheme()
   const [hovered, setHovered] = createSignal(false)
   const visible = () =>
-    !runtime.dismissed() && runtime.status() !== undefined && runtime.status()?.state !== "ready"
-  const invalid = () => runtime.status()?.state === "invalid"
-  const legacy = () => runtime.status()?.state === "legacy"
+    runtime !== undefined && !runtime.dismissed() && runtime.status() !== undefined && runtime.status()?.state !== "ready"
+  const invalid = () => runtime?.status()?.state === "invalid"
+  const legacy = () => runtime?.status()?.state === "legacy"
   return (
     <Show when={visible()}>
       <box
@@ -147,7 +147,9 @@ function RuntimeNotification(props: { width: number }) {
         backgroundColor={hovered() ? theme.background.action.primary.hovered : undefined}
         onMouseOver={() => setHovered(true)}
         onMouseOut={() => setHovered(false)}
-        onMouseUp={() => dialog.replace(() => <DialogRuntime />)}
+        onMouseUp={() => {
+          if (runtime) dialog.replace(() => <DialogRuntime />)
+        }}
       >
         <FadeInText
           fg={theme.text.muted}
