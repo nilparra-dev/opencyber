@@ -1,4 +1,4 @@
-import { createSignal, onMount } from "solid-js"
+import { createSignal, onMount, useContext } from "solid-js"
 import { errorMessage } from "../util/error"
 import { createSimpleContext } from "./helper"
 
@@ -28,7 +28,7 @@ export type RuntimeSource = {
   doctor(): Promise<string>
 }
 
-export const { use: useRuntimeStatus, provider: RuntimeStatusProvider } = createSimpleContext({
+const runtimeStatus = createSimpleContext({
   name: "RuntimeStatus",
   init: (props: { source?: RuntimeSource }) => {
     const [status, setStatus] = createSignal<RuntimeStatus>()
@@ -85,3 +85,11 @@ export const { use: useRuntimeStatus, provider: RuntimeStatusProvider } = create
     }
   },
 })
+
+export const RuntimeStatusProvider = runtimeStatus.provider
+
+// Optional because hosts other than the CLI TUI can render the shared Home route without the runtime source.
+// The notice and dialog stay hidden there instead of taking the whole session down.
+export function useRuntimeStatus() {
+  return useContext(runtimeStatus.context)
+}
