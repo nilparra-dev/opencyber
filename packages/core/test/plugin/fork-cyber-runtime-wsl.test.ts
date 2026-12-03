@@ -108,6 +108,8 @@ type Script = {
   run?: { code?: number; stdout?: string; stderr?: string }
   import?: { code?: number; stderr?: string }
   marker?: { code?: number; stdout?: string; stderr?: string }
+  uid?: { code?: number; stdout?: string; stderr?: string }
+  linger?: { code?: number; stdout?: string; stderr?: string }
   terminate?: { code?: number; stderr?: string }
   unregister?: { code?: number; stderr?: string }
 }
@@ -136,6 +138,10 @@ function wslProbe(script: Script = {}) {
       if (args[0] === "--unregister") return result(script.unregister ?? {})
       if (args.includes("/etc/opencyber-runtime"))
         return result(script.marker ?? { stdout: ForkCyberRuntimeWsl.MARKER + "\n" })
+      if (args.includes("id") && args.includes("-u")) return result(script.uid ?? { stdout: "1000\n" })
+      if (args.includes("is-system-running")) return result({})
+      if (args.includes("enable-linger")) return result(script.linger ?? {})
+      if (args.includes("show-user")) return result(script.linger ?? { stdout: "Linger=yes\n" })
       if (args[0] === "-d") return result(args.includes("-u") ? (script.user ?? {}) : (script.distro ?? {}))
       return result({ code: 1, stderr: "unexpected WSL control call" })
     })
@@ -194,6 +200,9 @@ test("the WSL2 prefix is one fixed argv with no shell, and wsl.exe output decode
     "-u",
     user,
     "--exec",
+    "env",
+    "XDG_RUNTIME_DIR=/run/user/1000",
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
     "podman",
     "exec",
     "-i",

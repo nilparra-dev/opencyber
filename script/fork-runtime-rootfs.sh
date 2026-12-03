@@ -18,16 +18,21 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-  aardvark-dns ca-certificates curl dbus fuse-overlayfs libcap2-bin netavark passt podman \
-  slirp4netns systemd systemd-sysv uidmap
+  aardvark-dns ca-certificates curl dbus dbus-user-session fuse-overlayfs libcap2-bin libpam-systemd \
+  netavark passt podman slirp4netns systemd systemd-sysv uidmap
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 rm -f /etc/machine-id
 systemd-machine-id-setup
 
-groupadd opencyber
-useradd --gid opencyber --create-home --shell /bin/bash opencyber
-usermod --add-subuids 100000-165535 --add-subgids 100000-165535 opencyber
+userdel -r ubuntu >/dev/null 2>&1 || true
+groupdel ubuntu >/dev/null 2>&1 || true
+useradd --uid 1000 --create-home --shell /bin/bash opencyber
+# useradd may pre-seed a subuid range on Ubuntu; keep one deterministic range.
+touch /etc/subuid /etc/subgid
+sed -i "/^ubuntu:/d; /^opencyber:/d" /etc/subuid /etc/subgid
+printf "opencyber:100000:65536\n" >> /etc/subuid
+printf "opencyber:100000:65536\n" >> /etc/subgid
 
 mkdir -p /etc /home/opencyber/.config/containers
 printf "opencyber-runtime-v1\n" > /etc/opencyber-runtime
