@@ -21,7 +21,7 @@ apt-get install -y --no-install-recommends \
   aardvark-dns ca-certificates curl dbus fuse-overlayfs libcap2-bin netavark passt podman \
   slirp4netns systemd systemd-sysv uidmap
 apt-get clean
-rm -rf /var/lib/apt/lists/* /etc/hostname /etc/hosts /etc/resolv.conf
+rm -rf /var/lib/apt/lists/*
 rm -f /etc/machine-id
 systemd-machine-id-setup
 
@@ -65,5 +65,8 @@ docker exec "$name" chmod 0755 /usr/local/bin/cosign
 docker stop "$name" >/dev/null
 mkdir -p dist
 docker export "$name" -o "$root/opencyber-runtime-rootfs.tar"
+# Docker bind-mounts these files while the container runs; remove them from the exported rootfs so WSL generates
+# them for the imported distro instead of inheriting the build container's network identity.
+tar --delete -f "$root/opencyber-runtime-rootfs.tar" etc/hostname etc/hosts etc/resolv.conf 2>/dev/null || true
 gzip -9 -c "$root/opencyber-runtime-rootfs.tar" > dist/opencyber-runtime-rootfs.tar.gz
 (cd dist && sha256sum opencyber-runtime-rootfs.tar.gz > opencyber-runtime-rootfs.tar.gz.sha256)
