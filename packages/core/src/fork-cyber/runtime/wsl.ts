@@ -24,8 +24,21 @@ export type Options = {
 // One prefix function for every Podman call. The distro and user are operator configuration, never model input.
 // --exec is deliberate: plain -- runs the rest through the distro's default shell, which re-splits and interprets
 // model argv (pipes, semicolons and braces). --exec gives wsl.exe a real argv boundary, so no shell is involved.
+// WSL's --exec does not run a login session, so it does not set XDG_RUNTIME_DIR or the user bus. Podman needs both
+// to use the systemd cgroup manager and the rootless user manager. The managed rootfs creates the user with UID 1000.
 export function podmanArgs(distro: string, user: string, args: readonly string[]): string[] {
-  return ["-d", distro, "-u", user, "--exec", "podman", ...args]
+  return [
+    "-d",
+    distro,
+    "-u",
+    user,
+    "--exec",
+    "env",
+    "XDG_RUNTIME_DIR=/run/user/1000",
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus",
+    "podman",
+    ...args,
+  ]
 }
 
 // Fixed control argv. None of these accept a value that a job or the model can influence.
@@ -49,6 +62,15 @@ export function userArgs(distro: string, user: string): string[] {
 // delegation survive without an interactive login.
 export function lingerArgs(distro: string, user: string): string[] {
   return ["-d", distro, "-u", "root", "--exec", "loginctl", "enable-linger", user]
+}
+export function lingerCheckArgs(distro: string, user: string): string[] {
+  return ["-d", distro, "-u", "root", "--exec", "loginctl", "show-user", user, "-p", "Linger"]
+}
+export function systemdWaitArgs(distro: string): string[] {
+  return ["-d", distro, "-u", "root", "--exec", "systemctl", "is-system-running", "--wait"]
+}
+export function uidArgs(distro: string, user: string): string[] {
+  return ["-d", distro, "-u", "root", "--exec", "id", "-u", user]
 }
 export function markerArgs(distro: string): string[] {
   return ["-d", distro, "--exec", "cat", "/etc/opencyber-runtime"]

@@ -46,8 +46,11 @@ const runtimeStatus = createSimpleContext({
       setBusy(undefined)
     }
 
+    // A second Set up while the first is running would race two WSL imports and cleanups.
+    let installing = false
     const setup = async () => {
-      if (!props.source) return
+      if (!props.source || installing) return
+      installing = true
       setBusy("setting_up")
       setError(undefined)
       setDoctor(undefined)
@@ -57,8 +60,11 @@ const runtimeStatus = createSimpleContext({
           setStatus(next)
           setDismissed(false)
         }, (cause) => setError(errorMessage(cause)))
-      setBusy(undefined)
-      setProgress(undefined)
+        .finally(() => {
+          installing = false
+          setBusy(undefined)
+          setProgress(undefined)
+        })
     }
 
     const check = async () => {

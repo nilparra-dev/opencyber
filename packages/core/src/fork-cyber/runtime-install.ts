@@ -779,8 +779,49 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       // The imported VHDX no longer needs the downloaded tarball. Keep an operator-supplied file untouched.
       if (downloaded) yield* Effect.promise(() => rm(rootfs, { force: true }))
     }
-    // Best effort: an already-managed rootfs may have linger enabled. The following Podman proof is the real gate.
-    yield* control(ForkCyberRuntimeWsl.lingerArgs(settings!.distro, settings!.user)).pipe(Effect.ignore)
+    const uidResult = yield* control(ForkCyberRuntimeWsl.uidArgs(settings!.distro, settings!.user)).pipe(Effect.result)
+    const uid =
+      uidResult._tag === "Success" && uidResult.success.code === 0
+        ? ForkCyberRuntimeWsl.decode(uidResult.success.stdout).trim()
+        : ""
+    if (uid !== "1000")
+      return yield* Effect.fail(
+        new Error(
+          "The WSL2 backend requires the requested user " +
+            settings!.user +
+            " to have UID 1000, because WSL --exec does not start a login session and the runtime binds the user bus at /run/user/1000. The configuration was not changed.",
+        ),
+      )
+    // Wait for systemd, then start and persist the user manager before the Podman proof.
+    yield* control(ForkCyberRuntimeWsl.systemdWaitArgs(settings!.distro)).pipe(Effect.ignore)
+    const linger = yield* control(ForkCyberRuntimeWsl.lingerArgs(settings!.distro, settings!.user)).pipe(Effect.result)
+    if (linger._tag === "Failure" || linger.success.code !== 0)
+      return yield* Effect.fail(
+        new Error(
+          "Could not enable the systemd user session for " +
+            settings!.user +
+            ": " +
+            (linger._tag === "Failure"
+              ? String(linger.failure)
+              : ForkCyberRuntimeWsl.decode(linger.success.stderr).trim() || "exit " + linger.success.code) +
+            ". The configuration was not changed.",
+        ),
+      )
+    const persisted = yield* control(ForkCyberRuntimeWsl.lingerCheckArgs(settings!.distro, settings!.user)).pipe(
+      Effect.result,
+    )
+    const lingerState =
+      persisted._tag === "Success" && persisted.success.code === 0
+        ? ForkCyberRuntimeWsl.decode(persisted.success.stdout).trim()
+        : ""
+    if (!lingerState.includes("Linger=yes"))
+      return yield* Effect.fail(
+        new Error(
+          "The systemd user session for " +
+            settings!.user +
+            " did not report Linger=yes. The imported rootfs needs libpam-systemd and dbus-user-session. The configuration was not changed.",
+        ),
+      )
   }
 
   let limaPresent = false
