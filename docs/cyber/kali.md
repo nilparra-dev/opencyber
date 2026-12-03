@@ -110,7 +110,7 @@ Set `"callback": true` on a job that uses the Docker per-engagement network to s
 
 `base64`, `cat`, `cp`, `cut`, `file`, `grep`, `head`, `jq`, `md5sum`, `sha256sum`, `strings`, `tail`, `tr`, `uniq`, `wc`
 
-The list lives in `packages/core/src/fork-cyber/kali-allowlist.ts`. A test fails when its `IMAGE_VERSION` disagrees with the recipe, and a Docker test checks that every listed name exists in the configured image. The check is part of the same permission decision as the role and risk rules. A refusal is recorded in the decision log with reason `binary_not_allowlisted`, returned as `refused_by_policy`, and made before any Kali container is created.
+The list lives in `packages/core/src/fork-cyber/kali-allowlist.ts`. A test fails when its `IMAGE_VERSION` disagrees with the recipe, and a Docker test checks that every listed name exists in the configured image. The check is part of the same permission decision as the role and risk rules. A refusal is recorded in the decision log with reason `binary_not_allowlisted`, returned as `refused_by_policy`, and made before any Kali container is created. Free mode allows every action, so the allowlist does not apply there; the configured image, container bounds and job limits still do.
 
 Names must be bare. A path such as `/usr/bin/cat` or `/work/cat` is refused. The image's `PATH` resolves names under `/usr/bin`, and `/work` is not on it.
 

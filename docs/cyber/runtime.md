@@ -2,6 +2,30 @@
 
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
+## One-command setup
+
+`opencyber runtime setup` is the recommended path. On Windows it downloads the published WSL2 rootfs from the
+`runtime-rootfs` release, verifies its SHA-256, imports it as the managed `opencyber-runtime` distro, enables systemd
+and user linger, verifies the toolbox image with the cosign inside the rootfs, pulls it by digest and writes
+`opencyber-runtime.jsonc`. It does not require Docker Desktop, Docker to be installed or running, or Podman and
+cosign on the host. On Linux it uses an existing rootless Podman installation; pass `--backend` to override the
+detection. On Linux the existing rootless Podman installation also needs `cosign` on `PATH` for image signature
+verification; the Windows rootfs carries its own cosign.
+
+```powershell
+opencyber runtime setup
+opencyber runtime doctor
+```
+
+The TUI shows a `/runtime` notice on Home when no usable runtime is configured. The same dialog reports the backend,
+the image and the configuration path, can run setup and can run the full doctor. The model cannot run setup or change
+the backend, image or flags.
+
+The rootfs is built and published by `.github/workflows/fork-runtime-rootfs.yml`; its manifest is
+`opencyber-runtime-rootfs.json` under the stable `runtime-rootfs` prerelease. The manifest carries the rootfs
+SHA-256, which the CLI verifies before import, and the digest-pinned toolbox reference. The build also publishes a
+cosign bundle for the rootfs for audit; the current CLI verifies the SHA-256, not that bundle.
+
 Phase B2 adds a Linux rootless Podman backend beside the existing Docker one. Docker stays the default for legacy installations and for installations that do not select a backend. Phase B3 adds a Windows WSL2 backend that runs the same signed Podman toolbox inside a managed distro, without Docker Desktop. Phase B4 adds a macOS Lima backend that runs the same toolbox inside a managed Lima VM, also without Docker Desktop or admin. Phase B5 adds the Docker per-engagement network, the runtime SSRF callback listener and the browser CDP attach path; see [network controls](network.md). Phase B6 adds an opt-in remote SSH backend that runs the same B2 Podman lifecycle and B1 signed image installer on an operator-managed host. MicroVM/Firecracker/Kata isolation is not implemented, and the remote backend is not a hostile-artifact boundary.
 
 ## Operator flow
@@ -234,6 +258,12 @@ The runtime refuses `kind: "scoped"` until that capability is proven. The refusa
 ## Windows WSL2
 
 Phase B3 runs the same signed Podman toolbox inside an operator-imported WSL2 distro. It does not use Docker Desktop, does not mount the project directory, and does not change the user's default distro.
+
+`runtime setup` uses a published rootfs instead of asking for a local tarball. The rootfs contains Ubuntu 24.04,
+systemd, rootless Podman and cosign; setup enables linger after import. The rootfs carries an
+`/etc/opencyber-runtime` marker, so a retry after a failed image pull reuses the distro it already imported instead of
+asking for a new rootfs; a distro without that marker is never adopted. The explicit `runtime install --backend wsl
+--wsl-rootfs ... --wsl-sha256 ...` path below remains available for an operator-supplied rootfs.
 
 ### Import and install
 
@@ -602,7 +632,8 @@ The installer pulls that digest, records its local image ID and replaces the con
 
 - B1-B6 implement Docker, Linux rootless Podman, Windows WSL2 Podman, macOS Lima Podman and the opt-in remote SSH Podman backend, plus the Docker per-engagement network, runtime SSRF callback and browser CDP attach path. A managed Chromium sidecar image, a microVM/Firecracker/Kata tier and remote scoped networking are not implemented. The remote backend is not a hostile-artifact isolation boundary.
 - The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the B5 engagement/callback lab ran against a local Docker build of image 8, not `opencyber-toolbox`. Image 9 with the A3 fuzz tools was not built, signed, published or pulled from GHCR during this change.
-- The WSL2 installer requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro, and this change does not publish a signed rootfs artifact. A missing or invalid digest or detached signature is refused before import.
+- `runtime setup` and `.github/workflows/fork-runtime-rootfs.yml` are written and reviewed but were not executed on this machine. The workflow builds the rootfs with Docker on a hosted Linux runner; the managed WSL2 import, systemd boot, cosign verification and image pull remain gated on a real Windows run. The CLI verifies the rootfs SHA-256 from the published manifest; the cosign bundle over the rootfs is published for audit but is not verified by the current CLI.
+- The explicit WSL2 installer still requires a rootfs tarball that already contains rootless Podman and the requested user. It never runs `apt-get`, creates a user, or bootstraps a distro. A missing or invalid digest or detached signature is refused before import. The published rootfs is built by the fork workflow, not by the installer. The legacy Docker configuration is migrated by running `opencyber runtime setup`; it is not edited in place.
 - WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
 - The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped and per-engagement networking are refused for the same reasons as WSL2.
 - The B5 engagement network and callback sidecar ran against real Docker on this machine. Podman, WSL2 and Lima per-engagement networking, targets behind WSL2/Lima/VPN, external relays, a real Chromium sidecar/CDP attach and XSS/SSRF behind those networks were not executed and remain gated. `cyber_web_test` SSRF still uses its host listener.

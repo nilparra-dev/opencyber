@@ -17,7 +17,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Authorization](authz.md) | The bodyless BOLA/BFLA matrix, its oracle, controls and the crAPI procedure |
 | [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
 | [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
-| [Signed runtime](runtime.md) | Digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and opt-in remote SSH backends, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback; the microVM tier is not implemented |
+| [Signed runtime](runtime.md) | One-command setup without Docker, digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and opt-in remote SSH backends, TUI `/runtime` status, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback; the microVM tier is not implemented |
 | [Tool reference](tools.md) | The 41 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
@@ -32,7 +32,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Storage](storage.md) | Evidence archive, schema migrations, export and purge |
 | [Coordination](coordination.md) | Durable tasks, hypotheses, coverage and role permissions |
 | [Approvals](approval.md) | R2 actions, operator prompts and refusal reasons |
-| [Free mode](free-mode.md) | The opt-in operator mode that removes scope, role, permission and instruction gates |
+| [Free mode](free-mode.md) | The default operator mode that removes scope, role, permission and instruction gates |
 | [Credentials](credentials.md) | Brokered labels and credential custody |
 | [Network](network.md) | Destinations, exclusions, rates, byte budgets, per-engagement network, runtime SSRF callback and browser CDP isolation |
 | [Evaluation](evaluation.md) | Matched model comparisons and scoring |

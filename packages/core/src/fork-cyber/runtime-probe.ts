@@ -23,7 +23,7 @@ export type VerifyBlobInput = {
 }
 export type VerifyBlob = (input: VerifyBlobInput) => Effect.Effect<void, Error>
 export type Engine = "docker" | "podman"
-export type WslProbes = { podman: Docker; control: Docker }
+export type WslProbes = { podman: Docker; control: Docker; cosign?: Docker }
 export type WslProbeFactory = (settings: ForkCyberRuntimeWsl.Settings) => WslProbes
 export type LimaProbes = { podman: Docker; control: Docker }
 export type LimaProbeFactory = (settings: ForkCyberRuntimeLima.Settings) => LimaProbes
@@ -103,22 +103,39 @@ function cosign(args: readonly string[], labels: { interrupted: string; timedOut
   })
 }
 
+function verifyArgs(input: VerifyInput) {
+  return [
+    "verify",
+    "--certificate-identity",
+    input.identity,
+    "--certificate-oidc-issuer",
+    input.issuer,
+    input.reference,
+  ]
+}
+
 export const verify: Verify = (input) =>
-  cosign(
-    [
-      "verify",
-      "--certificate-identity",
-      input.identity,
-      "--certificate-oidc-issuer",
-      input.issuer,
-      input.reference,
-    ],
-    {
-      interrupted: "cosign verification interrupted",
-      timedOut: "cosign verification timed out",
-      exited: "cosign verify exited",
-    },
-  )
+  cosign(verifyArgs(input), {
+    interrupted: "cosign verification interrupted",
+    timedOut: "cosign verification timed out",
+    exited: "cosign verify exited",
+  })
+
+// The rootfs includes cosign, so the WSL2 setup verifies the image before pulling it without a host install.
+export function wslVerify(command: Docker): Verify {
+  return (input) =>
+    command(verifyArgs(input)).pipe(
+      Effect.flatMap((result) =>
+        result.code === 0
+          ? Effect.void
+          : Effect.fail(
+              new Error(
+                `cosign verify exited ${result.code}: ${ForkCyberRuntimeWsl.decode(result.stderr).trim().slice(0, 2000)}`,
+              ),
+            ),
+      ),
+    )
+}
 
 export const verifyBlob: VerifyBlob = (input) =>
   cosign(
@@ -142,7 +159,11 @@ export const verifyBlob: VerifyBlob = (input) =>
   )
 
 export function wsl(settings: ForkCyberRuntimeWsl.Settings): WslProbes {
-  return { podman: ForkCyberRuntimeWsl.podmanProbe(settings), control: ForkCyberRuntimeWsl.control }
+  return {
+    podman: ForkCyberRuntimeWsl.podmanProbe(settings),
+    control: ForkCyberRuntimeWsl.control,
+    cosign: ForkCyberRuntimeWsl.cosignProbe(settings),
+  }
 }
 
 export function lima(settings: ForkCyberRuntimeLima.Settings): LimaProbes {

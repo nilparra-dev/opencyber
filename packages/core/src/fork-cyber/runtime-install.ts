@@ -2,7 +2,7 @@ export * as ForkCyberRuntimeInstall from "./runtime-install.js"
 
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
-import { mkdir } from "node:fs/promises"
+import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { Cause, Effect, Schema } from "effect"
 import { ForkCyberRuntimeConfig } from "./runtime-config.js"
@@ -16,15 +16,27 @@ import { ForkCyberScope } from "./scope.js"
 
 export type Backend = "docker" | "podman" | "wsl" | "lima" | "remote"
 
+export type WslDownload = (input: {
+  url: string
+  destination: string
+  onProgress?: (received: number, total: number | undefined) => void
+}) => Effect.Effect<void, Error>
+
 export type WslOptions = {
   distro?: string
   user?: string
   rootfs?: string
+  // A published rootfs URL used when no local path is supplied. The SHA-256 is still mandatory.
+  rootfsUrl?: string
   sha256?: string
   // Detached keyless cosign signature and certificate over the rootfs tarball.
   signature?: string
   certificate?: string
   command?: ForkCyberRuntimeProbe.WslProbes
+  // Injected download boundary for tests.
+  download?: WslDownload
+  // Allow setup to adopt a distro that carries the published rootfs marker after a failed pull.
+  adopt?: boolean
 }
 
 export type LimaOptions = {
@@ -69,6 +81,13 @@ export type InstallOptions = {
   remote?: RemoteOptions
   verify?: ForkCyberRuntimeProbe.Verify
   verifyBlob?: ForkCyberRuntimeProbe.VerifyBlob
+  // Operator-facing progress for a long first install. It never receives model or target data.
+  progress?: (event: {
+    phase: "download" | "import" | "podman" | "signature" | "pull" | "inspect" | "write"
+    message: string
+    received?: number
+    total?: number
+  }) => void
 }
 
 export type InstallResult = {
@@ -106,6 +125,30 @@ function sha256File(file: string): Effect.Effect<string, Error> {
     catch: (error) => new Error("Cannot read " + file + ": " + (error instanceof Error ? error.message : String(error))),
   })
 }
+
+const downloadRootfs: WslDownload = (input) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(input.url, { signal })
+      if (!response.ok || response.body === null)
+        throw new Error(`rootfs download failed with HTTP ${response.status}`)
+      const total = Number(response.headers.get("content-length")) || undefined
+      const writer = Bun.file(input.destination).writer()
+      let received = 0
+      try {
+        for await (const chunk of response.body) {
+          writer.write(chunk)
+          received += chunk.byteLength
+          input.onProgress?.(received, total)
+        }
+        await writer.end()
+      } catch (error) {
+        await writer.end()
+        throw error
+      }
+    },
+    catch: (error) => new Error("Cannot download the WSL2 rootfs: " + (error instanceof Error ? error.message : String(error))),
+  })
 
 // The installer never imports before both checks pass. A missing or invalid digest is refused before the directory is
 // created, before wsl.exe --import and before any configuration write.
@@ -277,7 +320,6 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       ),
     )
   const digest = image.digest
-  const verify = options.verify ?? ForkCyberRuntimeProbe.verify
   const verifyBlob = options.verifyBlob ?? ForkCyberRuntimeProbe.verifyBlob
 
   if (backend !== "wsl" && options.wsl !== undefined)
@@ -470,11 +512,13 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       return yield* Effect.fail(
         new Error("Refusing --wsl-user: use letters, digits, underscore or hyphen. The configuration was not changed."),
       )
-    if (!reuseWsl && options.wsl?.rootfs === undefined)
+    if (!reuseWsl && options.wsl?.adopt !== true && options.wsl?.rootfs === undefined && options.wsl?.rootfsUrl === undefined)
       return yield* Effect.fail(
-        new Error("The WSL2 backend requires --wsl-rootfs <tar|tar.gz> for a first install. The configuration was not changed."),
+        new Error(
+          "The WSL2 backend requires --wsl-rootfs <tar|tar.gz> or a published rootfs URL for a first install. The configuration was not changed.",
+        ),
       )
-    if (!reuseWsl && options.wsl?.sha256 === undefined)
+    if (!reuseWsl && options.wsl?.adopt !== true && options.wsl?.sha256 === undefined)
       return yield* Effect.fail(
         new Error("The WSL2 backend requires --wsl-sha256 <64 hex characters> for a first install. The configuration was not changed."),
       )
@@ -488,6 +532,38 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           "A detached rootfs signature requires both --wsl-signature and --wsl-certificate. The configuration was not changed.",
         ),
       )
+  }
+
+  // A first WSL2 install can fetch the published rootfs instead of asking the operator to download it by hand.
+  let downloaded = false
+  if (backend === "wsl" && !reuseWsl && options.wsl?.rootfs === undefined && options.wsl?.rootfsUrl !== undefined) {
+    const destination = path.join(
+      options.directory,
+      "wsl",
+      "downloads",
+      `${settings!.distro}-${options.wsl.sha256!.toLowerCase()}.tar.gz`,
+    )
+    yield* Effect.tryPromise(() => mkdir(path.dirname(destination), { recursive: true, mode: 0o700 }))
+    const present = yield* Effect.promise(() => Bun.file(destination).exists())
+    const expected = options.wsl.sha256!.toLowerCase()
+    // A previous interrupted download must not make the next run fail its hash check forever.
+    if (present && (yield* sha256File(destination)) !== expected) yield* Effect.promise(() => rm(destination, { force: true }))
+    if (!present || !(yield* Effect.promise(() => Bun.file(destination).exists()))) {
+      options.progress?.({ phase: "download", message: "Downloading the assessment runtime…" })
+      yield* (options.wsl.download ?? downloadRootfs)({
+        url: options.wsl.rootfsUrl,
+        destination,
+        onProgress: (received, total) =>
+          options.progress?.({
+            phase: "download",
+            message: "Downloading the assessment runtime…",
+            received,
+            total,
+          }),
+      })
+      downloaded = true
+    }
+    options.wsl.rootfs = destination
   }
 
   // A supplied rootfs or template is verified before any control call or import, including on an update. A reused
@@ -647,7 +723,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         new Error(
           "WSL2 is unavailable: " +
             (version._tag === "Failure" ? version.failure.message : ForkCyberRuntimeWsl.decode(version.success.stderr).trim()) +
-            '. Enable WSL2, then run "opencyber runtime doctor". The rootfs was not imported and the configuration was not changed.',
+            '. Enable WSL2 (run "wsl --install" in an elevated terminal, then restart), then run "opencyber runtime setup" again. The rootfs was not imported and the configuration was not changed.',
         ),
       )
     const present = yield* ForkCyberRuntimeWsl.present(settings!.distro, control).pipe(Effect.result)
@@ -661,14 +737,18 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
             ". The rootfs was not imported and the configuration was not changed.",
         ),
       )
-    if (present.success && !reuseWsl)
-      return yield* Effect.fail(
-        new Error(
-          "Refusing to import " +
-            settings!.distro +
-            ": the distro already exists. OpenCyber never overwrites or unregisters an unmanaged distro. Remove it yourself or use a different --wsl-distro. The configuration was not changed.",
-        ),
-      )
+    if (present.success && !reuseWsl) {
+      const marker = yield* control(ForkCyberRuntimeWsl.markerArgs(settings!.distro)).pipe(Effect.result)
+      const value = marker._tag === "Success" && marker.success.code === 0 ? ForkCyberRuntimeWsl.decode(marker.success.stdout).trim() : ""
+      if (options.wsl?.adopt !== true || value !== ForkCyberRuntimeWsl.MARKER)
+        return yield* Effect.fail(
+          new Error(
+            "Refusing to import " +
+              settings!.distro +
+              ": the distro already exists. OpenCyber never overwrites or unregisters an unmanaged distro. Remove it yourself or use a different --wsl-distro. The configuration was not changed.",
+          ),
+        )
+    }
     if (!present.success) {
       if (options.wsl?.rootfs === undefined || options.wsl.sha256 === undefined)
         return yield* Effect.fail(
@@ -681,6 +761,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
       const rootfs = path.resolve(options.wsl.rootfs)
       importDirectory = path.join(options.directory, "wsl", settings!.distro)
       yield* Effect.tryPromise(() => mkdir(importDirectory!, { recursive: true, mode: 0o700 }))
+      options.progress?.({ phase: "import", message: "Importing the assessment runtime into WSL2…" })
       yield* ForkCyberRuntimeWsl.importRootfs({
         distro: settings!.distro,
         directory: importDirectory,
@@ -695,7 +776,11 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         ),
       )
       imported = true
+      // The imported VHDX no longer needs the downloaded tarball. Keep an operator-supplied file untouched.
+      if (downloaded) yield* Effect.promise(() => rm(rootfs, { force: true }))
     }
+    // Best effort: an already-managed rootfs may have linger enabled. The following Podman proof is the real gate.
+    yield* control(ForkCyberRuntimeWsl.lingerArgs(settings!.distro, settings!.user)).pipe(Effect.ignore)
   }
 
   let limaPresent = false
@@ -799,6 +884,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
     }
 
     if (backend === "wsl") {
+      options.progress?.({ phase: "podman", message: "Checking rootless Podman inside WSL2…" })
       const info = yield* wslProbes!.podman(["info", "--format", "json"]).pipe(Effect.result)
       if (info._tag === "Failure" || info.success.code !== 0)
         return yield* Effect.fail(
@@ -833,6 +919,10 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         )
     }
 
+    const verify =
+      options.verify ??
+      (backend === "wsl" && wslProbes?.cosign ? ForkCyberRuntimeProbe.wslVerify(wslProbes.cosign) : ForkCyberRuntimeProbe.verify)
+    options.progress?.({ phase: "signature", message: "Verifying the signed toolbox image…" })
     yield* verify({
       reference: options.reference,
       digest,
@@ -846,11 +936,14 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
               options.reference +
               ": " +
               error.message +
-              ". Install cosign and check network access; the image was not pulled and the configuration was not changed.",
+              (backend === "wsl"
+                ? ". The managed rootfs must include cosign and the host needs network access; the image was not pulled and the configuration was not changed."
+                : ". Install cosign and check network access; the image was not pulled and the configuration was not changed."),
           ),
       ),
     )
 
+    options.progress?.({ phase: "pull", message: "Pulling the signed toolbox image…" })
     const pulled = yield* command(["pull", options.reference])
     if (pulled.code !== 0)
       return yield* Effect.fail(
@@ -864,6 +957,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         ),
       )
 
+    options.progress?.({ phase: "inspect", message: "Recording the local image ID…" })
     const inspected = yield* command(["image", "inspect", options.reference])
     if (inspected.code !== 0)
       return yield* Effect.fail(
@@ -945,6 +1039,7 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         : { executable_work: options.limits.executable_work }),
     }
 
+    options.progress?.({ phase: "write", message: "Saving the runtime configuration…" })
     const written = yield* ForkCyberRuntimeConfig.write(options.directory, config).pipe(
       Effect.mapError(
         (error) =>

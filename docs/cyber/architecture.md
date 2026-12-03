@@ -28,7 +28,7 @@ A normal OpenCode session goes prompt, server, `Session.prompt`, inbox, runner. 
 
 A cyber session adds this on top:
 
-- The mode (`development`, `review`, `assessment` or the opt-in `free`) is chosen before the process starts. Free mode is documented in [free-mode.md](free-mode.md).
+- The mode (`development`, `review`, `assessment` or `free`; the published build defaults to `free`) is chosen before the process starts. Free mode is documented in [free-mode.md](free-mode.md).
 - The engagement, its scope and its rules of engagement go into the context.
 - The tool catalog is filtered by role and risk ceiling.
 - Each call passes the `execute.before` gate, gets a decision, asks for R2 approval if needed, and is captured.
@@ -99,7 +99,7 @@ sequenceDiagram
 
 The gate checks, in order:
 
-1. Mode: `development`, `review` or `assessment`.
+1. Mode: `development`, `review`, `assessment` or `free`.
 2. Role: can this agent call this tool?
 3. Action: is the variant declared with a risk class?
 4. Ceiling: do the mode and the phase allow that risk?
@@ -118,7 +118,7 @@ Each decision, allowed or denied, is written to `cyber_decision` before anything
 
 ### Modes
 
-`development` keeps ordinary OpenCode access and project discovery. `review` allows source and evidence inspection and code review. `assessment` adds scoped HTTP, browser, Kali and surface tools, and delegation under the same policy. Review and assessment also disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions. The [audit corrections](audit.md#controlled-modes) explain the details.
+`development` keeps ordinary OpenCode access and project discovery. `review` allows source and evidence inspection and code review. `assessment` adds scoped HTTP, browser, Kali and surface tools, and delegation under the same policy. Review, assessment and free mode also disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions; free mode leaves the exposed global catalog unrestricted. `free` is the published default. The [audit corrections](audit.md#controlled-modes) explain the details.
 
 Modes are policy, not a process sandbox. Approved operator plugins keep the service's OS permissions.
 

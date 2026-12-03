@@ -44,6 +44,28 @@ test("runtime install parses a digest-pinned image, an optional network and JSON
   ])
 })
 
+test("runtime setup parses an optional backend and manifest", async () => {
+  const calls = await run([
+    "runtime",
+    "setup",
+    "--backend",
+    "wsl",
+    "--manifest",
+    "https://example.test/opencyber-runtime-rootfs.json",
+    "--json",
+  ])
+  expect(calls).toEqual([
+    {
+      command: "runtime setup",
+      input: {
+        backend: Option.some("wsl"),
+        manifest: Option.some("https://example.test/opencyber-runtime-rootfs.json"),
+        json: true,
+      },
+    },
+  ])
+})
+
 test("runtime install accepts an explicit Podman backend", async () => {
   const calls = await run([
     "runtime",
@@ -281,7 +303,7 @@ test("runtime status and doctor parse as read-only subcommands", async () => {
   ])
 })
 
-test("the runtime group is visible in root help with its four subcommands", async () => {
+test("the runtime group is visible in root help with its five subcommands", async () => {
   const help = await helpText()
   expect(help).toMatch(/^\s+runtime\s/m)
   expect(help).toContain("Install, verify and diagnose")
@@ -300,6 +322,10 @@ async function run(...commands: ReadonlyArray<ReadonlyArray<string>>) {
       Runtime.run(
         Commands,
         [
+          {
+            spec: Commands.commands.runtime.commands.setup.spec,
+            load: capture("runtime setup"),
+          },
           {
             spec: Commands.commands.runtime.commands.install.spec,
             load: capture("runtime install"),

@@ -10,6 +10,8 @@ const limit = ForkCyberRuntimeContract.INPUT_LIMIT
 
 export const DEFAULT_DISTRO = "opencyber-runtime"
 export const DEFAULT_USER = "opencyber"
+// Written by the published rootfs so a retry after a failed pull can adopt the distro it already imported.
+export const MARKER = "opencyber-runtime-v1"
 
 export type Settings = ForkCyberRuntimeContract.WslSettings
 export type Probe = (args: readonly string[]) => Effect.Effect<ForkCyberRuntimeEngine.CommandResult, Error>
@@ -42,6 +44,14 @@ export function presenceArgs(distro: string): string[] {
 }
 export function userArgs(distro: string, user: string): string[] {
   return ["-d", distro, "-u", user, "--exec", "true"]
+}
+// Rootless Podman needs a delegated cgroup for the user. The managed rootfs boots systemd; linger makes that
+// delegation survive without an interactive login.
+export function lingerArgs(distro: string, user: string): string[] {
+  return ["-d", distro, "-u", "root", "--exec", "loginctl", "enable-linger", user]
+}
+export function markerArgs(distro: string): string[] {
+  return ["-d", distro, "--exec", "cat", "/etc/opencyber-runtime"]
 }
 export function versionArgs(): string[] {
   return ["--version"]
@@ -93,6 +103,15 @@ export const control: Probe = (args) =>
 
 export function podmanProbe(configuration: Settings): Probe {
   return (args) => run(podmanArgs(configuration.distro, configuration.user, args), undefined, 300000, undefined, true)
+}
+
+export function cosignArgs(distro: string, user: string, args: readonly string[]): string[] {
+  return ["-d", distro, "-u", user, "--exec", "cosign", ...args]
+}
+
+// The signed rootfs carries its own cosign, so signature verification never depends on a host binary.
+export function cosignProbe(configuration: Settings): Probe {
+  return (args) => run(cosignArgs(configuration.distro, configuration.user, args), undefined, 300000, undefined, true)
 }
 
 export function podmanCommand(configuration: Settings): ForkCyberRuntimeEngine.Command {
