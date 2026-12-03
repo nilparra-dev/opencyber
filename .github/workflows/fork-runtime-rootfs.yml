@@ -96,7 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view runtime-rootfs >/dev/null 2>&1 || \
-            gh release create runtime-rootfs --prerelease --title "Runtime rootfs" \
+          gh release view runtime-rootfs --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create runtime-rootfs --repo "$GITHUB_REPOSITORY" --prerelease --title "Runtime rootfs" \
               --notes "Managed WSL2 rootfs consumed by \`opencyber runtime setup\`. Assets on this tag are replaced on every rebuild."
-          gh release upload runtime-rootfs dist/* --clobber
+          gh release upload runtime-rootfs dist/* --repo "$GITHUB_REPOSITORY" --clobber
