@@ -159,6 +159,21 @@ const install = {
 export const RuntimeCommand = Spec.make("runtime", {
   description: "Install, verify and diagnose the signed assessment runtime",
   commands: [
+    Spec.make("setup", {
+      description: "Install the easiest supported runtime with no Docker requirement",
+      params: {
+        backend: Flag.String("backend").pipe(
+          Flag.withSchema(Schema.String.check(Schema.isPattern(/^(docker|podman|wsl|lima|remote)$/))),
+          Flag.withDescription("Force a backend; the default is WSL2 on Windows and rootless Podman on Linux"),
+          Flag.optional,
+        ),
+        manifest: Flag.String("manifest").pipe(
+          Flag.withDescription("Runtime manifest URL; defaults to the published runtime-rootfs release"),
+          Flag.optional,
+        ),
+        json: jsonFlag(),
+      },
+    }),
     Spec.make("install", {
       description: "Verify, pull and record a digest-pinned signed toolbox image",
       params: install,

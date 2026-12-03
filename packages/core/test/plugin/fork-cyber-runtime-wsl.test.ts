@@ -107,6 +107,7 @@ type Script = {
   pull?: { code?: number; stderr?: string }
   run?: { code?: number; stdout?: string; stderr?: string }
   import?: { code?: number; stderr?: string }
+  marker?: { code?: number; stdout?: string; stderr?: string }
   terminate?: { code?: number; stderr?: string }
   unregister?: { code?: number; stderr?: string }
 }
@@ -133,6 +134,8 @@ function wslProbe(script: Script = {}) {
       if (args[0] === "--import") return result(script.import ?? {})
       if (args[0] === "--terminate") return result(script.terminate ?? {})
       if (args[0] === "--unregister") return result(script.unregister ?? {})
+      if (args.includes("/etc/opencyber-runtime"))
+        return result(script.marker ?? { stdout: ForkCyberRuntimeWsl.MARKER + "\n" })
       if (args[0] === "-d") return result(args.includes("-u") ? (script.user ?? {}) : (script.distro ?? {}))
       return result({ code: 1, stderr: "unexpected WSL control call" })
     })
@@ -204,6 +207,35 @@ test("the WSL2 prefix is one fixed argv with no shell, and wsl.exe output decode
     "C:\\rootfs.tar",
     "--version",
     "2",
+  ])
+  expect(ForkCyberRuntimeWsl.cosignArgs(distro, user, ["verify", "--certificate-identity", "id", "ref"])).toEqual([
+    "-d",
+    distro,
+    "-u",
+    user,
+    "--exec",
+    "cosign",
+    "verify",
+    "--certificate-identity",
+    "id",
+    "ref",
+  ])
+  expect(ForkCyberRuntimeWsl.markerArgs(distro)).toEqual([
+    "-d",
+    distro,
+    "--exec",
+    "cat",
+    "/etc/opencyber-runtime",
+  ])
+  expect(ForkCyberRuntimeWsl.lingerArgs(distro, user)).toEqual([
+    "-d",
+    distro,
+    "-u",
+    "root",
+    "--exec",
+    "loginctl",
+    "enable-linger",
+    user,
   ])
   expect(ForkCyberRuntimeWsl.terminateArgs(distro)).toEqual(["--terminate", distro])
   expect(ForkCyberRuntimeWsl.unregisterArgs(distro)).toEqual(["--unregister", distro])
@@ -537,6 +569,69 @@ test("the installer refuses an unverified detached rootfs signature before impor
       expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, "opencyber-runtime.jsonc")).exists())).toBe(
         false,
       )
+    }),
+  ))
+
+test("a published rootfs is downloaded, verified and imported into WSL2", () =>
+  scopedRun(
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const content = "published-rootfs"
+      const sha256 = new Bun.CryptoHasher("sha256").update(content).digest("hex")
+      const destination = path.join(tmp.path, "wsl", "downloads", `${distro}-${sha256}.tar.gz`)
+      const downloads: { url: string; destination: string }[] = []
+      const probe = wslProbe({ distro: { code: 1 }, user: { code: 1 } })
+      const progress: string[] = []
+      const installed = yield* ForkCyberRuntimeInstall.install({
+        directory: tmp.path,
+        reference,
+        backend: "wsl",
+        wsl: {
+          distro,
+          user,
+          rootfsUrl: "https://example.test/opencyber-runtime.tar.gz",
+          sha256,
+          command: probe.probes,
+          download: (input) =>
+            Effect.promise(async () => {
+              downloads.push({ url: input.url, destination: input.destination })
+              await Bun.write(input.destination, content)
+            }),
+        },
+        verify: verifyProbe().verify,
+        verifyBlob: verifyBlobProbe().verifyBlob,
+        progress: (event) => progress.push(event.phase),
+      })
+      expect(installed).toMatchObject({ changed: true, backend: "wsl", image_id: imageId })
+      expect(downloads).toEqual([{ url: "https://example.test/opencyber-runtime.tar.gz", destination }])
+      expect(progress).toEqual(expect.arrayContaining(["download", "import", "podman", "signature", "pull", "write"]))
+      expect(probe.calls.control).toContainEqual([
+        "--import",
+        distro,
+        path.join(tmp.path, "wsl", distro),
+        destination,
+        "--version",
+        "2",
+      ])
+    }),
+  ))
+
+test("setup adopts a marked distro after a failed pull instead of asking for a new rootfs", () =>
+  scopedRun(
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const probe = wslProbe()
+      const installed = yield* ForkCyberRuntimeInstall.install({
+        directory: tmp.path,
+        reference,
+        backend: "wsl",
+        wsl: { distro, user, command: probe.probes, adopt: true },
+        verify: verifyProbe().verify,
+        verifyBlob: verifyBlobProbe().verifyBlob,
+      })
+      expect(installed).toMatchObject({ changed: true, backend: "wsl", wsl: { distro, user } })
+      expect(probe.calls.control.some((args) => args[0] === "--import")).toBe(false)
+      expect(probe.calls.control).toContainEqual(ForkCyberRuntimeWsl.markerArgs(distro))
     }),
   ))
 

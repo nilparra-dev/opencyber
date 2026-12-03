@@ -6,13 +6,16 @@ Baseline: `origin/custom` on upstream `v2.4.1` (31 registered cyber tools, 74 mo
 
 ## Architecture decisions
 
-### ADR-01: Hardened default mode with explicit `--dev`
+### ADR-01: Default mode with explicit opt-ins
 
-`opencyber` starts hardened by default (`assessment` mode) and never loads `.opencode/`, plugins, MCP servers, or `AGENTS.md` from the working directory. Opening the binary inside a client repository or target folder cannot execute untrusted project configuration.
+> Superseded: the published `cyber` channel now defaults to `free` mode. The hardened policy below is still
+> available with `OPENCYBER_MODE=assessment` or an assessment profile.
+
+`opencyber` starts with a selected policy and never loads `.opencode/`, plugins, MCP servers, or `AGENTS.md` from the working directory. Opening the binary inside a client repository or target folder cannot execute untrusted project configuration.
 
 Operators who want coding-agent behavior pass `--dev` (or set `OPENCYBER_MODE=development`), or use the official `opencode` binary for ordinary coding-agent behavior.
 
-Implemented: the published `cyber` channel selects `assessment` before application modules load, and `--dev` strips itself and runs a private `development` server so a shared service started in another mode cannot decide the session policy. The profile launcher defaults to `assessment`; `--development` restores the ordinary profile.
+Implemented: the published `cyber` channel selects the mode before application modules load, and `--dev` strips itself and runs a private `development` server so a shared service started in another mode cannot decide the session policy. The profile launcher defaults to `free`; `--assessment`, `--review` and `--development` select the other profiles.
 
 ### ADR-02: Approved ad-hoc scripts in Kali and on host
 
@@ -81,7 +84,7 @@ Zero intentional behavioral change for the model. Goal is to remove bottlenecks 
 
 ### Track 2: Hardened runtime and execution harness
 
-- Implement ADR-01: hardened default mode (`assessment`) with explicit `--dev` opt-in. Landed: `packages/cli/src/fork-cyber-mode.ts` selects the mode before startup, `--dev` runs a private development server, and the profile launcher defaults to `assessment`.
+- Implement ADR-01: hardened mode (`assessment`) with explicit `--dev` opt-in. Landed: `packages/cli/src/fork-cyber-mode.ts` selects the mode before startup, `--dev` runs a private development server, and the profile launcher supports every mode. Superseded: `free` is now the published default.
 - Implement ADR-02: operator-approved ad-hoc script execution in Kali (`scoped` or `none` network) and on host (explicit warning that host traffic bypasses Kali's egress firewall), with script and output captured as evidence artifacts.
 - Implement ADR-03: bounded automatic delegation configurable in the assessment profile (concurrent and per-session caps). Landed: the fork hook denies a call past either cap, and the approved engagement can lower them.
 - Exit criteria: opening `opencyber` in a test repo with `.opencode/` plugins or `AGENTS.md` executes nothing from the target, both script backends require approval and record artifacts, and bounded auto-delegation enforces its caps in tests.

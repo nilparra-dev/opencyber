@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Builds the managed WSL2 rootfs used by `opencyber runtime setup`.
+#
+# The rootfs contains Ubuntu 24.04, systemd, rootless Podman and cosign. It does not contain the toolbox image:
+# setup verifies and pulls the signed image inside the distro, so the rootfs stays small and the image can move
+# independently. The workflow uploads the tarball, its SHA-256, its cosign bundle and a manifest.
+set -euo pipefail
+
+image="${OPENCYBER_ROOTFS_IMAGE:-ubuntu:24.04}"
+name="opencyber-rootfs-build-$$"
+root="$(mktemp -d)"
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$root"' EXIT
+
+docker run --name "$name" -d --platform linux/amd64 "$image" sleep infinity >/dev/null
+
+docker exec "$name" bash -c '
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  aardvark-dns ca-certificates curl dbus fuse-overlayfs libcap2-bin netavark passt podman \
+  slirp4netns systemd systemd-sysv uidmap
+apt-get clean
+rm -rf /var/lib/apt/lists/* /etc/hostname /etc/hosts /etc/resolv.conf
+rm -f /etc/machine-id
+systemd-machine-id-setup
+
+groupadd opencyber
+useradd --gid opencyber --create-home --shell /bin/bash opencyber
+usermod --add-subuids 100000-165535 --add-subgids 100000-165535 opencyber
+
+mkdir -p /etc /home/opencyber/.config/containers
+printf "opencyber-runtime-v1\n" > /etc/opencyber-runtime
+cat > /etc/wsl.conf <<EOF
+[boot]
+systemd=true
+
+[user]
+default=opencyber
+EOF
+cat > /home/opencyber/.config/containers/containers.conf <<EOF
+[engine]
+cgroup_manager = "systemd"
+events_logger = "file"
+
+[network]
+default_rootless_network_cmd = "pasta"
+EOF
+cat > /home/opencyber/.config/containers/storage.conf <<EOF
+[storage]
+driver = "overlay"
+
+[storage.options.overlay]
+mount_program = "/usr/bin/fuse-overlayfs"
+ignore_chown_errors = "true"
+EOF
+chown -R opencyber:opencyber /home/opencyber
+'
+
+# The runner installs a pinned cosign in an earlier workflow step. Copying the static binary keeps the rootfs
+# self-contained, so setup never asks the operator to install cosign on Windows.
+docker cp "$(command -v cosign)" "$name:/usr/local/bin/cosign"
+docker exec "$name" chmod 0755 /usr/local/bin/cosign
+
+docker stop "$name" >/dev/null
+mkdir -p dist
+docker export "$name" -o "$root/opencyber-runtime-rootfs.tar"
+gzip -9 -c "$root/opencyber-runtime-rootfs.tar" > dist/opencyber-runtime-rootfs.tar.gz
+(cd dist && sha256sum opencyber-runtime-rootfs.tar.gz > opencyber-runtime-rootfs.tar.gz.sha256)

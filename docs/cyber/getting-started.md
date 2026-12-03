@@ -7,7 +7,7 @@ This guide takes you from a fresh install to a first scoped assessment of a loca
 - Windows x64 or Linux x64 for the released binary.
 - A model provider account. Any provider OpenCode supports works, and Anthropic also accepts a Claude Pro/Max login.
 - For the operator scripts used below: a clone of this repository and [Bun](https://bun.sh) at the version in `package.json` (`packageManager`).
-- Optional: Docker with Linux containers for Kali jobs, and a Chromium executable for browser identities.
+- Optional: the assessment runtime for Kali jobs (Windows uses WSL2; Linux uses rootless Podman) and a Chromium executable for browser identities. Docker Desktop is not required.
 
 ## Install
 
@@ -27,7 +27,7 @@ The script installs `opencyber` into `~/.opencyber/bin` and adds it to `PATH`. S
 
 ## Pick a profile and a mode
 
-By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration, `cyber` TUI state and its own data/cache/state/temporary roots. It starts in `assessment` mode: project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
+By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration, `cyber` TUI state and its own data/cache/state/temporary roots. It starts in `free` mode: every tool the installation exposes is available, while project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are still not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. Set `OPENCYBER_MODE=assessment` for the hardened scoped policy. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
 
 ```powershell
 bun script/fork-cyber-profile.ts --assessment C:/labs/acme -- opencyber
@@ -44,6 +44,7 @@ The profile directory must be absolute. The launcher gives the process its own d
 | `development` | Ordinary OpenCode access plus the cyber tools up to R1. The model can write scope                           |
 | `review`      | Source and evidence inspection and code review (R0). Target extensions and instructions are data            |
 | `assessment`  | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
+| `free`        | Default. Every exposed tool and permission, including R2 and MCP servers. No scope, role or approval gate |
 
 A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI, or `opencyber auth login opencode` from the CLI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
 
@@ -82,7 +83,7 @@ bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/acme
 bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/acme --runtime
 ```
 
-`--runtime` also inspects Docker, the pinned image and the network with read-only commands. Inside a session, the model can call `cyber_capabilities` for the same diagnosis plus what each role is allowed to call. A valid configuration is not proof that a backend starts, only that it is set up.
+`--runtime` also inspects the configured engine (Docker, Podman, WSL2, Lima or remote SSH), the pinned image and the network with read-only commands. Inside a session, the model can call `cyber_capabilities` for the same diagnosis plus what each role is allowed to call. A valid configuration is not proof that a backend starts, only that it is set up.
 
 ## Record the scope
 
@@ -119,7 +120,7 @@ The model cannot run this command. For a single web service, `packages/core/scri
 
 ## Optional backends
 
-- **Kali jobs.** Install the signed toolbox with `opencyber runtime install --image ghcr.io/nilparra-dev/opencyber-toolbox@sha256:<digest>`, then run `opencyber runtime doctor`. The installer records the local image ID; there is no image-ID edit. `kali_run` only accepts allowlisted binaries. See the [signed runtime](runtime.md), the [Kali guide](kali.md) and the [network controls](network.md).
+- **Kali jobs.** Run `opencyber runtime setup`. On Windows it installs a managed WSL2 rootfs and never uses Docker Desktop; on Linux it uses rootless Podman. Then run `opencyber runtime doctor`. The TUI shows a `/runtime` notice and the same dialog when setup is needed. Outside free mode, `kali_run` only accepts allowlisted binaries. See the [signed runtime](runtime.md), the [Kali guide](kali.md) and the [network controls](network.md).
 - **Browser identities.** Register a Chromium executable with `fork-cyber-setup.ts --chromium <path>`. See the [browser guide](browser.md).
 
 Code review, offline artifact analysis and the HTTP tools work without Docker.

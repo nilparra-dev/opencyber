@@ -8,7 +8,7 @@ const modes: Record<string, "review" | "assessment" | "development" | "free"> = 
   "--development": "development",
   "--free": "free",
 }
-const mode = modes[args[0]] ?? "assessment"
+const mode = modes[args[0]] ?? "free"
 const offset = args[0] in modes ? 1 : 0
 const root = args[offset]
 const command = args.slice(offset + 2)

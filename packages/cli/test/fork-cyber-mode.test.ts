@@ -2,8 +2,8 @@ import { expect, test } from "bun:test"
 import path from "node:path"
 import { prepare, select } from "../src/fork-cyber-mode"
 
-test("the published cyber build starts hardened and other channels keep development", () => {
-  expect(select({ channel: "cyber", env: {}, dev: false })).toBe("assessment")
+test("the published cyber build starts in free mode and other channels keep development", () => {
+  expect(select({ channel: "cyber", env: {}, dev: false })).toBe("free")
   expect(select({ channel: "local", env: {}, dev: false })).toBe("development")
   expect(select({ channel: "latest", env: {}, dev: false })).toBe("development")
 })
@@ -56,7 +56,7 @@ test("prepare leaves ordinary arguments alone and keeps an explicit mode", () =>
   expect(input.env.OPENCYBER_MODE).toBe("review")
   const cyber = { argv: [], env: {} as NodeJS.ProcessEnv, channel: "cyber" }
   expect(prepare(cyber)).toEqual([])
-  expect(cyber.env.OPENCYBER_MODE).toBe("assessment")
+  expect(cyber.env.OPENCYBER_MODE).toBe("free")
 })
 
 test("the cli applies the mode and strips --dev before dispatch", async () => {

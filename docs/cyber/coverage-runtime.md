@@ -378,7 +378,7 @@ Linux specifics:
 
 Base: the minimal `kalilinux/kali-rolling` image (Debian testing plus the Kali repository) or `debian:trixie-slim` plus the Kali repository. Do not pair `kali-rolling` with Debian stable (bookworm): Kali follows Debian testing and the dependency skew breaks packages. Pin the base digest and package versions, or a Kali snapshot. Do not ship full Kali; do not use Alpine for glibc/apt tooling.
 
-Including a binary in the image does not add it to `kali_run`'s allowlist. The allowlist stays narrow; typed tools invoke their own binaries.
+Including a binary in the image does not add it to `kali_run`'s allowlist. The allowlist stays narrow; typed tools invoke their own binaries. Free mode is the exception: it accepts any binary installed in the image.
 
 Variants:
 

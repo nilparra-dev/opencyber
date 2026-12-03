@@ -15,6 +15,9 @@ import { useTheme } from "../context/theme"
 import { useUpdateNotification } from "../context/update-notification"
 import { useExit } from "../context/exit"
 import { FadeInText } from "../component/fade-in-text"
+import { useRuntimeStatus } from "../context/runtime-status"
+import { DialogRuntime } from "../component/dialog-runtime"
+import { useDialog } from "../ui/dialog"
 
 let once = false
 const placeholder = {
@@ -98,6 +101,7 @@ export function Home() {
         </box>
         <box height={1} flexShrink={0} />
         <UpdateNotification width={logoWidth()} />
+        <RuntimeNotification width={logoWidth()} />
         <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">
           <Prompt ref={bind} placeholders={placeholder} disabled={forms().length > 0} />
         </box>
@@ -119,6 +123,45 @@ export function Home() {
         }}
       </Show>
     </>
+  )
+}
+
+function RuntimeNotification(props: { width: number }) {
+  const runtime = useRuntimeStatus()
+  const dialog = useDialog()
+  const theme = useTheme()
+  const [hovered, setHovered] = createSignal(false)
+  const visible = () =>
+    !runtime.dismissed() && runtime.status() !== undefined && runtime.status()?.state !== "ready"
+  const invalid = () => runtime.status()?.state === "invalid"
+  const legacy = () => runtime.status()?.state === "legacy"
+  return (
+    <Show when={visible()}>
+      <box
+        flexShrink={0}
+        flexDirection="row"
+        justifyContent="center"
+        width={props.width}
+        maxWidth="100%"
+        gap={1}
+        backgroundColor={hovered() ? theme.background.action.primary.hovered : undefined}
+        onMouseOver={() => setHovered(true)}
+        onMouseOut={() => setHovered(false)}
+        onMouseUp={() => dialog.replace(() => <DialogRuntime />)}
+      >
+        <FadeInText
+          fg={theme.text.muted}
+          backdrop={hovered() ? theme.background.action.primary.hovered : theme.background.base}
+        >
+          <span style={{ fg: theme.text.action.primary.selected }}>/runtime</span>
+          {invalid()
+            ? " to fix the runtime configuration"
+            : legacy()
+              ? " to replace the legacy Docker runtime"
+              : " to install the assessment runtime"}
+        </FadeInText>
+      </box>
+    </Show>
   )
 }
 
