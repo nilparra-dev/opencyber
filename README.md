@@ -60,6 +60,12 @@ Map the web app, test one hypothesis at a time, and write the report to ./report
 
 The agent records scope with the built-in `engagement` tool. Intrusive validation requires `assessment` mode and an explicit operator approval; active jobs keep the scope they were admitted with, and credentials are released per action rather than handed to the model. See [controlled modes](docs/cyber/audit.md#controlled-modes), [approvals](docs/cyber/approval.md) and [credentials](docs/cyber/credentials.md).
 
+### Review a page in your browser
+
+OpenCyber installs the official Browse MCP binary in its managed cache on first use. Add the [OpenCode Browse extension](https://opencode.ai/product/browse) to your Chromium browser, run `opencyber browse pair`, and enter the one-time code in the extension's options. Run `opencyber browse status` to check the connection.
+
+In a local free-mode session, enter `/browse https://example.com` to open a read-only tab. Ask the model to review the rendered page, its accessibility structure, or its appearance. The `browse` tool reads that tab's snapshot or takes a viewport screenshot. For a guided walkthrough, interact with the page yourself and ask the model to look again at each step. Enter `/browse off` to close the selected tab, or enter `/browse` with another URL to switch pages. Page text and screenshots can be sent to your model provider as tool results.
+
 ## What a run produces
 
 - **Scope first.** Hosts, CIDR ranges, services, exclusions and rate limits are structured operator data enforced by the harness, not text in the prompt.
