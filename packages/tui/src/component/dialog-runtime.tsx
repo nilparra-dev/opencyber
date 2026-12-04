@@ -86,7 +86,7 @@ export function DialogRuntime() {
         ref={(value: ScrollBoxRenderable) => (scroll = value)}
         maxHeight={22}
         contentOptions={{ minHeight: 0 }}
-        scrollbarOptions={{ visible: true }}
+        scrollbarOptions={{ visible: false }}
         scrollAcceleration={getScrollAcceleration(config)}
       >
         <Switch>
