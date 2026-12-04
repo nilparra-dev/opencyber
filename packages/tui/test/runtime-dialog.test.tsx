@@ -27,7 +27,7 @@ test("the runtime notice and dialog use the provider across the dialog portal", 
       onProgress({ phase: "download", message: "Downloading the assessment runtime…", percent: 42 })
       return ready
     },
-    doctor: async () => "WSL2 Podman: ready\nReady: yes",
+    doctor: async () => Array.from({ length: 40 }, (_, index) => `doctor line ${index}`).join("\n"),
   }
   await using setup = await createAppFixture({
     state: state.path,
@@ -46,4 +46,7 @@ test("the runtime notice and dialog use the provider across the dialog portal", 
 
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => frame.includes("Managed runtime") && frame.includes("wsl"))
+
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((frame) => frame.includes("doctor line 0") && frame.includes("↑/↓ scroll"))
 })
