@@ -18,8 +18,9 @@ opencyber runtime doctor
 ```
 
 The TUI shows a `/runtime` notice on Home when no usable runtime is configured. The same dialog reports the backend,
-the image and the configuration path, can run setup and can run the full doctor. The model cannot run setup or change
-the backend, image or flags.
+the image and the configuration path, can run setup and can run the full doctor. The doctor opens in a large,
+scrollable dialog (arrow keys, Page Up/Down, Home/End) so long reports are readable. The model cannot run setup or
+change the backend, image or flags.
 
 The rootfs is built and published by `.github/workflows/fork-runtime-rootfs.yml`; its manifest is
 `opencyber-runtime-rootfs.json` under the stable `runtime-rootfs` prerelease. The manifest carries the rootfs
@@ -323,7 +324,7 @@ Cancellation kills the `wsl.exe` process for that call. It does not terminate or
 - `podman info` rootless readiness with the B2 checks: rootless, subuid/subgid, `newuidmap`, cgroup v2, controllers, delegation, netavark, aardvark-dns, pasta/slirp4netns and seccomp;
 - the recorded image ID, image digest and cosign signature.
 
-Status starts the managed distro to read `podman info` but never starts a container; the report lists that local effect. Doctor may run the same one disclosed B2 capability probe through WSL2 Podman (`--network none`, read-only, no-new-privileges, `memory.swap.max=0`) and lists it as a WSL2 Podman local effect. Doctor never imports or pulls.
+Status starts the managed distro to read `podman info` but never starts a container; the report lists that local effect. Doctor may run the same one disclosed B2 capability probe through WSL2 Podman (`--network none`, read-only, no-new-privileges, `memory.swap.max=0`) and lists it as a WSL2 Podman local effect. Doctor never imports or pulls. Signature re-verification for WSL uses the cosign inside the rootfs, not a host install. The `rootless-network` check accepts Podman 4.9 reporting `host.pasta`/`host.slirp4netns` instead of `host.rootlessNetworkCmd`.
 
 ### Network
 

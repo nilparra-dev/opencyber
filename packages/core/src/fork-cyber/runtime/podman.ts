@@ -38,17 +38,17 @@ const Mapping = Schema.Struct({
   host_id: Schema.optional(Schema.Number),
   size: Schema.optional(Schema.Number),
 })
+const NetworkTool = Schema.Struct({
+  package: Schema.optional(Schema.String),
+  executable: Schema.optional(Schema.String),
+  version: Schema.optional(Schema.String),
+})
 const NetworkBackendInfo = Schema.Struct({
   backend: Schema.optional(Schema.String),
-  dns: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        package: Schema.optional(Schema.String),
-        path: Schema.optional(Schema.String),
-        version: Schema.optional(Schema.String),
-      }),
-    ),
-  ),
+  dns: Schema.optional(Schema.NullOr(NetworkTool)),
+  // Podman 4.9 reports the installed rootless network tools here instead of host.rootlessNetworkCmd.
+  pasta: Schema.optional(Schema.NullOr(NetworkTool)),
+  slirp4netns: Schema.optional(Schema.NullOr(NetworkTool)),
 })
 // Podman has changed field names across 4.x and 5.x. Parse the fields the readiness checks need and leave the rest
 // untouched, so an older or newer release fails a named check instead of making every probe unreadable.
@@ -74,6 +74,9 @@ export const Info = Schema.Struct({
     ),
     networkBackend: Schema.optional(Schema.String),
     networkBackendInfo: Schema.optional(Schema.NullOr(NetworkBackendInfo)),
+    // Podman 4.9 exposes the installed tools under host.pasta/host.slirp4netns.
+    pasta: Schema.optional(Schema.NullOr(NetworkTool)),
+    slirp4netns: Schema.optional(Schema.NullOr(NetworkTool)),
     rootlessNetworkCmd: Schema.optional(Schema.String),
     seccompEnabled: Schema.optional(Schema.Boolean),
     seccompProfilePath: Schema.optional(Schema.String),
@@ -106,6 +109,17 @@ export function readiness(info: Info, unshare: boolean): readonly Check[] {
   const host = info.host
   const controllers = host.cgroupControllers ?? []
   const dns = host.networkBackendInfo?.dns
+  const rootlessNetwork =
+    host.rootlessNetworkCmd ??
+    (host.pasta?.executable
+      ? "pasta"
+      : host.slirp4netns?.executable
+        ? "slirp4netns"
+        : host.networkBackendInfo?.pasta?.executable
+          ? "pasta"
+          : host.networkBackendInfo?.slirp4netns?.executable
+            ? "slirp4netns"
+            : undefined)
   return [
     {
       name: "local",
@@ -159,9 +173,8 @@ export function readiness(info: Info, unshare: boolean): readonly Check[] {
     },
     {
       name: "rootless-network",
-      status:
-        host.rootlessNetworkCmd === "pasta" || host.rootlessNetworkCmd === "slirp4netns" ? "pass" : "fail",
-      detail: `rootless network command ${host.rootlessNetworkCmd ?? "unknown"}; install pasta or slirp4netns`,
+      status: rootlessNetwork === "pasta" || rootlessNetwork === "slirp4netns" ? "pass" : "fail",
+      detail: `rootless network command ${rootlessNetwork ?? "unknown"}; install pasta or slirp4netns`,
     },
     {
       name: "seccomp",

@@ -1,7 +1,11 @@
-import { createEffect, createMemo, createSignal, Match, onMount, Switch } from "solid-js"
+import { useKeyboard } from "@opentui/solid"
+import { type ScrollBoxRenderable } from "@opentui/core"
+import { createEffect, createMemo, createSignal, Match, onMount, Show, Switch } from "solid-js"
+import { useConfig } from "../config"
 import { Keymap } from "../context/keymap"
 import { useRuntimeStatus } from "../context/runtime-status"
 import { useTheme } from "../context/theme"
+import { getScrollAcceleration } from "../util/scroll"
 import { DialogButtons, DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
 import { Spinner } from "./spinner"
 
@@ -9,9 +13,21 @@ export function DialogRuntime() {
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
   const runtime = useRuntimeStatus()
+  const config = useConfig().data
   const [active, setActive] = createSignal(0)
+  let scroll: ScrollBoxRenderable | undefined
 
   dialog.setCentered(true)
+  dialog.setSize("large")
+
+  useKeyboard((event) => {
+    if (event.name === "up") return scroll?.scrollBy(-1)
+    if (event.name === "down") return scroll?.scrollBy(1)
+    if (event.name === "pageup") return scroll?.scrollBy(-20)
+    if (event.name === "pagedown") return scroll?.scrollBy(20)
+    if (event.name === "home") return scroll?.scrollTo(0)
+    if (event.name === "end" && scroll) return scroll.scrollTo(scroll.scrollHeight)
+  })
 
   const state = () => runtime?.status()
   const busy = () => runtime?.busy()
@@ -66,7 +82,14 @@ export function DialogRuntime() {
         ) : undefined
       }
     >
-      <Switch>
+      <scrollbox
+        ref={(value: ScrollBoxRenderable) => (scroll = value)}
+        maxHeight={22}
+        contentOptions={{ minHeight: 0 }}
+        scrollbarOptions={{ visible: true }}
+        scrollAcceleration={getScrollAcceleration(config)}
+      >
+        <Switch>
         <Match when={busy() === "checking"}>
           <Spinner shimmer={theme.text.base}>Checking the runtime…</Spinner>
         </Match>
@@ -143,7 +166,11 @@ export function DialogRuntime() {
         <Match when={!state()}>
           <text fg={theme.text.muted}>Runtime information is unavailable in this client.</text>
         </Match>
-      </Switch>
+        </Switch>
+      </scrollbox>
+      <Show when={runtime?.doctor() || runtime?.error()}>
+        <text fg={theme.text.muted}>↑/↓ scroll · esc close</text>
+      </Show>
     </DialogLayout>
   )
 }

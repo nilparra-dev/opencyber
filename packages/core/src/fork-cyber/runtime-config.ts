@@ -662,9 +662,10 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     repair.push(
       `Run "opencyber runtime install --image <registry/repo@sha256:...>" to adopt the signed managed runtime. The legacy file remains a fallback.`,
     )
-  } else if (loaded.signature && options.verify) {
-    const verified = yield* options
-      .verify({
+  } else if (loaded.signature && (backend === "wsl" && wslProbes?.cosign ? true : options.verify)) {
+    const verify =
+      backend === "wsl" && wslProbes?.cosign ? ForkCyberRuntimeProbe.wslVerify(wslProbes.cosign) : options.verify!
+    const verified = yield* verify({
         reference: loaded.reference!,
         digest: loaded.digest!,
         issuer: DEFAULT_ISSUER,
@@ -678,7 +679,11 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
         : { ...signature, status: "failed", error: String(verified.failure) }
     if (verified._tag === "Failure")
       repair.push(
-        `Signature verification failed. Install cosign and re-check; if it still fails, reinstall the recorded digest. ${String(verified.failure)}`,
+        `Signature verification failed. ${
+          backend === "wsl"
+            ? "Check the managed rootfs cosign and network access"
+            : "Install cosign and re-check"
+        }; if it still fails, reinstall the recorded digest. ${String(verified.failure)}`,
       )
   } else if (loaded.signature) {
     warnings.push(

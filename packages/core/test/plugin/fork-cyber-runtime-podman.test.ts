@@ -411,6 +411,21 @@ const doctorCase = (name: string, host: Record<string, unknown>, expected: strin
       }),
     ))
 
+test("Podman 4.9 host.pasta metadata satisfies the rootless-network check", async () => {
+  const info = await Effect.runPromise(
+    ForkCyberRuntimePodman.parseInfo(
+      Buffer.from(
+        podmanInfo({
+          rootlessNetworkCmd: undefined,
+          pasta: { executable: "/usr/bin/pasta" },
+        }),
+      ),
+    ),
+  )
+  const check = ForkCyberRuntimePodman.readiness(info, true).find((item) => item.name === "rootless-network")
+  expect(check?.status).toBe("pass")
+})
+
 doctorCase("a missing subuid mapping", { idMappings: { uidmap: [], gidmap: [] } }, "subuid")
 doctorCase("cgroup v1", { cgroupVersion: "v1" }, "cgroup-v2")
 doctorCase("missing memory and pids controllers", { cgroupControllers: ["cpu"] }, "cgroup-controllers")
