@@ -52,7 +52,7 @@ test("preflight scope, family, budget, role and claim failures never contact Doc
         expect(String(yield* scan(assessment, "other"))).toContain("outside the recorded scope")
         expect(String(yield* scan(assessment, "blocked"))).toContain("excluded")
         expect(String(yield* scan(assessment, "target", { ...config, network: { kind: "none" } }))).toContain(
-          "scoped Kali",
+          "network-enabled Kali job",
         )
         expect(String(yield* scan({ ...assessment, manifest: { ...assessment.manifest, derived: true } }))).toContain(
           "explicit engagement",

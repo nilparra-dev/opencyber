@@ -85,7 +85,13 @@ export function make(
     daemon: "available",
     image: "available",
     network:
-      config.network.kind === "scoped" ? "available" : config.network.kind === "engagement" ? "on_demand" : "none",
+      config.network.kind === "scoped"
+        ? "available"
+        : config.network.kind === "engagement"
+          ? "on_demand"
+          : config.network.kind === "host"
+            ? "host"
+            : "none",
   })
   const jobs = (owner: string): readonly ForkCyberRuntimeContract.ActiveJob[] =>
     [...(states.get(owner) ?? [])].map((job) => ({
@@ -211,23 +217,26 @@ export function make(
               scope: assessment.manifest,
             },
           })
-          const network: ForkCyberRuntimeContract.JobNetwork = budget
-            ? yield* Effect.gen(function* () {
-                const before = yield* store.networkBudget(owner, budget.bytes_total)
-                const reserved = yield* store.reserveNetwork(owner, budget.bytes_per_job, budget.bytes_total)
-                return {
-                  kind: "scoped" as const,
-                  budget: {
-                    before,
-                    reservation: budget.bytes_per_job,
-                    reserved,
-                    remaining: budget.bytes_total - reserved,
-                    limits: budget,
-                    http_max_rps_applies: false as const,
-                  },
-                }
-              })
-            : { kind: "none", reservation: 0 }
+          const network: ForkCyberRuntimeContract.JobNetwork =
+            config.network.kind === "host"
+              ? { kind: "host" as const, reservation: 0 }
+              : budget
+                ? yield* Effect.gen(function* () {
+                    const before = yield* store.networkBudget(owner, budget.bytes_total)
+                    const reserved = yield* store.reserveNetwork(owner, budget.bytes_per_job, budget.bytes_total)
+                    return {
+                      kind: "scoped" as const,
+                      budget: {
+                        before,
+                        reservation: budget.bytes_per_job,
+                        reserved,
+                        remaining: budget.bytes_total - reserved,
+                        limits: budget,
+                        http_max_rps_applies: false as const,
+                      },
+                    }
+                  })
+                : { kind: "none", reservation: 0 }
           const scripted = options.handler
             ? options.handler({ assessment, input, leases, inputs })
             : Effect.suspend(() => {
@@ -353,7 +362,9 @@ export function make(
             ? ("available" as const)
             : config.network.kind === "engagement"
               ? ("on_demand" as const)
-              : ("none" as const),
+              : config.network.kind === "host"
+                ? ("host" as const)
+                : ("none" as const),
       }),
     network: ensureNetwork,
     run,

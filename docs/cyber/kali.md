@@ -143,7 +143,12 @@ The reporting agent cannot operate these tools. Both tools assert the existing p
 
 ## Network profiles
 
-`none` is the default. Only loopback exists in the container. Use the phase 3 HTTP tools when their scope, redirect and request-rate controls match the task.
+`none` keeps the job offline; only loopback exists in the container. Use the phase 3 HTTP tools when their scope,
+redirect and request-rate controls match the task.
+
+On Windows, `runtime setup` writes `host` by default. The job shares the WSL2 VM network and can run live tools
+without Docker. Host mode has no nftables guard, pinned hosts, byte budget or callback, and hardened modes refuse it.
+It is the free-mode path, not a scoped audit profile.
 
 For an audit network provisioned by the operator, use the enforced profile:
 
@@ -156,9 +161,9 @@ For an audit network provisioned by the operator, use the enforced profile:
 
 The named network must already exist. Built-in `host`, `bridge` and `none` names are rejected. The manager installs manifest-derived nftables rules before creating the workload. A separate manager-only root container owns `NET_ADMIN`; the workload retains UID 1000 and zero capabilities. See [CY-10 network controls](network.md) for mandatory network budgets, pinned names, evidence and migration. Legacy `operator-managed` configuration is rejected; it cannot silently retain unrestricted networking.
 
-Rootless Podman scoped networking is unsupported until `.github/workflows/fork-runtime-podman.yml` proves the rootless nftables guard, `--network container:<guard>` and pinned hosts. The runtime reports `network: "unsupported"` and refuses `kind: "scoped"` before reserving a budget or creating any container. `OPENCYBER_PODMAN_SCOPED=1` opts in after the proof and defaults to off. `network: "none"` works without it.
+Rootless Podman scoped networking is unsupported until `.github/workflows/fork-runtime-podman.yml` proves the rootless nftables guard, `--network container:<guard>` and pinned hosts. The runtime reports `network: "unsupported"` and refuses `kind: "scoped"` before reserving a budget or creating any container. `OPENCYBER_PODMAN_SCOPED=1` opts in after the proof and defaults to off. `network: "none"` and `network: "host"` work without it.
 
-Workloads do not receive raw-socket capabilities, host networking, USB access or wireless devices. TCP connect scans work within the scoped profile. Raw-packet and device workflows need a separately designed profile. Cyber phase agents cannot use the host shell, even under permissive agent configuration. The ordinary primary agent remains outside this boundary.
+Workloads do not receive raw-socket capabilities, USB access or wireless devices. Free mode on WSL2 uses host networking; scoped modes do not. TCP connect scans work in both. Raw-packet and device workflows need a separately designed profile. Cyber phase agents cannot use the host shell, even under permissive agent configuration. The ordinary primary agent remains outside this boundary.
 
 ## Verification
 

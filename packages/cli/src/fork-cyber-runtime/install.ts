@@ -53,10 +53,16 @@ export default Runtime.handler(
       ...(limaProvided ? { lima } : {}),
       ...(remoteProvided ? { remote } : {}),
       ...(network === undefined
-        ? {}
-        : network === "engagement"
-          ? { network: { kind: "engagement" as const } }
-          : { network: { kind: "scoped" as const, name: network } }),
+        ? backend === "wsl"
+          ? { network: { kind: "host" as const } }
+          : {}
+        : network === "none"
+          ? { network: { kind: "none" as const } }
+          : network === "host"
+            ? { network: { kind: "host" as const } }
+            : network === "engagement"
+              ? { network: { kind: "engagement" as const } }
+              : { network: { kind: "scoped" as const, name: network } }),
     })
     process.stdout.write(input.json ? JSON.stringify(result, null, 2) + "\n" : installText(result))
   }),

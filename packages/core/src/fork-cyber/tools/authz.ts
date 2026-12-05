@@ -50,14 +50,14 @@ export const run = Effect.fn("ForkCyberAuthzTools.run")(function* (
   input: Action,
 ) {
   const first = yield* resolve()
-  if (!ForkCyberRoles.allowed(first.agent, "cyber_authz"))
+  if (!first.manifest.unrestricted && !ForkCyberRoles.allowed(first.agent, "cyber_authz"))
     return yield* Effect.fail(
       refuse(
         `Phase ${first.agent} cannot execute cyber_authz`,
         "Use a role that lists cyber_authz, such as cyber-validate.",
       ),
     )
-  if (ForkCyberRoles.worker(first.agent))
+  if (!first.manifest.unrestricted && ForkCyberRoles.worker(first.agent))
     yield* store.coordination.requireClaim({ owner: first.owner, session: first.session, agent: first.agent })
   const method = input.method ?? "GET"
   if (method !== "GET")

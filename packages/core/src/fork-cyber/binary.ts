@@ -117,7 +117,7 @@ export const run = Effect.fn("ForkCyberBinary.run")(function* (
   assessment: Assessment,
   input: Action,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_binary"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_binary"))
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
         category: "capability",
@@ -127,7 +127,8 @@ export const run = Effect.fn("ForkCyberBinary.run")(function* (
         effects: "not_started",
       }),
     )
-  if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
+    yield* store.coordination.requireClaim(assessment)
   const source = yield* store.readArtifact(assessment.owner, input.artifact).pipe(
     Effect.mapError(
       () =>

@@ -314,7 +314,7 @@ export const diagnose = Effect.fn("ForkCyberRuntimeWsl.diagnose")(function* (
   const unshare = yield* podman(["unshare", "--", "true"]).pipe(Effect.result)
   const readiness = ForkCyberRuntimePodman.readiness(parsed.success, succeeded(unshare))
   const readinessChecks = [...checks, ...readiness]
-  if (config.network.kind !== "none")
+  if (config.network.kind === "scoped" || config.network.kind === "engagement")
     return {
       checked: true,
       engine: "podman",
@@ -343,8 +343,18 @@ export const diagnose = Effect.fn("ForkCyberRuntimeWsl.diagnose")(function* (
     engine: "podman",
     daemon: "available",
     image: succeeded(image) ? ("available" as const) : ("missing" as const),
-    network: "none" as const,
-    podman: readinessChecks,
+    network: config.network.kind === "host" ? ("host" as const) : ("none" as const),
+    podman:
+      config.network.kind === "host"
+        ? [
+            ...readinessChecks,
+            {
+              name: "host-network",
+              status: "pass" as const,
+              detail: "host networking shares the WSL2 VM network; no scope guard, byte budget or callback",
+            },
+          ]
+        : readinessChecks,
     wsl,
   } as const
 })

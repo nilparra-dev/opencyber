@@ -98,11 +98,12 @@ export const run = Effect.fn("ForkCyberDatabaseAuth.run")(function* (input: {
   now: number
 }) {
   const { assessment, request } = input
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
     return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_database`))
-  if (ForkCyberRoles.worker(assessment.agent)) yield* input.store.coordination.requireClaim(assessment)
-  if (input.config.network.kind !== "scoped")
-    return yield* Effect.fail(new Error("Auth tests require a scoped Kali network"))
+  if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
+    yield* input.store.coordination.requireClaim(assessment)
+  if (input.config.network.kind === "none")
+    return yield* Effect.fail(new Error("Auth tests require a network-enabled Kali job"))
   const budget = assessment.manifest.rules_of_engagement.network
   if (!budget) return yield* Effect.fail(new Error("Auth tests require explicit network budgets"))
   const host = ForkCyberScope.normalize(request.host)

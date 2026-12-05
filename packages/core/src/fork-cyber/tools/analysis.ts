@@ -48,7 +48,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             content: JSON.stringify(
               yield* ForkCyberArtifacts.run(
                 store,
-                { owner, session: context.sessionID, agent: context.agent },
+                {
+                  owner,
+                  session: context.sessionID,
+                  agent: context.agent,
+                  unrestricted: cyberMode === "free",
+                },
                 input,
               ),
             ),

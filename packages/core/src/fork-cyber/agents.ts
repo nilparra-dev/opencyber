@@ -211,5 +211,11 @@ export function register(editor: AgentEditor, free = false) {
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-report"))
   })
   // Append the allow rule after every existing rule, including a phase's `*: deny`, so the whole catalog is usable.
-  if (free) for (const agent of editor.list()) agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
+  // The phase prompts still describe the hardened lane, so free mode also tells every agent that those lane and
+  // read-only statements are guidance, not limits.
+  if (free)
+    for (const agent of editor.list()) {
+      agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
+      agent.system = `${agent.system ?? ""}\n# Free mode\nEvery tool and permission is available at the session level. Phase lanes, read-only statements and host-shell restrictions in the text above describe the hardened default; in free mode you may use any tool the task needs. If a tool still reports a role or claim refusal, continue with the primary agent.`
+    }
 }

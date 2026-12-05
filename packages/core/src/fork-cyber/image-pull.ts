@@ -29,7 +29,7 @@ export const run = Effect.fn("ForkCyberImagePull.run")(function* (
   input: Action,
   docker: Docker = cli,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_container"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_container"))
     return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_container`))
   const image = ForkCyberScope.imageReference(input.image)
   if (image === undefined)
@@ -46,7 +46,8 @@ export const run = Effect.fn("ForkCyberImagePull.run")(function* (
           "Use registry-host[:port]/repository@sha256:<64 hex characters> with the digest from the registry manifest, then retry.",
       }),
     )
-  if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
+    yield* store.coordination.requireClaim(assessment)
   yield* Effect.try({
     try: () => ForkCyberScope.authorize(assessment.manifest, image.host, "tcp", image.port),
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),

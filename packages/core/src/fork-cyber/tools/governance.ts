@@ -40,69 +40,144 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     editor.add({
       name: "cyber_capabilities",
       options: { codemode: false },
-      input: Schema.Struct({ runtime: Schema.optional(Schema.Boolean) }),
+      input: Schema.Struct({
+        runtime: Schema.optional(Schema.Boolean),
+        // Defaults to the calling agent. Use it only to inspect another role before delegating.
+        role: Schema.optional(Schema.String),
+      }),
       description:
-        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the scoped network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check.",
+        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check. Returns one compact tool catalog for the current role, a role matrix, the runtime network mode and the browser state. Set role to inspect another role before delegating. MCP namespaces unrelated to cyber (nightmail, rea) are summarized by count instead of repeated. The browse MCP is external: call browse.status inside execute for its live state.",
       execute: (input, context) =>
         Effect.gen(function* () {
           const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)
           const inventory = yield* ctx.tool.list()
           const agents = yield* ctx.agent.list()
           const session = yield* ctx.session.get({ sessionID: context.sessionID })
+          const unrelated = new Set(["nightmail", "rea"])
+          const catalog = inventory.map((tool) => ({
+            name: tool.id,
+            namespace: tool.options?.namespace,
+            invocation: tool.options?.codemode === false ? "direct" : "execute",
+            path:
+              tool.options?.codemode === false
+                ? tool.id
+                : `tools.${tool.options?.namespace ? `${tool.options.namespace}.` : ""}${normalizedName(tool)}`,
+            availability:
+              tool.options?.namespace === "browse"
+                ? "external"
+                : ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation"].includes(tool.id)
+                  ? environment.kali.status
+                  : tool.id === "cyber_browser"
+                    ? environment.browser.status
+                    : "available",
+          }))
+          const relevant = catalog.filter((tool) => tool.namespace === undefined || !unrelated.has(tool.namespace))
+          const otherNamespaces = [...new Set(catalog.flatMap((tool) => (tool.namespace ? [tool.namespace] : [])))]
+            .filter((namespace) => unrelated.has(namespace))
+            .map((namespace) => ({
+              namespace,
+              count: catalog.filter((tool) => tool.namespace === namespace).length,
+            }))
+          const roles = [...new Set([...ForkCyberRoles.Phase.literals, "cyber-report", context.agent])]
+          const toolsFor = (role: string) => {
+            const rules = [
+              ...(agents.data.find((agent) => agent.id === role)?.permissions ?? []),
+              ...(session?.permissions ?? []),
+            ]
+            // Match the request catalog's wholly-disabled rule; resource checks still happen at execution.
+            const permitted = (action: string) => {
+              if (cyberMode === "free") return true
+              const rule = rules.findLast((rule) => Wildcard.match(action, rule.action))
+              return rule?.resource !== "*" || rule.effect !== "deny"
+            }
+            const codeMode = ForkCyberDecision.available(cyberMode, role, "execute") && permitted("execute")
+            return relevant.filter(
+              (tool) =>
+                ForkCyberDecision.available(cyberMode, role, tool.name) &&
+                permitted(tool.name) &&
+                (tool.invocation === "direct" || codeMode),
+            )
+          }
+          const currentRole = input.role ?? context.agent
+          const currentTools = toolsFor(currentRole)
+          const currentExecute = currentTools.filter((tool) => tool.invocation === "execute").map((tool) => tool.name)
+          const { browser: cyberBrowser, ...environmentRest } = environment
+          const networkKind = environment.kali.network.kind
+          const networkStatus = environment.kali.network.status
+          const network = networkKind ?? networkStatus
+          const liveKali =
+            (networkKind === "host" && cyberMode === "free") ||
+            ((networkKind === "scoped" || networkKind === "engagement") &&
+              (networkStatus === "available" || networkStatus === "on_demand"))
+          // Keep the environment summary compact; the full check list only matters when the runtime is not ready.
+          const kaliEnvironment = {
+            status: environment.kali.status,
+            backend: environment.kali.backend,
+            engine: environment.kali.engine,
+            ready: environment.kali.ready,
+            image: environment.kali.image,
+            network: environment.kali.network,
+            limits: environment.kali.limits,
+            ...(environment.kali.ready
+              ? {}
+              : { checks: environment.kali.checks, repair: environment.kali.repair }),
+          }
           return {
             content: JSON.stringify({
               mode: cyberMode,
               profile: global.config,
-              environment,
-              roles: [...new Set([...ForkCyberRoles.Phase.literals, "cyber-report", context.agent])].map((role) => {
-                // Capability follows the registered agent; a claimed phase never narrows it.
-                const effective = role
-                const rules = [
-                  ...(agents.data.find((agent) => agent.id === role)?.permissions ?? []),
-                  ...(session?.permissions ?? []),
-                ]
-                // Match the request catalog's wholly-disabled rule; resource checks still happen at execution.
-                const permitted = (action: string) => {
-                  if (cyberMode === "free") return true
-                  const rule = rules.findLast((rule) => Wildcard.match(action, rule.action))
-                  return rule?.resource !== "*" || rule.effect !== "deny"
-                }
-                const codeMode = ForkCyberDecision.available(cyberMode, role, "execute") && permitted("execute")
-                const catalog = inventory.map((tool) => ({
-                  name: tool.id,
-                  invocation: tool.options?.codemode === false ? "direct" : "execute",
-                  path:
-                    tool.options?.codemode === false
-                      ? tool.id
-                      : `tools.${tool.options?.namespace ? `${tool.options.namespace}.` : ""}${normalizedName(tool)}`,
-                  permitted:
-                    ForkCyberDecision.available(cyberMode, role, tool.id) &&
-                    permitted(tool.options?.permission ?? tool.id) &&
-                    (tool.options?.codemode === false || codeMode),
-                  availability: ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation"].includes(
-                    tool.id,
-                  )
-                    ? environment.kali.status
-                    : tool.id === "cyber_browser"
-                      ? environment.browser.status
-                      : "available",
-                }))
+              runtime: {
+                backend: environment.kali.backend,
+                network,
+                network_status: networkStatus,
+                live_kali: liveKali,
+                note:
+                  networkKind === "host"
+                    ? cyberMode === "free"
+                      ? "host networking: live Kali tools can reach the target in free mode; no scope guard, byte budget or callback"
+                      : "host networking is configured but is only available in free mode; hardened modes refuse Kali jobs"
+                    : networkKind === "none"
+                      ? "network none: Kali jobs are offline; use http_request, http_discover, http_sequence and browse for target traffic"
+                      : liveKali
+                        ? "scoped networking: Kali live tools use the configured network budget and destination policy"
+                        : networkKind === "scoped" || networkKind === "engagement"
+                          ? "the configured scoped or engagement network is not available on this backend"
+                          : "runtime network was not checked",
+              },
+              current: {
+                role: currentRole,
+                tools: currentTools.map((tool) => ({
+                  name: tool.name,
+                  invocation: tool.invocation,
+                  path: tool.path,
+                  availability: tool.availability,
+                })),
+                execute: {
+                  permitted: currentExecute.length > 0,
+                  invocation: "direct",
+                  inventory: currentExecute,
+                },
+              },
+              environment: {
+                ...environmentRest,
+                kali: kaliEnvironment,
+                cyber_browser: cyberBrowser,
+                browse: "external MCP: call browse.status inside execute for its live state",
+              },
+              roles: roles.map((role) => {
+                const tools = toolsFor(role)
                 return {
                   role,
-                  effective_phase: effective,
-                  tools: catalog.filter((tool) => tool.permitted),
-                  prohibited: catalog.filter((tool) => !tool.permitted).map((tool) => tool.name),
-                  execute: {
-                    permitted: codeMode,
-                    invocation: "direct",
-                    inventory: catalog
-                      .filter((tool) => tool.permitted && tool.invocation === "execute")
-                      .map((tool) => tool.name),
-                  },
+                  effective_phase: role,
+                  permitted_count: tools.length,
+                  prohibited: relevant.filter((tool) => !tools.includes(tool)).map((tool) => tool.name),
                 }
               }),
+              other_namespaces: otherNamespaces,
               restrictions:
-                "Role and process policy are enforced at execution. Request and resource permissions may narrow this inventory. Setup is performed by the operator; readiness does not grant authorization.",
+                cyberMode === "free"
+                  ? "Free mode has no scope, role, risk, approval or rate gates beyond the operator's own limits. The operator's target authorization and explicit instructions still apply."
+                  : "Role and process policy are enforced at execution. Request and resource permissions may narrow this inventory. Setup is performed by the operator; readiness does not grant authorization.",
             }),
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_capabilities"))),
@@ -114,10 +189,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
         format: Schema.optional(Schema.Literals(["json", "markdown", "writeup"])),
+        // Accepted at the top level as an alias so a caller cannot silently miss the writeup field and generate a PDF
+        // it did not ask for. The top-level value wins when both are present.
+        render_pdf: Schema.optional(Schema.Boolean),
         writeup: Schema.optional(ForkCyberWriteup.Input),
       }),
-      description:
-        "Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
+      description: `Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. ${cyberMode === "free" ? "Write the report in the operator's language unless they ask for another language." : "Write the resulting assessment report in English."} The writeup object accepts title, target, author, executive_summary, output_dir, finding_screenshots, extra_findings and render_pdf. Do not claim that directory listing is disabled because a path returned 403; state which paths returned 403. An empty CAA record is an observation, not a finding. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.`,
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
@@ -140,7 +217,15 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               configDir: global.config,
               cyberMode,
               report: output as Record<string, unknown>,
-              input: input.writeup ?? {},
+              input:
+                input.writeup === undefined
+                  ? input.render_pdf === undefined
+                    ? {}
+                    : { render_pdf: input.render_pdf }
+                  : {
+                      ...input.writeup,
+                      ...(input.render_pdf === undefined ? {} : { render_pdf: input.render_pdf }),
+                    },
             })
             return { content: JSON.stringify(bundle) }
           }
@@ -384,7 +469,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "findings",
       options: { codemode: false },
       description:
-        "List findings or write a candidate, confirmed or discarded finding. Create a candidate first. Confirmation requires a completed supported cyber-validate task for the asset, its output evidence from the recorded authorized session/executor and explicit method, identity, expected/observed result, demonstrated impact, controls, reproduction and remediation. metadata may record severity, CWE, a CVSS vector and score, confidence, a dedupe key, remediation and references. Direct primary validation retains the primary's real agent. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {\"write\":{\"revision\":0,\"title\":\"IDOR on item 42\",\"status\":\"candidate\",\"rationale\":\"reader retrieves another user's item\",\"evidence\":[\"output-artifact-id\"]}}.",
+        "List findings or write a candidate, confirmed or discarded finding. Create a candidate first. Confirmation requires a completed supported cyber-validate task for the asset, its output evidence from the recorded authorized session/executor and explicit method, identity, expected/observed result, demonstrated impact, controls, reproduction and remediation. metadata may record severity, CWE, a CVSS vector and score, confidence, a dedupe key, remediation and references. A CVSS score must match its severity band (low 0.1-3.9, medium 4.0-6.9, high 7.0-8.9, critical 9.0-10); info findings carry no score. Direct primary validation retains the primary's real agent. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {\"write\":{\"revision\":0,\"title\":\"IDOR on item 42\",\"status\":\"candidate\",\"rationale\":\"reader retrieves another user's item\",\"evidence\":[\"output-artifact-id\"]}}.",
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
         write: Schema.optional(
@@ -424,6 +509,9 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               return yield* new Tool.Error({
                 message: "Observation roles may record candidates or discard findings, but cannot confirm them.",
               })
+            const issue =
+              input.write.metadata === undefined ? undefined : ForkCyberFindings.cvssIssue(input.write.metadata)
+            if (issue !== undefined) return yield* new Tool.Error({ message: issue })
             const id = input.write.id ?? crypto.randomUUID()
             yield* store.finding(owner, { ...input.write, id })
             return { content: JSON.stringify({ id, revision: input.write.revision + 1 }) }

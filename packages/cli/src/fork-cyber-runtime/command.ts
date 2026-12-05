@@ -13,7 +13,7 @@ const imageFlag = () =>
 const networkFlag = () =>
   Flag.String("network").pipe(
     Flag.withDescription(
-      'Existing scoped container network for jobs, or "engagement" for a Docker per-engagement network; omit for network: none',
+      'Network for jobs: "host" for live tools without Docker, "none" for offline, an existing scoped container network, or "engagement" for a Docker per-engagement network. The WSL2 installer defaults to host',
     ),
     Flag.optional,
   )

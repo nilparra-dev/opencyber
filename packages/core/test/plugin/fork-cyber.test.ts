@@ -56,7 +56,15 @@ describe("fork-cyber scope", () => {
 })
 
 describe("fork-cyber target validation", () => {
-  it.each(["localhost", "app.example.test", "127.0.0.1", "::1", "2001:db8::1"])("accepts host %s", (host) => {
+  it.each([
+    "localhost",
+    "app.example.test",
+    "127.0.0.1",
+    "::1",
+    "2001:db8::1",
+    "_dmarc.example.test",
+    "default._domainkey.example.test",
+  ])("accepts host %s", (host) => {
     expect(Schema.is(ForkCyberScope.Host)(host)).toBe(true)
   })
 

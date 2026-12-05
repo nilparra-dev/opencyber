@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import path from "node:path"
+import { ForkCyberDiagnostics } from "@opencode/core/fork-cyber/diagnostics"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberEngagement } from "@opencode/core/fork-cyber/engagement"
 import { ForkCyberNetwork } from "@opencode/core/fork-cyber/network"
@@ -20,6 +21,21 @@ import { tmpdirScoped } from "../fixture/tmpdir"
 const image = process.env.OPENCYBER_TEST_SURFACES_IMAGE
 const dockerTest = image ? test : test.skip
 const assessment = ForkCyberSurfacesLab.assessment
+
+test("service validation reports the real capability error when Kali has no network", () => {
+  const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+    image: "sha256:" + "a".repeat(64),
+    network: { kind: "none" },
+  })
+  expect(() => ForkCyberSurface.network(config, assessment, "target", 8443)).toThrow("network-enabled Kali")
+  const error = Effect.runSync(
+    Effect.try(() => ForkCyberSurface.network(config, assessment, "target", 8443)).pipe(
+      Effect.mapError((cause) => ForkCyberDiagnostics.toolError(cause, "cyber_surface")),
+      Effect.flip,
+    ),
+  )
+  expect(error.message).toContain("network-enabled Kali")
+})
 
 test("service scope is additive, preserves patches and rejects malformed ports/protocols", () => {
   const manifest = Schema.decodeUnknownSync(ForkCyberScope.Manifest)(assessment.manifest)

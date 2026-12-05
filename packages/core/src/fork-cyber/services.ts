@@ -93,7 +93,7 @@ export const procedures = {
     "Connect scans establish TCP connections. version adds light version detection without scripts. No raw packets, host discovery, reverse DNS, NSE scripts or arbitrary scanner options. UDP is not configured in this workload.",
     "Nmap port states describe this observation path. Filtering, network budgets and firewalls can change results; closed or filtered does not establish security.",
     "Collapsed XML port groups remain aggregate counts. Missing per-port records are unreported, never silently classified as closed.",
-    "Requires an explicit engagement, scoped Kali network and separate connection, packet, byte and duration budgets. Free-text windows and no_dos are operator constraints.",
+    "Requires an explicit engagement, a network-enabled Kali job and separate connection, packet, byte and duration budgets. Free-text windows and no_dos are operator constraints.",
   ],
   probe: {
     // Each probe sends one unauthenticated request per call and no credentials.
@@ -136,7 +136,7 @@ export const run = Effect.fn("ForkCyberServices.run")(function* (
   const host = ForkCyberScope.normalize(input.host)
   const ports = [...new Set(input.ports)].toSorted((a, b) => a - b)
   yield* Effect.try(() => {
-    if (config.network.kind !== "scoped") throw new Error("TCP scans require a scoped Kali network")
+    if (config.network.kind === "none") throw new Error("TCP scans require a network-enabled Kali job")
     if (assessment.manifest.derived) throw new Error("TCP scans require explicit engagement scope")
     if (
       !assessment.manifest.unrestricted &&
@@ -235,7 +235,7 @@ export const probe = Effect.fn("ForkCyberServices.probe")(function* (
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
   const host = ForkCyberScope.normalize(input.host)
   yield* Effect.try(() => {
-    if (config.network.kind !== "scoped") throw new Error("Service probes require a scoped Kali network")
+    if (config.network.kind === "none") throw new Error("Service probes require a network-enabled Kali job")
     if (assessment.manifest.derived) throw new Error("Service probes require explicit engagement scope")
     if (
       !assessment.manifest.unrestricted &&

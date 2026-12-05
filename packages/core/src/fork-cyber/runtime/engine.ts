@@ -292,8 +292,9 @@ export function make(
         if (assessment.manifest.derived) return yield* Effect.fail(new Error("Kali requires an explicit engagement"))
         if (config.network.kind === "scoped" && ["host", "bridge", "none"].includes(config.network.name))
           return yield* Effect.fail(new Error("Use a dedicated scoped audit network"))
-        // Refuse unsupported networking before the admission lock, any network reservation or any container.
-        if (config.network.kind !== "none") {
+        // Refuse unsupported networking before the admission lock, any network reservation or any container. Host
+        // networking is the free-mode WSL2 path and has no guard; it shares the host namespace instead.
+        if (config.network.kind === "scoped" || config.network.kind === "engagement") {
           const capability =
             config.network.kind === "scoped"
               ? adapter.scoped(config)
@@ -310,7 +311,7 @@ export function make(
         const budget = config.network.kind !== "none" ? assessment.manifest.rules_of_engagement.network : undefined
         if (config.network.kind !== "none" && !budget)
           return yield* Effect.fail(
-            new Error("Scoped Kali networking requires explicit network budgets in the engagement"),
+            new Error("Network-enabled Kali requires explicit network budgets in the engagement"),
           )
         const id = crypto.randomUUID()
         const timeout = Math.min(
@@ -390,9 +391,12 @@ export function make(
             const resolvedNetwork = yield* Effect.gen(function* () {
               if (config.network.kind === "engagement") return (yield* ensureNetwork(owner)).name
               if (config.network.kind === "scoped") return config.network.name
+              if (config.network.kind === "host") return "host"
               return "none"
             })
-            const network = yield* Effect.gen(function* () {
+            // Host networking has no resolver, nftables guard or byte budget to install. The container joins the
+            // WSL2/Linux host namespace directly, which is the free-mode path for live Kali tools.
+            const network = config.network.kind === "host" ? undefined : yield* Effect.gen(function* () {
               if (!budget) return undefined
               const before = yield* store.networkBudget(owner, budget.bytes_total)
               const reserved = yield* store.reserveNetwork(owner, budget.bytes_per_job, budget.bytes_total)
@@ -598,7 +602,11 @@ export function make(
               : undefined
             return {
               exit_code: result.code,
-              network: network ? { kind: "scoped" as const, budget: network.budget } : { kind: "none" as const, reservation: 0 as const },
+              network: network
+                ? { kind: "scoped" as const, budget: network.budget }
+                : config.network.kind === "host"
+                  ? { kind: "host" as const, reservation: 0 as const }
+                  : { kind: "none" as const, reservation: 0 as const },
               ...(callbackResult === undefined ? {} : { callback: callbackResult }),
               files: artifacts,
               environment,
@@ -733,7 +741,10 @@ function toStatus(adapter: Adapter) {
     ready:
       result.daemon === "available" &&
       result.image === "available" &&
-      (result.network === "available" || result.network === "none" || result.network === "on_demand") &&
+      (result.network === "available" ||
+        result.network === "none" ||
+        result.network === "host" ||
+        result.network === "on_demand") &&
       !(result.podman ?? []).some((check) => check.status === "fail"),
     daemon: result.daemon,
     image: result.image,

@@ -476,6 +476,34 @@ test("WSL2 refuses the per-engagement network before any Podman call", () =>
     ),
   ))
 
+test("WSL2 accepts host networking as the free-mode live path", () =>
+  scopedRun(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        yield* write(path.join(tmp.path, "opencyber-runtime.jsonc"), managed({ network: { kind: "host" } }))
+        const probe = wslProbe()
+        const report = yield* ForkCyberRuntimeConfig.status(tmp.path, {
+          wsl: probe.probes,
+          verify: verifyProbe().verify,
+        })
+        expect(report.network).toMatchObject({ status: "available", kind: "host" })
+        expect(report.runtime.network).toBe("available")
+        expect(check(report, "host-network")).toMatchObject({ status: "pass" })
+        expect(report.repair.join(" ")).not.toContain("mirrored networking")
+
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const config = ForkCyberRuntimeConfig.effective(managed({ network: { kind: "host" } }))
+        const runProbe = wslProbe()
+        const runtime = ForkCyberRuntimeWsl.make(store, tmp.path, config, {
+          command: runProbe.probes.podman,
+          control: runProbe.probes.control,
+        })
+        expect(yield* runtime.ensure()).toMatchObject({ network: "host", ready: true })
+      }),
+    ),
+  ))
+
 test("the installer refuses a missing, wrong or invalid rootfs digest before import", () =>
   scopedRun(
     Effect.gen(function* () {

@@ -612,8 +612,8 @@ function failure(
   })
 }
 
-function requireRole(assessment: Actor, tool: string) {
-  if (!ForkCyberRoles.allowed(assessment.agent, tool))
+function requireRole(assessment: Actor, tool: string, unrestricted = false) {
+  if (!unrestricted && !ForkCyberRoles.allowed(assessment.agent, tool))
     return failure(
       "capability",
       tool,
@@ -623,8 +623,8 @@ function requireRole(assessment: Actor, tool: string) {
   return undefined
 }
 
-function requireClaim(store: Store, assessment: Actor) {
-  return ForkCyberRoles.worker(assessment.agent)
+function requireClaim(store: Store, assessment: Actor, unrestricted = false) {
+  return !unrestricted && ForkCyberRoles.worker(assessment.agent)
     ? store.coordination.requireClaim(assessment).pipe(Effect.asVoid)
     : Effect.void
 }
@@ -761,9 +761,9 @@ export const profile = Effect.fn("ForkCyberFuzz.profile")(function* (
     execution?: string
   },
 ) {
-  const roleFailure = requireRole(assessment, "cyber_fuzz")
+  const roleFailure = requireRole(assessment, "cyber_fuzz", assessment.manifest.unrestricted)
   if (roleFailure) return yield* Effect.fail(roleFailure)
-  yield* requireClaim(store, assessment)
+  yield* requireClaim(store, assessment, assessment.manifest.unrestricted)
   yield* requireObligation(store, assessment, input.obligation)
   const selected = ForkCyberFuzzProfiles.select(options.profiles, input.profile)
   if (!selected)
@@ -799,13 +799,13 @@ export const profile = Effect.fn("ForkCyberFuzz.profile")(function* (
       failure("input", "cyber_fuzz.profile", errorMessage(error), "Use an HTTP(S) URL without credentials or a fragment."),
   })
   yield* authorizeTarget(target, assessment.manifest)
-  if (options.config.network.kind !== "scoped")
+  if (options.config.network.kind === "none")
     return yield* Effect.fail(
       failure(
         "configuration",
         "cyber_fuzz.profile",
-        "Fuzz engine runs require scoped Kali networking",
-        "Record an operator scoped network in opencyber-runtime.jsonc; a target URL is never reachable from a network-disabled job.",
+        "Fuzz engine runs require a network-enabled Kali job",
+        'Configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network; a target URL is never reachable from a network-disabled job.',
       ),
     )
   if (!assessment.manifest.rules_of_engagement.network)
@@ -1150,9 +1150,9 @@ export const sequence = Effect.fn("ForkCyberFuzz.sequence")(function* (
   options: { execution?: string } = {},
 ) {
   const assessment = yield* resolve()
-  const roleFailure = requireRole(assessment, "cyber_fuzz")
+  const roleFailure = requireRole(assessment, "cyber_fuzz", assessment.manifest.unrestricted)
   if (roleFailure) return yield* Effect.fail(roleFailure)
-  yield* requireClaim(store, assessment)
+  yield* requireClaim(store, assessment, assessment.manifest.unrestricted)
   yield* requireObligation(store, assessment, input.obligation)
   const confirmation = yield* Effect.try({
     try: () => ForkCyberHttp.url(input.confirmation.url),

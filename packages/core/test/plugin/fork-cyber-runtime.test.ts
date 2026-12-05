@@ -67,6 +67,47 @@ test("fake runtime ensures idempotently and reports backend state", () =>
     ),
   ))
 
+const hostConfig = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+  image: `sha256:${"a".repeat(64)}`,
+  network: { kind: "host" },
+})
+
+const hostAssessment = {
+  ...assessment,
+  manifest: {
+    ...assessment.manifest,
+    rules_of_engagement: {
+      ...assessment.manifest.rules_of_engagement,
+      network: {
+        connections_per_second: 100,
+        packets_per_second: 10000,
+        bytes_per_job: 1024 * 1024,
+        bytes_total: 10 * 1024 * 1024,
+        duration_ms: 60000,
+      },
+    },
+  },
+}
+
+test("fake runtime reports host networking and runs a job without a scoped reservation", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const runtime = ForkCyberKali.manager(store, tmp.path, hostConfig, {
+          backend: "fake",
+          fake: { results: [{ exit_code: 0, stdout: "live", stderr: "", files: [] }] },
+        })
+        yield* runtime.ensure()
+        expect(yield* runtime.status()).toMatchObject({ network: "host" })
+        expect(yield* runtime.diagnose()).toMatchObject({ network: "host" })
+        const result = yield* runtime.run(hostAssessment, { argv: ["true"] })
+        expect(result.network).toEqual({ kind: "host", reservation: 0 })
+      }),
+    ),
+  ))
+
 test("fake runtime runs a scripted job, writes the same evidence kinds and clears status", () =>
   Effect.runPromise(
     Effect.scoped(

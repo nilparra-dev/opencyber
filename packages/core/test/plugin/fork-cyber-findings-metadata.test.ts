@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import path from "node:path"
+import { ForkCyberFindings } from "@opencode/core/fork-cyber/findings"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { tmpdirScoped } from "../fixture/tmpdir"
+
+test("CVSS scores must match their severity band", () => {
+  expect(ForkCyberFindings.cvssIssue({ severity: "low", cvss_score: 5.3 })).toContain("does not match")
+  expect(ForkCyberFindings.cvssIssue({ severity: "medium", cvss_score: 5.3 })).toBeUndefined()
+  expect(ForkCyberFindings.cvssIssue({ severity: "high", cvss_score: 8.3 })).toBeUndefined()
+  expect(ForkCyberFindings.cvssIssue({ severity: "info", cvss_score: 0.1 })).toContain("does not match")
+})
 
 test("finding metadata persists across revisions and appears in the report", async () => {
   await Effect.runPromise(

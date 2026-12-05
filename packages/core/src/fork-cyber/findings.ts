@@ -26,6 +26,24 @@ export const Metadata = Schema.Struct({
 })
 export type Metadata = typeof Metadata.Type
 
+// CVSS bands are fixed by the specification; a low finding with a 5.3 score is a reporting error, not a judgement
+// call. Info findings carry no score because there is no demonstrated impact to rate.
+const bands: Record<NonNullable<Metadata["severity"]>, { minimum: number; maximum: number }> = {
+  critical: { minimum: 9.0, maximum: 10 },
+  high: { minimum: 7.0, maximum: 8.9 },
+  medium: { minimum: 4.0, maximum: 6.9 },
+  low: { minimum: 0.1, maximum: 3.9 },
+  info: { minimum: 0, maximum: 0 },
+}
+
+export function cvssIssue(metadata: Metadata) {
+  if (metadata.severity === undefined || metadata.cvss_score === undefined) return undefined
+  const band = bands[metadata.severity]
+  if (metadata.cvss_score < band.minimum || metadata.cvss_score > band.maximum)
+    return `CVSS ${metadata.cvss_score} does not match severity ${metadata.severity}; expected ${band.minimum}-${band.maximum}`
+  return undefined
+}
+
 export const Validation = Schema.Struct({
   task: text,
   asset: text,

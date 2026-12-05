@@ -103,9 +103,10 @@ export const run = Effect.fn(function* (
   assessment: Assessment,
   input: Action,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_cloud"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_cloud"))
     return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_cloud`))
-  if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
+    yield* store.coordination.requireClaim(assessment)
   const staged = input.files.map((source, index) => {
     const extension = extensions.find((item) => source.file.toLowerCase().endsWith(item))
     return { source, index, extension }
