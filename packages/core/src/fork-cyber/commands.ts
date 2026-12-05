@@ -3,21 +3,21 @@ export * as ForkCyberCommands from "./commands.js"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { isExactRootFallback } from "@opencode/util/session-title-fallback"
 import { DateTime, Effect } from "effect"
-import AUDIT from "./audit.txt"
+import WRITEUP from "./writeup.txt"
 import { ForkCyberScope } from "./scope.js"
 import type { ForkCyberToolRuntime } from "./tools/runtime.js"
 
 export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
   return ctx.command.transform((editor) => {
     editor.add({
-      name: "audit",
-      description: "start an exhaustive scoped assessment, or resume the current engagement",
+      name: "writeup",
+      description: "compile a detailed vulnerability writeup (Markdown, HTML and PDF) with real screenshots and evidence",
       execute: (input) =>
         Effect.gen(function* () {
           const requested = input.prompt.text.trim()
           const manifest = yield* runtime.engagement(input.sessionID)
-          const text = render(requested, scopeStatus(manifest, runtime.cyberMode))
-          const metadata = { source: "audit" }
+          const text = render(requested, engagementStatus(manifest, runtime.cyberMode))
+          const metadata = { source: "writeup" }
           const attached = [input.prompt.files, input.prompt.agents, input.prompt.skills].some(
             (items) => items !== undefined && items.length > 0,
           )
@@ -38,11 +38,11 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
               time: { created: DateTime.toEpochMillis(session.time.created) },
             })
           )
-            yield* ctx.session.update({ sessionID: input.sessionID, title: `Audit: ${display(requested)}` })
+            yield* ctx.session.update({ sessionID: input.sessionID, title: `Writeup: ${display(requested)}` })
           yield* ctx.session.synthetic({
             sessionID: input.sessionID,
             text,
-            description: `Audit: ${display(requested)}`,
+            description: `Writeup: ${display(requested)}`,
             metadata,
             delivery: input.delivery,
           })
@@ -51,24 +51,24 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
   })
 }
 
-function scopeStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>, mode: string) {
+function engagementStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>, mode: string) {
   if (mode === "free")
-    return "Free mode is active: every destination, tool and permission is available. Work the requested targets with current best practices; no scope or approval step is required."
+    return "Free mode is active: you may use the browse MCP, cyber_browser and local tools to backfill missing real screenshots on live targets before exporting."
   if (manifest.status === "ready")
     return [
-      "An engagement is recorded. Verify that it covers every requested target before sending any traffic.",
+      `Mode: ${mode}. Active traffic for screenshot backfill must stay strictly within the approved engagement scope below.`,
       ForkCyberScope.render(manifest.value),
     ].join("\n\n")
   if (manifest.status === "invalid")
-    return "The stored engagement or scope.jsonc is invalid. Do not send target traffic. Report the configuration error and ask the operator to correct it."
-  return "No engagement is recorded. Do not send target traffic. Use the engagement tool to propose explicit scope from operator-supplied values, then stop and report the exact approval command."
+    return `Mode: ${mode}. The stored engagement configuration is invalid; compile from archived evidence only without sending target traffic.`
+  return `Mode: ${mode}. No approved engagement scope is recorded; compile from archived evidence or user-supplied files without sending target traffic.`
 }
 
 // One pass, so a target that contains a placeholder is not expanded again.
-function render(requested: string, scope: string) {
-  return AUDIT.replaceAll("$ARGUMENTS", () => requested || "(none; use the current approved engagement)").replace(
-    "$SCOPE_STATUS",
-    () => scope,
+function render(requested: string, status: string) {
+  return WRITEUP.replaceAll("$ARGUMENTS", () => requested || "(none; compile from the current engagement)").replace(
+    "$ENGAGEMENT_STATUS",
+    () => status,
   )
 }
 

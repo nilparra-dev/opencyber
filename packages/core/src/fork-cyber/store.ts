@@ -300,6 +300,19 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       sha256: string
       bytes: number
     }>`SELECT id, execution, kind, media_type, sha256, bytes FROM artifact WHERE owner = ${owner} AND execution = ${execution} ORDER BY id`
+  const artifactsByKind = (owner: string, kind: string) =>
+    sql<{
+      id: string
+      execution: string
+      kind: string
+      media_type: string
+      sha256: string
+      bytes: number
+      tool: string
+      started_at: number
+    }>`SELECT a.id, a.execution, a.kind, a.media_type, a.sha256, a.bytes, e.tool, e.started_at
+      FROM artifact a JOIN execution e ON e.owner = a.owner AND e.id = a.execution
+      WHERE a.owner = ${owner} AND a.kind = ${kind} ORDER BY e.started_at, a.id`
   const readArtifact = Effect.fn(function* (owner: string, id: string) {
     const rows = yield* sql<{
       data: string
@@ -373,6 +386,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     executionsPage,
     artifact,
     artifacts,
+    artifactsByKind,
     readArtifact,
     finding: findings.finding,
     findings: findings.findings,

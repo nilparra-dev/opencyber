@@ -15,6 +15,7 @@ import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { KV } from "@opencode/core/kv"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Mcp } from "@opencode/core/mcp/index"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -300,8 +301,17 @@ it.live("free mode skips source roots, engagement and approval gates", () =>
   }),
 )
 
-it.live("Browse requires an operator-selected page and is only registered in free mode", () =>
+it.live("Browse registers as a full local MCP server only in free mode", () =>
   Effect.gen(function* () {
+    const previous = process.env.OPENCYBER_BROWSE_BIN
+    process.env.OPENCYBER_BROWSE_BIN = path.join(process.cwd(), "missing-browse-fixture")
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (previous === undefined) delete process.env.OPENCYBER_BROWSE_BIN
+        else process.env.OPENCYBER_BROWSE_BIN = previous
+      }),
+    )
+
     const tmp = yield* tmpdirScoped()
     const sessions = yield* Session.Service
     const locations = yield* LocationServiceMap.Service
@@ -315,21 +325,10 @@ it.live("Browse requires an operator-selected page and is only registered in fre
         const plugins = yield* Plugin.Service
         yield* plugins.awaitActivation
         const commands = yield* Command.Service
-        const tools = yield* Tool.Service
-        const snapshot = yield* tools.snapshot()
-        expect((yield* commands.get("browse")) !== undefined).toBe(mode === "free")
-        expect(snapshot.definitions.some((tool) => tool.name === "browse")).toBe(mode === "free")
-        if (mode !== "free") return
-
-        const invalid = yield* commands
-          .execute({
-            name: "browse",
-            invocation: { sessionID: session.id, delivery: "steer", prompt: { text: "file:///page" } },
-          })
-          .pipe(Effect.flip)
-        expect(invalid.message).toContain("Use /browse <http(s) URL>")
-        const unselected = yield* call(session.id, "browse", { view: "snapshot" }, "cyber-free").pipe(Effect.flip)
-        expect(unselected.message).toContain("select a page with /browse")
+        const mcp = yield* Mcp.Service
+        const servers = yield* mcp.servers()
+        expect(yield* commands.get("browse")).toBeUndefined()
+        expect(servers.some((server) => server.name === "browse")).toBe(mode === "free")
       }).pipe(Effect.provide(locations.get(session.location)))
     }
   }),
