@@ -66,7 +66,7 @@ export const runUnauthCheck = Effect.fn(function* (
   assessment: ForkCyberHttp.Assessment,
   input: Extract<Action, { action: "unauth_check" }>,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
     return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_database`))
   const result = yield* ForkCyberServices.probe(store, profile, config, assessment, {
     action: "probe",

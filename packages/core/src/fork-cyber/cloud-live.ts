@@ -473,7 +473,7 @@ const targetOf = (request: Action): ForkCyberScope.CredentialTarget =>
 // The action leases one value, performs the reads with it and releases it, whatever the outcome.
 export const run = Effect.fn("ForkCyberCloudLive.run")(function* (store: Store, input: RunInput) {
   const { assessment, request } = input
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_cloud"))
+  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_cloud"))
     return yield* Effect.fail(failure("capability", `Phase ${assessment.agent} cannot execute cyber_cloud`))
   const verdict = ForkCyberDecision.decide({
     mode: assessment.mode,
@@ -483,7 +483,8 @@ export const run = Effect.fn("ForkCyberCloudLive.run")(function* (store: Store, 
   })
   if (verdict.decision !== "allow")
     return yield* Effect.fail(failure("capability", `cyber_cloud ${request.action} is refused: ${verdict.reason}`))
-  if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
+  if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
+    yield* store.coordination.requireClaim(assessment)
   if (!endpointsPermitted(input.endpoints))
     return yield* Effect.fail(
       failure("capability", "The provider endpoints are not on the live allowlist.", "Use the fixed provider endpoints."),
