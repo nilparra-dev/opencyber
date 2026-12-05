@@ -669,10 +669,49 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
         present.success.stdout,
         inspectEngine(backend),
       ).pipe(Effect.result)
-      if (parsed._tag === "Success" && parsed.success.Id === existing.config.image)
+      if (parsed._tag === "Success" && parsed.success.Id === existing.config.image) {
+        // A setup run may only be changing the network. Keep the image and signature, but write the requested
+        // network instead of silently returning the old file.
+        const network = options.network ?? existing.config.network
+        const networkChanged =
+          options.network !== undefined &&
+          JSON.stringify(options.network) !== JSON.stringify(existing.config.network)
+        const config: ForkCyberRuntimeConfig.Config = {
+          format: ForkCyberRuntimeConfig.FORMAT,
+          backend,
+          ...(settings === undefined ? {} : { wsl: settings }),
+          ...(limaSettings === undefined ? {} : { lima: limaSettings }),
+          ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
+          image: {
+            reference: existing.reference,
+            digest,
+            id: existing.config.image,
+          },
+          signature: existing.signature,
+          network,
+          ...(existing.config.memory_mb === undefined ? {} : { memory_mb: existing.config.memory_mb }),
+          ...(existing.config.work_mb === undefined ? {} : { work_mb: existing.config.work_mb }),
+          ...(existing.config.cpus === undefined ? {} : { cpus: existing.config.cpus }),
+          ...(existing.config.timeout_ms === undefined ? {} : { timeout_ms: existing.config.timeout_ms }),
+          ...(existing.config.executable_work === undefined
+            ? {}
+            : { executable_work: existing.config.executable_work }),
+        }
+        const path = networkChanged
+          ? yield* ForkCyberRuntimeConfig.write(options.directory, config).pipe(
+              Effect.mapError(
+                (error) =>
+                  new Error(
+                    "The runtime configuration could not be written: " +
+                      error.message +
+                      ". The previous configuration was not changed.",
+                  ),
+              ),
+            )
+          : existing.path
         return {
-          changed: false,
-          path: existing.path,
+          changed: networkChanged,
+          path,
           backend,
           ...(settings === undefined ? {} : { wsl: settings }),
           ...(limaSettings === undefined ? {} : { lima: limaSettings }),
@@ -682,28 +721,9 @@ export const install = Effect.fn("ForkCyberRuntimeInstall.install")(function* (o
           image_id: existing.config.image,
           verified_at: existing.signature.verified_at,
           signature: existing.signature,
-          config: {
-            format: ForkCyberRuntimeConfig.FORMAT,
-            backend,
-            ...(settings === undefined ? {} : { wsl: settings }),
-            ...(limaSettings === undefined ? {} : { lima: limaSettings }),
-            ...(remoteSettings === undefined ? {} : { remote: remoteSettings }),
-            image: {
-              reference: existing.reference,
-              digest,
-              id: existing.config.image,
-            },
-            signature: existing.signature,
-            network: existing.config.network,
-            ...(existing.config.memory_mb === undefined ? {} : { memory_mb: existing.config.memory_mb }),
-            ...(existing.config.work_mb === undefined ? {} : { work_mb: existing.config.work_mb }),
-            ...(existing.config.cpus === undefined ? {} : { cpus: existing.config.cpus }),
-            ...(existing.config.timeout_ms === undefined ? {} : { timeout_ms: existing.config.timeout_ms }),
-            ...(existing.config.executable_work === undefined
-              ? {}
-              : { executable_work: existing.config.executable_work }),
-          },
+          config,
         }
+      }
     }
   }
 
