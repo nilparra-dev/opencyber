@@ -50,6 +50,8 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
           : null,
       errors: kali.status === "ready" ? [] : kali.errors,
       limits: kali.status === "ready" ? ForkCyberKali.limits(kali.config) : null,
+      image: report.image,
+      network: report.network,
       runtime: report.runtime,
       checks: report.podman.checks,
       ok: report.ok,

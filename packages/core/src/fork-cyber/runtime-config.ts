@@ -118,6 +118,11 @@ export function bindings(config: Config): readonly Issue[] {
       reason:
         'The per-engagement network is only valid with backend "docker" until the Podman, WSL2, Lima and remote scoped paths are proven',
     })
+  if (config.network.kind === "host" && (config.backend === "lima" || config.backend === "remote"))
+    issues.push({
+      field: "network",
+      reason: 'Host networking is only supported on the "docker", "podman" and "wsl" backends; use "none" or Docker scoped',
+    })
   if (reference.digest !== config.image.digest)
     issues.push({ field: "image.reference", reason: "The reference digest must equal image.digest" })
   if (config.signature.image_id !== config.image.id)
@@ -318,7 +323,7 @@ export type DockerStatus = EngineStatus
 export type ImageStatus = "available" | "missing" | "mismatch" | "not_checked"
 export type SignatureStatus = "verified" | "failed" | "recorded" | "missing" | "not_checked"
 export type DigestStatus = "match" | "mismatch" | "unrecorded" | "not_checked"
-export type NetworkStatus = "available" | "missing" | "none" | "on_demand" | "unsupported" | "not_checked"
+export type NetworkStatus = "available" | "missing" | "none" | "host" | "on_demand" | "unsupported" | "not_checked"
 export type PodmanCheck = { name: string; status: "pass" | "fail" | "skip"; detail: string }
 export type ScopedStatus = "available" | "unsupported" | "not_checked"
 
@@ -414,7 +419,7 @@ export type Report = {
   digest: { status: DigestStatus; reference: string | null; digest: string | null }
   network: {
     status: NetworkStatus
-    kind: "none" | "scoped" | "engagement" | null
+    kind: "none" | "host" | "scoped" | "engagement" | null
     name: string | null
     error: string | null
   }
@@ -509,6 +514,7 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
               : undefined
   const scoped = loaded.status === "ready" && loaded.config.network.kind === "scoped"
   const engaged = loaded.status === "ready" && loaded.config.network.kind === "engagement"
+  const hosted = loaded.status === "ready" && loaded.config.network.kind === "host"
   const networkName =
     loaded.status === "ready" && loaded.config.network.kind === "scoped" ? loaded.config.network.name : null
   const checked = probe !== undefined && loaded.status === "ready"
@@ -623,7 +629,9 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
     ? { status: "not_checked", kind: "scoped", name: networkName, error: null }
     : engaged
       ? { status: "on_demand", kind: "engagement", name: null, error: null }
-      : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
+      : hosted
+        ? { status: "available", kind: "host", name: null, error: null }
+        : { status: loaded.status === "ready" ? "none" : "not_checked", kind: null, name: null, error: null }
   let signature: Report["signature"] =
     loaded.status === "ready" && loaded.signature
       ? {
@@ -767,7 +775,8 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
 
   // WSL2: wsl.exe availability, the managed distro and the rootless user come before Podman. The backend is Podman
   // inside the distro; the process boundary is wsl.exe. Scoped networking is always refused here because it needs the
-  // B5 mirrored-networking and nftables work, so the Podman scoped opt-in does not apply.
+  // B5 mirrored-networking and nftables work, so the Podman scoped opt-in does not apply. Host networking is the
+  // free-mode path: it shares the WSL2 VM network and has no scope guard or byte budget.
   if (loaded.status === "ready" && probe && backend === "wsl" && wslProbes && wslSettings) {
     const control = wslProbes.control
     const versionResult = yield* control(["--version"]).pipe(Effect.result)
@@ -905,7 +914,18 @@ const report = Effect.fn("ForkCyberRuntimeConfig.report")(function* (
             scoped: scoped ? "unsupported" : "not_checked",
             checks: scoped
               ? [...checks, ...readiness, { name: "scoped", status: "fail", detail: ForkCyberRuntimeWsl.SCOPED_REASON }]
-              : [...checks, ...readiness],
+              : hosted
+                ? [
+                    ...checks,
+                    ...readiness,
+                    {
+                      name: "host-network",
+                      status: "pass",
+                      detail:
+                        "host networking shares the WSL2 VM network; no scope guard, byte budget or callback",
+                    },
+                  ]
+                : [...checks, ...readiness],
           }
           for (const check of readiness.filter((item) => item.status === "fail"))
             repair.push("WSL2 Podman " + check.name + ": " + check.detail)

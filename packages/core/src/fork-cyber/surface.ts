@@ -3,6 +3,7 @@ export * as ForkCyberSurface from "./surface.js"
 import { Effect, Schema } from "effect"
 import { realpath } from "node:fs/promises"
 import path from "node:path"
+import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberKali } from "./kali.js"
 import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberScope } from "./scope.js"
@@ -19,7 +20,11 @@ export const Import = Schema.Struct({
 export type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
 export type Assessment = { owner: string; session: string; agent: string; manifest: ForkCyberScope.Manifest }
 
-export const requireRole = Effect.fn(function* (store: Store, assessment: Omit<Assessment, "manifest">) {
+export const requireRole = Effect.fn(function* (
+  store: Store,
+  assessment: Omit<Assessment, "manifest"> & { unrestricted?: boolean },
+) {
+  if (assessment.unrestricted) return
   const role = assessment.agent
   if (!ForkCyberRoles.allowed(role, "cyber_surface"))
     return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_surface`))
@@ -29,12 +34,17 @@ export const requireRole = Effect.fn(function* (store: Store, assessment: Omit<A
 // The same boundary owns evidence creation for the offline parsers and HTTP workflows.
 export const record = Effect.fn(function* <A>(
   store: Store,
-  assessment: Omit<Assessment, "manifest">,
+  assessment: Omit<Assessment, "manifest"> & { unrestricted?: boolean; manifest?: Assessment["manifest"] },
   module: Module,
   input: unknown,
   operation: (execution: string) => Effect.Effect<A, Error>,
 ) {
-  yield* requireRole(store, assessment)
+  yield* requireRole(store, {
+    owner: assessment.owner,
+    session: assessment.session,
+    agent: assessment.agent,
+    unrestricted: assessment.unrestricted ?? assessment.manifest?.unrestricted ?? false,
+  })
   const id = crypto.randomUUID()
   yield* store.start({
     ...assessment,
@@ -70,6 +80,7 @@ export const importFile = Effect.fn(function* (
   assessment: Omit<Assessment, "manifest"> & {
     directory: string
     permission: (file: string) => Effect.Effect<void, Error>
+    unrestricted?: boolean
   },
   module: Module,
   input: typeof Import.Type,
@@ -117,7 +128,12 @@ export const job = Effect.fn(function* <A>(
   input: ForkCyberKali.Run,
   report: Schema.Codec<A, unknown>,
 ) {
-  yield* requireRole(store, assessment)
+  yield* requireRole(store, {
+    owner: assessment.owner,
+    session: assessment.session,
+    agent: assessment.agent,
+    unrestricted: assessment.manifest.unrestricted === true,
+  })
   const result = yield* ForkCyberKali.manager(store, profile, config).run(assessment, input, {
     tool: "cyber_surface",
     parse: (result) =>
@@ -138,7 +154,25 @@ export const job = Effect.fn(function* <A>(
 })
 
 export function network(config: ForkCyberKali.Config, assessment: Assessment, host: string, port: number) {
-  if (config.network.kind !== "scoped") throw new Error("Service validation requires scoped Kali networking")
+  if (config.network.kind === "none")
+    throw new ForkCyberDiagnostics.Failure({
+      category: "capability",
+      operation: "cyber_surface",
+      message:
+        'Service validation needs a network-enabled Kali job, but this runtime is configured with network: "none"',
+      target_started: false,
+      effects: "not_started",
+      recovery:
+        'Use http_request for web targets, or configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network.',
+    })
   ForkCyberScope.authorize(assessment.manifest, host, "tcp", port)
-  if (!assessment.manifest.rules_of_engagement.network) throw new Error("Service validation requires network budgets")
+  if (!assessment.manifest.rules_of_engagement.network)
+    throw new ForkCyberDiagnostics.Failure({
+      category: "configuration",
+      operation: "cyber_surface",
+      message: "Service validation requires explicit network budgets in the engagement",
+      target_started: false,
+      effects: "not_started",
+      recovery: "Record rules_of_engagement.network before running a network probe.",
+    })
 }

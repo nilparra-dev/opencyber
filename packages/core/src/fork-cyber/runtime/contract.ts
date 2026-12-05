@@ -76,8 +76,11 @@ export const Config = Schema.Struct({
   ),
   // The per-engagement mode has no model-supplied name: the engine derives one deterministic name per engagement and
   // ownership-labels it. It is Docker-only until the Podman, WSL2 and Lima scoped paths are proven.
+  // "host" shares the host network namespace. It is the free-mode default on WSL2 so the installed Kali tools can
+  // reach the target without Docker. It has no scope guard, byte budget or callback; Docker remains the scoped path.
   network: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("none") }),
+    Schema.Struct({ kind: Schema.Literal("host") }),
     Schema.Struct({
       kind: Schema.Literal("scoped"),
       name: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/)),
@@ -122,12 +125,12 @@ export const ENGAGEMENT_REASON =
 
 export function limits(config: Config) {
   return {
-    memory_mb: config.memory_mb ?? 512,
-    cpus: config.cpus ?? 1,
-    work_mb: config.work_mb ?? 128,
+    memory_mb: config.memory_mb ?? 2048,
+    cpus: config.cpus ?? 2,
+    work_mb: config.work_mb ?? 512,
     executable_work: config.executable_work ?? false,
-    profile_timeout_ms: config.timeout_ms ?? 300000,
-    default_job_timeout_ms: Math.min(60000, config.timeout_ms ?? 300000),
+    profile_timeout_ms: config.timeout_ms ?? 900000,
+    default_job_timeout_ms: Math.min(config.timeout_ms ?? 900000, 900000),
     input_artifact_bytes: INPUT_LIMIT,
     combined_input_base64_bytes: 4 * 1024 * 1024,
     input_files: 16,
@@ -178,7 +181,7 @@ export type RuntimeStatus = {
   ready: boolean
   daemon: "available" | "unavailable"
   image: "available" | "missing" | "not_checked"
-  network: "available" | "missing" | "none" | "on_demand" | "unsupported" | "not_checked"
+  network: "available" | "missing" | "none" | "host" | "on_demand" | "unsupported" | "not_checked"
   wsl?: WslStatus
   lima?: LimaStatus
   remote?: RemoteStatus
@@ -190,7 +193,7 @@ export type Diagnosis = {
   daemon: "available" | "unavailable"
   image: "available" | "missing" | "not_checked"
   // "on_demand" means the per-engagement network is created by the first job rather than pre-created by the operator.
-  network: "available" | "missing" | "none" | "on_demand" | "unsupported" | "not_checked"
+  network: "available" | "missing" | "none" | "host" | "on_demand" | "unsupported" | "not_checked"
   // Podman only: the rootless readiness checks, so status and doctor explain a refusal instead of guessing.
   podman?: readonly { name: string; status: "pass" | "fail" | "skip"; detail: string }[]
   // WSL2 only: wsl.exe availability, the managed distro and the rootless user.
@@ -245,6 +248,7 @@ export type JobNetwork =
       }
     }
   | { kind: "none"; reservation: 0 }
+  | { kind: "host"; reservation: 0 }
 
 export type Artifact = {
   id: string

@@ -461,7 +461,12 @@ function isHost(value: string) {
   const host = normalize(value)
   if (isIP(host)) return true
   if (/^[\d.]+$/.test(host)) return false
-  return host.length <= 253 && host.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  // DNS TXT/CAA records use service labels such as _dmarc and _domainkey. An underscore is valid only as the
+  // first character of a label; ordinary hostnames keep the same shape.
+  return (
+    host.length <= 253 &&
+    host.split(".").every((label) => /^_?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  )
 }
 
 function isCidr(value: string) {

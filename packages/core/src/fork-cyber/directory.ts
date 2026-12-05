@@ -302,8 +302,8 @@ export const live = Effect.fn("ForkCyberDirectory.live")(function* (input: {
 }) {
   const { assessment, request } = input
   if (ForkCyberRoles.worker(assessment.agent)) yield* input.store.coordination.requireClaim(assessment)
-  if (input.config.network.kind !== "scoped")
-    return yield* Effect.fail(new Error("Directory checks require a scoped Kali network"))
+  if (input.config.network.kind === "none")
+    return yield* Effect.fail(new Error("Directory checks require a network-enabled Kali job"))
   const budget = assessment.manifest.rules_of_engagement.network
   if (!budget) return yield* Effect.fail(new Error("Directory checks require explicit network budgets"))
   const host = ForkCyberScope.normalize(request.host)

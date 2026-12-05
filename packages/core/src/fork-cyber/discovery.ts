@@ -1,6 +1,6 @@
 export * as ForkCyberDiscovery from "./discovery.js"
 
-import { Effect, Exit, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { isIP } from "node:net"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberDns } from "./dns.js"
@@ -8,8 +8,9 @@ import { ForkCyberHttp } from "./http.js"
 import { ForkCyberKali } from "./kali.js"
 import { ForkCyberScope } from "./scope.js"
 
-// Operator infrastructure, never a target-supplied argument. Tests pass a local endpoint.
-const CERTIFICATE_SOURCE = "https://crt.sh/"
+// Operator infrastructure, never a target-supplied argument. Tests pass a local endpoint. crt.sh is tried first
+// because it needs no token; certspotter is the fallback when crt.sh times out or returns an unreadable body.
+const CERTIFICATE_SOURCES = ["https://crt.sh/", "https://api.certspotter.com/v1/issuances"]
 const CERTIFICATE_BYTES = 2 * 1024 * 1024
 const CERTIFICATE_TIMEOUT_MS = 15000
 const NAME_LIMIT = 200
@@ -57,11 +58,11 @@ export const run = Effect.fn("ForkCyberDiscovery.run")(function* (
   store: ForkCyberHttp.Store,
   resolve: () => Effect.Effect<ForkCyberHttp.Assessment, Error>,
   input: Exclude<Action, HostSweep>,
-  source = CERTIFICATE_SOURCE,
+  sources: string | readonly string[] = CERTIFICATE_SOURCES,
 ) {
   if (input.action === "passive_dns") return yield* ForkCyberDns.run(store, yield* resolve(), input)
   if (input.action === "fingerprint") return yield* fingerprint(store, resolve, input.url)
-  return yield* certificates(store, yield* resolve(), input.domain, source)
+  return yield* certificates(store, yield* resolve(), input.domain, sources)
 })
 
 export const sweep = Effect.fn("ForkCyberDiscovery.sweep")(function* (
@@ -73,14 +74,16 @@ export const sweep = Effect.fn("ForkCyberDiscovery.sweep")(function* (
 ) {
   const range = ForkCyberScope.normalize(input.cidr)
   const budget = assessment.manifest.rules_of_engagement.network
-  if (configuration.network.kind !== "scoped")
+  if (configuration.network.kind === "none")
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
         category: "configuration",
         operation: "cyber_discover",
-        message: "Host sweeps require a scoped Kali network",
+        message: "Host sweeps require a network-enabled Kali job",
         target_started: false,
         effects: "not_started",
+        recovery:
+          'Configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network.',
       }),
     )
   if (assessment.manifest.derived || !budget)
@@ -110,7 +113,7 @@ export const sweep = Effect.fn("ForkCyberDiscovery.sweep")(function* (
           "Sweep only a range declared exactly in the engagement scope. Sub-ranges and hosts are not inferred from it.",
       }),
     )
-  const timeout = Math.min(60000, configuration.timeout_ms ?? 300000, budget.duration_ms)
+  const timeout = Math.min(configuration.timeout_ms ?? 900000, budget.duration_ms)
   const argv = [
     "/usr/lib/nmap/nmap",
     "--unprivileged",
@@ -199,9 +202,10 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
   store: ForkCyberHttp.Store,
   assessment: ForkCyberHttp.Assessment,
   value: string,
-  source = CERTIFICATE_SOURCE,
+  sources: string | readonly string[] = CERTIFICATE_SOURCES,
 ) {
   const domain = ForkCyberScope.normalize(value)
+  const candidates = typeof sources === "string" ? [sources] : sources
   const manifest = assessment.manifest
   if (
     !manifest.unrestricted &&
@@ -238,25 +242,40 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
     id,
     tool: "cyber_discover",
     input: { action: "certificates", domain },
-    provenance: { operation_class: "acquisition", transport: "certificate_transparency", source },
+    provenance: { operation_class: "acquisition", transport: "certificate_transparency", sources: candidates },
   })
-  const observed = yield* fetchCertificates(domain, source).pipe(Effect.exit)
-  if (Exit.isFailure(observed)) {
+  const failures: string[] = []
+  let observed: CertificateResult | undefined
+  for (const source of candidates) {
+    const result = yield* fetchCertificates(domain, source).pipe(Effect.result)
+    if (result._tag === "Success") {
+      observed = result.success
+      break
+    }
+    failures.push(`${source}: ${result.failure.message}`)
+  }
+  if (observed === undefined) {
     yield* store.finish(
       assessment.owner,
       id,
       "error",
-      { message: "Certificate lookup failed", effects: "unknown" },
-      Exit.hasInterrupts(observed) ? "interrupted" : undefined,
+      { message: "Certificate lookup failed", effects: "not_started" },
     )
-    return yield* Effect.failCause(observed.cause)
+    return yield* Effect.fail(
+      new ForkCyberDiagnostics.Failure({
+        category: "transport",
+        operation: "cyber_discover",
+        message: `Certificate transparency sources did not answer (${failures.join("; ")})`,
+        target_started: false,
+        effects: "not_started",
+        recovery:
+          "Retry later or use passive_dns. The assessed target was not contacted; only the public certificate transparency services failed.",
+        details: { failures },
+      }),
+    )
   }
   const names = [
-    ...new Set(
-      observed.value.entries
-        .flatMap((entry) => entry.name_value.split("\n"))
-        .map((name) => ForkCyberScope.normalize(name).replace(/^\*\./, "")),
-    ),
+    ...new Set(observed.names.map((name) => ForkCyberScope.normalize(name).replace(/^\*\./, ""))),
   ]
     .filter((name) => Schema.is(ForkCyberScope.Domain)(name) && (name === domain || name.endsWith(`.${domain}`)))
     .toSorted()
@@ -264,13 +283,14 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
     assessment.owner,
     id,
     "discovery.certificates",
-    observed.value.bytes,
+    observed.bytes,
     "application/json",
   )
   const capture = {
     domain,
     source: "certificate_transparency",
-    entries: observed.value.entries.length,
+    provider: observed.provider,
+    entries: observed.entries,
     name_count: names.length,
     names: names.slice(0, NAME_LIMIT),
     truncated: names.length > NAME_LIMIT,
@@ -293,12 +313,30 @@ export const certificates = Effect.fn("ForkCyberDiscovery.certificates")(functio
   }
 })
 
-const CertificateEntries = Schema.Array(Schema.Struct({ name_value: Schema.String }))
+type CertificateResult = {
+  provider: "crt.sh" | "certspotter"
+  entries: number
+  names: string[]
+  bytes: Buffer
+}
+
+const CrtEntries = Schema.Array(Schema.Struct({ name_value: Schema.String }))
+const CertSpotterEntries = Schema.Array(Schema.Struct({ dns_names: Schema.Array(Schema.String) }))
 
 const fetchCertificates = Effect.fn("ForkCyberDiscovery.fetchCertificates")(function* (domain: string, source: string) {
   const url = new URL(source)
-  url.searchParams.set("q", `%.${domain}`)
-  url.searchParams.set("output", "json")
+  const provider =
+    url.hostname.includes("certspotter") || url.searchParams.get("provider") === "certspotter"
+      ? "certspotter"
+      : "crt.sh"
+  if (provider === "certspotter") {
+    url.searchParams.set("domain", domain)
+    url.searchParams.set("include_subdomains", "true")
+    url.searchParams.set("expand", "dns_names")
+  } else {
+    url.searchParams.set("q", `%.${domain}`)
+    url.searchParams.set("output", "json")
+  }
   const response = yield* Effect.tryPromise({
     try: (signal) =>
       fetch(url, { redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(CERTIFICATE_TIMEOUT_MS)]) }),
@@ -307,8 +345,9 @@ const fetchCertificates = Effect.fn("ForkCyberDiscovery.fetchCertificates")(func
         category: "transport",
         operation: "cyber_discover",
         message: "Certificate transparency source did not answer",
-        target_started: true,
-        effects: "unknown",
+        target_started: false,
+        effects: "not_started",
+        details: { source },
       }),
   })
   if (!response.ok)
@@ -317,8 +356,9 @@ const fetchCertificates = Effect.fn("ForkCyberDiscovery.fetchCertificates")(func
         category: "transport",
         operation: "cyber_discover",
         message: `Certificate transparency source returned HTTP ${response.status}`,
-        target_started: true,
-        effects: "unknown",
+        target_started: false,
+        effects: "not_started",
+        details: { source, status: response.status },
       }),
     )
   const bytes = yield* Effect.tryPromise({
@@ -328,11 +368,35 @@ const fetchCertificates = Effect.fn("ForkCyberDiscovery.fetchCertificates")(func
         category: "capture",
         operation: "cyber_discover",
         message: "Certificate transparency response exceeds 2 MiB or was interrupted",
-        target_started: true,
-        effects: "unknown",
+        target_started: false,
+        effects: "not_started",
+        details: { source },
       }),
   })
-  const entries = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CertificateEntries))(
+  if (provider === "certspotter") {
+    const entries = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CertSpotterEntries))(
+      bytes.toString("utf8"),
+    ).pipe(
+      Effect.mapError(
+        () =>
+          new ForkCyberDiagnostics.Failure({
+            category: "capture",
+            operation: "cyber_discover",
+            message: "Certificate transparency response is not the expected JSON",
+            target_started: false,
+            effects: "not_started",
+            details: { source },
+          }),
+      ),
+    )
+    return {
+      provider,
+      entries: entries.length,
+      names: entries.flatMap((entry) => entry.dns_names),
+      bytes,
+    } satisfies CertificateResult
+  }
+  const entries = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CrtEntries))(
     bytes.toString("utf8"),
   ).pipe(
     Effect.mapError(
@@ -341,12 +405,18 @@ const fetchCertificates = Effect.fn("ForkCyberDiscovery.fetchCertificates")(func
           category: "capture",
           operation: "cyber_discover",
           message: "Certificate transparency response is not the expected JSON",
-          target_started: true,
-          effects: "unknown",
+          target_started: false,
+          effects: "not_started",
+          details: { source },
         }),
     ),
   )
-  return { bytes, entries }
+  return {
+    provider,
+    entries: entries.length,
+    names: entries.flatMap((entry) => entry.name_value.split("\n")),
+    bytes,
+  } satisfies CertificateResult
 })
 
 // Stops reading as soon as the limit is exceeded, so a large response cannot exhaust memory.

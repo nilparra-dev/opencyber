@@ -468,32 +468,42 @@ it.live("assessment applies exclusions to primary and generic children and treat
       expect(
         yield* call(child.id, "execute", { code: "return await tools.opencode.list_mcp_resources({})" }, "cyber-enum"),
       ).toContain("cannot")
-      const capabilities = Schema.decodeUnknownSync(
-        Schema.fromJsonString(
-          Schema.Struct({
-            roles: Schema.Array(
-              Schema.Struct({
-                role: Schema.String,
-                tools: Schema.Array(
-                  Schema.Struct({ name: Schema.String, invocation: Schema.String, availability: Schema.String }),
-                ),
-                prohibited: Schema.Array(Schema.String),
-                execute: Schema.Struct({ permitted: Schema.Boolean, inventory: Schema.Array(Schema.String) }),
-              }),
-            ),
-          }),
-        ),
-      )(yield* call(root.id, "cyber_capabilities", {}))
-      const enumeration = capabilities.roles.find((role) => role.role === "cyber-enum")!
-      expect(enumeration.execute).toMatchObject({ permitted: true })
-      expect(enumeration.execute.inventory).toContain("read")
-      expect(enumeration.tools).toContainEqual({
+      const capabilities = (role: string) =>
+        call(root.id, "cyber_capabilities", { role }).pipe(
+          Effect.map((raw) =>
+            Schema.decodeUnknownSync(
+              Schema.fromJsonString(
+                Schema.Struct({
+                  current: Schema.Struct({
+                    role: Schema.String,
+                    tools: Schema.Array(
+                      Schema.Struct({ name: Schema.String, invocation: Schema.String, availability: Schema.String }),
+                    ),
+                    execute: Schema.Struct({ permitted: Schema.Boolean, inventory: Schema.Array(Schema.String) }),
+                  }),
+                  roles: Schema.Array(
+                    Schema.Struct({
+                      role: Schema.String,
+                      prohibited: Schema.Array(Schema.String),
+                    }),
+                  ),
+                }),
+              ),
+            )(raw),
+          ),
+        )
+      const enumeration = yield* capabilities("cyber-enum")
+      expect(enumeration.current.role).toBe("cyber-enum")
+      expect(enumeration.current.execute).toMatchObject({ permitted: true })
+      expect(enumeration.current.execute.inventory).toContain("read")
+      expect(enumeration.current.tools).toContainEqual({
         name: "http_request",
         invocation: "direct",
         availability: "available",
       })
-      expect(enumeration.prohibited).toContain("kali_run")
-      expect(capabilities.roles.find((role) => role.role === "cyber-validate")!.tools).toContainEqual({
+      expect(enumeration.roles.find((role) => role.role === "cyber-enum")!.prohibited).toContain("kali_run")
+      const validation = yield* capabilities("cyber-validate")
+      expect(validation.current.tools).toContainEqual({
         name: "kali_run",
         invocation: "direct",
         availability: "missing",

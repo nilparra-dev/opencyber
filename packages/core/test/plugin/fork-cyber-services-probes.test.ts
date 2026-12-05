@@ -75,7 +75,7 @@ test("probe and version are refused before any Kali job; udp_top names the missi
             check: "redis_info",
           }).pipe(Effect.flip)
         expect(String(yield* probe("10.20.40.2", { ...scoped, network: { kind: "none" } }))).toContain(
-          "scoped Kali network",
+          "network-enabled Kali job",
         )
         expect(String(yield* probe("10.20.41.2"))).toContain("outside the recorded scope")
         expect(

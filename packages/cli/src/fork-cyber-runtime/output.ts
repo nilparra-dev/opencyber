@@ -50,7 +50,7 @@ export function reportText(report: ForkCyberRuntimeConfig.Report) {
     `Image:   ${report.image.status}${report.image.actual ? ` (${report.image.actual})` : ""}`,
     `Digest:  ${report.digest.status}${report.digest.digest ? ` (${report.digest.digest})` : ""}`,
     `Signature: ${report.signature.status}`,
-    `Network: ${report.network.status}${report.network.name ? ` (${report.network.name})` : ""}`,
+    `Network: ${report.network.kind ?? report.network.status}${report.network.name ? ` (${report.network.name})` : ""}${report.network.kind !== null && report.network.status !== "available" ? ` [${report.network.status}]` : ""}`,
     `Ready:   ${report.ready ? "yes" : "no"}`,
     `OK:      ${report.ok ? "yes" : "no"}`,
   ]

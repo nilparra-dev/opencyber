@@ -217,7 +217,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
             family: addresses[0]!.family,
             resolved_addresses: addresses,
             media_type: response.type,
-            capture_truncated: false,
+            capture_truncated: response.truncated,
             elapsed_ms: Date.now() - started,
             scope: admitted.assessment.manifest,
             admitted_at: admitted.at,
@@ -422,7 +422,27 @@ function exchange(
     body: Buffer
     type: string
     location?: string
+    truncated: boolean
   }>((resolve, reject) => {
+    let done = false
+    const finish = (value: {
+      status: number
+      version: string
+      headers: string[]
+      body: Buffer
+      type: string
+      location?: string
+      truncated: boolean
+    }) => {
+      if (done) return
+      done = true
+      resolve(value)
+    }
+    const fail = (error: Error) => {
+      if (done) return
+      done = true
+      reject(error)
+    }
     const request = (target.protocol === "https:" ? https : http).request(
       target,
       {
@@ -439,36 +459,39 @@ function exchange(
       },
       (response) => {
         const chunks: Buffer[] = []
+        const limit = input.max_bytes ?? 1024 * 1024
         let bytes = 0
+        const snapshot = (truncated: boolean) => ({
+          status: response.statusCode!,
+          version: response.httpVersion,
+          headers: response.rawHeaders,
+          body: Buffer.concat(chunks),
+          type: response.headers["content-type"] ?? "application/octet-stream",
+          location: response.headers.location,
+          truncated,
+        })
         response.on("data", (chunk: Buffer) => {
-          bytes += chunk.byteLength
-          if (bytes > (input.max_bytes ?? 1024 * 1024)) {
-            const error = new Error("Response exceeded max_bytes; no complete body evidence recorded")
-            reject(error)
-            response.destroy(error)
-            request.destroy(error)
+          if (done) return
+          const remaining = limit - bytes
+          if (chunk.byteLength > remaining) {
+            if (remaining > 0) chunks.push(chunk.subarray(0, remaining))
+            finish(snapshot(true))
+            response.destroy()
+            request.destroy()
             return
           }
+          bytes += chunk.byteLength
           chunks.push(chunk)
         })
-        response.on("error", reject)
-        response.on("aborted", () => reject(new Error("HTTP response was interrupted before completion")))
-        response.on("end", () =>
-          resolve({
-            status: response.statusCode!,
-            version: response.httpVersion,
-            headers: response.rawHeaders,
-            body: Buffer.concat(chunks),
-            type: response.headers["content-type"] ?? "application/octet-stream",
-            location: response.headers.location,
-          }),
-        )
+        response.on("error", fail)
+        response.on("aborted", () => fail(new Error("HTTP response was interrupted before completion")))
+        response.on("end", () => finish(snapshot(false)))
       },
     )
-    request.on("error", reject)
+    request.on("error", fail)
     request.on("upgrade", (_response, socket) => {
       socket.destroy()
-      reject(new Error("Protocol upgrades are not supported"))
+      fail(new Error("Protocol upgrades are not supported"))
     })
     request.end(prepared.body)
   })

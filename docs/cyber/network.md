@@ -22,6 +22,14 @@ Supply explicit process budgets in the engagement's `rules_of_engagement.network
 
 All fields are positive integers. `bytes_per_job` cannot exceed `bytes_total`. HTTP `max_rps` remains a separate shared request-start budget for HTTP tools and captured browser requests. Arbitrary TCP traffic cannot be counted as HTTP requests.
 
+## Host networking
+
+`network: "host"` is the no-Docker default that `runtime setup` writes on Windows. The job shares the WSL2 VM network
+and can reach the target with `nmap`, `nuclei`, `ffuf`, `katana` and the rest of the image. It has no nftables guard,
+pinned hosts, byte budget or callback. The engine accepts it only through the free-mode tool path; hardened modes
+refuse a host configuration before any container starts. Use a scoped or per-engagement Docker network when you need
+destination pinning or budgets.
+
 ## Per-engagement network
 
 Docker can derive the isolated network instead of requiring an operator-named one. Record the mode with:

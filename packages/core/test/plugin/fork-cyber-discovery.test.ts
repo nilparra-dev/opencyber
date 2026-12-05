@@ -89,6 +89,30 @@ test("discovery actions are typed, passive_dns keeps every cyber_dns record type
   expect(valid({ action: "fingerprint", url: "not a url" })).toBe(false)
 })
 
+test("certificate transparency falls back from crt.sh to certspotter and records the provider", () =>
+  withStore((store) =>
+    Effect.gen(function* () {
+      const server = yield* lab((request, response) => {
+        if (request.url?.startsWith("/fail")) {
+          response.writeHead(500)
+          response.end("down")
+          return
+        }
+        response.writeHead(200, { "content-type": "application/json" })
+        response.end(JSON.stringify([{ dns_names: ["www.example.test", "api.example.test"] }]))
+      })
+      const result = yield* ForkCyberDiscovery.certificates(store, assessment(scope({ passive: true })), "example.test", [
+        `${server.url}/fail`,
+        `${server.url}/issuances?provider=certspotter`,
+      ])
+      expect(result.capture).toMatchObject({
+        provider: "certspotter",
+        entries: 1,
+        names: ["api.example.test", "www.example.test"],
+      })
+    }),
+  ))
+
 test("discovery decisions keep certificates and passive DNS at R0 and active actions at R1", () => {
   const decide = (input: unknown) =>
     ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_discover", input })
@@ -224,7 +248,7 @@ test("host sweeps are refused before Docker for unscoped networks, undeclared ra
         config = kaliConfig,
         cidr = "10.20.30.0/29",
       ) => ForkCyberDiscovery.sweep(store, profile, config, actor, { action: "host_sweep", cidr }).pipe(Effect.flip)
-      expect(String(yield* sweep(undefined, none))).toContain("scoped Kali network")
+      expect(String(yield* sweep(undefined, none))).toContain("network-enabled Kali job")
       expect(String(yield* sweep(assessment(scope()), kaliConfig))).toContain("not declared in scope")
       expect(String(yield* sweep(undefined, kaliConfig, "10.20.31.0/29"))).toContain("not declared in scope")
       const excluded = assessment({

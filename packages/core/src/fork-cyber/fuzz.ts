@@ -799,13 +799,13 @@ export const profile = Effect.fn("ForkCyberFuzz.profile")(function* (
       failure("input", "cyber_fuzz.profile", errorMessage(error), "Use an HTTP(S) URL without credentials or a fragment."),
   })
   yield* authorizeTarget(target, assessment.manifest)
-  if (options.config.network.kind !== "scoped")
+  if (options.config.network.kind === "none")
     return yield* Effect.fail(
       failure(
         "configuration",
         "cyber_fuzz.profile",
-        "Fuzz engine runs require scoped Kali networking",
-        "Record an operator scoped network in opencyber-runtime.jsonc; a target URL is never reachable from a network-disabled job.",
+        "Fuzz engine runs require a network-enabled Kali job",
+        'Configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network; a target URL is never reachable from a network-disabled job.',
       ),
     )
   if (!assessment.manifest.rules_of_engagement.network)

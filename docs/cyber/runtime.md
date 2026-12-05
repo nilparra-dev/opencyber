@@ -7,10 +7,15 @@ Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image 
 `opencyber runtime setup` is the recommended path. On Windows it downloads the published WSL2 rootfs from the
 `runtime-rootfs` release, verifies its SHA-256, imports it as the managed `opencyber-runtime` distro, enables systemd
 and user linger, verifies the toolbox image with the cosign inside the rootfs, pulls it by digest and writes
-`opencyber-runtime.jsonc`. It does not require Docker Desktop, Docker to be installed or running, or Podman and
-cosign on the host. On Linux it uses an existing rootless Podman installation; pass `--backend` to override the
-detection. On Linux the existing rootless Podman installation also needs `cosign` on `PATH` for image signature
-verification; the Windows rootfs carries its own cosign.
+`opencyber-runtime.jsonc` with `network: { "kind": "host" }`. It does not require Docker Desktop, Docker to be
+installed or running, or Podman and cosign on the host. On Linux it uses an existing rootless Podman installation;
+pass `--backend` to override the detection. On Linux the existing rootless Podman installation also needs `cosign` on
+`PATH` for image signature verification; the Windows rootfs carries its own cosign.
+
+Host networking is the no-Docker default for live work. The job shares the WSL2 VM network, so `nmap`, `nuclei`,
+`ffuf`, `katana` and the other tools in the image can reach the target in free mode. It has no nftables guard, byte
+budget or callback. Docker with a scoped or per-engagement network remains the path for enforced scope, traffic
+budgets and the runtime SSRF callback.
 
 ```powershell
 opencyber runtime setup
@@ -78,7 +83,7 @@ opencyber runtime doctor
 opencyber runtime doctor --json
 ```
 
-`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the configured engine, the recorded image ID, the digest binding, the cosign signature, the scoped network and, on Podman, WSL2, Lima or remote, rootless readiness. Repair hints name the next operator action without exposing the assessed project's data. JSON output includes `backend`, `engine`, the Podman `checks` and, for remote, the `remote` host, user, SSH version, Podman readiness and rootless flag.
+`doctor` exits 1 when a hard check fails. `status` exits 0 and leaves the exit code alone. The checks cover the configuration file, managed versus legacy mode, the configured engine, the recorded image ID, the digest binding, the cosign signature, the configured network (none, host, scoped or engagement) and, on Podman, WSL2, Lima or remote, rootless readiness. Repair hints name the next operator action without exposing the assessed project's data. JSON output includes `backend`, `engine`, the Podman `checks` and, for remote, the `remote` host, user, SSH version, Podman readiness and rootless flag.
 
 A configured Podman that is missing is a hard error. The loader never falls back to Docker, and the legacy `opencyber-kali.jsonc` file remains Docker-only.
 
@@ -140,7 +145,7 @@ A WSL2 configuration records the managed distro and user next to the same signed
     "image_id": "sha256:<local image ID inside the distro>",
     "digest": "sha256:<64 hex characters>"
   },
-  "network": { "kind": "none" }
+  "network": { "kind": "host" }
 }
 ```
 
@@ -328,7 +333,13 @@ Status starts the managed distro to read `podman info` but never starts a contai
 
 ### Network
 
-`network: "none"` is supported. Scoped and per-engagement networking are refused with an explicit B5 reason: mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are not implemented or proven for WSL2. `OPENCYBER_PODMAN_SCOPED=1` does not apply to WSL2. There is no VPN, runtime callback or browser sidecar in B3.
+`network: "none"` is supported and keeps the job offline. `network: "host"` is supported and is what `runtime setup`
+writes on Windows. The job shares the WSL2 VM network, which is enough for live tools in free mode. Host mode has no
+nftables guard, pinned hosts, byte budget or callback; it is not a scoped network and hardened modes refuse it.
+
+Scoped and per-engagement networking are refused with an explicit B5 reason: mirrored networking, the nftables egress
+guard, pinned hosts and the resolver deny are not implemented or proven for WSL2. `OPENCYBER_PODMAN_SCOPED=1` does
+not apply to WSL2. There is no VPN, runtime callback or browser sidecar in B3.
 
 ### Uninstall and terminate
 
@@ -352,6 +363,7 @@ On the development Windows 11 machine (WSL 2.7.14.0), with an operator-installed
 
 - the gated real `wsl.exe -d Ubuntu -u nilparra --exec podman info` test passed;
 - the gated real `network: "none"` lifecycle passed with a locally built `python:3-slim` test image: container create/start/exec, a running job stopped through `runtime.stop`, an input artifact and an output file transferred over stdin/stdout through `wsl.exe --exec`, and `wsl.exe --terminate`; it was not the published toolbox image;
+- the real `network: "host"` free-mode path ran the published toolbox image through the managed distro: `nmap -sT -Pn -p 443 example.com` reported `443/tcp open` and the job returned `network: { "kind": "host", "reservation": 0 }`. A Python socket in the same profile connected to `example.com:443`. This proves live reachability without Docker; it does not prove a scope guard, byte budget or callback;
 - the core `status` and `doctor` report with the real WSL2 probes passed every named check and the `memory.swap.max=0` capability probe;
 - cancelling a real `wsl.exe ... --exec sleep 60` call killed that process and the distro still answered `podman info` afterwards;
 - the gated managed-import test passed: it verified the exported Ubuntu rootfs SHA-256, imported it as a unique `opencyber-test-*` distro, ran `podman info` through it and unregistered it; the user's default distro (`docker-desktop`) was not changed. The existing Ubuntu distro was used for the tests and had rootless Podman installed for them; the lifecycle test terminated it, and it is not the default.
@@ -639,7 +651,7 @@ The installer pulls that digest, records its local image ID and replaces the con
 - The signed multi-arch publish workflow and the Podman workflow were written and reviewed but have not been executed on this machine. There is no host Docker daemon and no cosign, and no registry access for the signed toolbox. Podman exists only inside the Ubuntu WSL2 distro used for the B3 evidence; the B5 engagement/callback lab ran against a local Docker build of image 8, not `opencyber-toolbox`. Image 9 with the A3 fuzz tools was not built, signed, published or pulled from GHCR during this change.
 - The `.github/workflows/fork-runtime-rootfs.yml` build and publish jobs were not executed on this machine; the workflow builds the rootfs with Docker on a hosted Linux runner. A locally built rootfs with the same recipe was imported and exercised on Windows WSL2, as listed under [What was executed](#what-was-executed). The published signed rootfs, the real toolbox pull and its keyless signature remain gated. The CLI verifies the rootfs SHA-256 from the published manifest; the cosign bundle over the rootfs is published for audit but is not verified by the current CLI.
 - The explicit WSL2 installer still requires a rootfs tarball that already contains rootless Podman, `libpam-systemd`, `dbus-user-session` and the requested user with UID 1000. It never runs `apt-get`, creates a user, or bootstraps a distro. A missing or invalid digest or detached signature is refused before import. The published rootfs is built by the fork workflow, not by the installer. The legacy Docker configuration is migrated by running `opencyber runtime setup`; it is not edited in place.
-- WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2.
+- WSL2 scoped and per-engagement networking are refused. Mirrored networking, the nftables egress guard, pinned hosts and the resolver deny are unproven; `OPENCYBER_PODMAN_SCOPED` does not apply to WSL2. Host networking is supported for free mode and is the setup default; it has no scope guard, byte budget or callback.
 - The Lima backend was not run on macOS. There is no macOS host, `limactl` or Lima template here, so no VM was created or started and no macOS capability is claimed. Its installer requires an operator-reviewed template that declares `mounts: []` and already provides rootless Podman; this change publishes neither a template nor a signed template artifact. Lima scoped and per-engagement networking are refused for the same reasons as WSL2.
 - The B5 engagement network and callback sidecar ran against real Docker on this machine. Podman, WSL2 and Lima per-engagement networking, targets behind WSL2/Lima/VPN, external relays, a real Chromium sidecar/CDP attach and XSS/SSRF behind those networks were not executed and remain gated. `cyber_web_test` SSRF still uses its host listener.
 - The B6 remote backend was not run against a real SSH host. Its injected tests prove quoting and injection resistance, not a working remote host or a real remote lifecycle.

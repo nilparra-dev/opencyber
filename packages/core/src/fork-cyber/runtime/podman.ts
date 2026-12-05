@@ -297,8 +297,18 @@ export const diagnose = Effect.fn(function* (config: ForkCyberRuntimeContract.Co
     engine: "podman",
     daemon: "available",
     image: image._tag === "Success" ? "available" : "missing",
-    network: network === undefined ? "none" : network._tag === "Success" ? "available" : "missing",
-    podman: checks,
+    network:
+      config.network.kind === "host"
+        ? "host"
+        : network === undefined
+          ? "none"
+          : network._tag === "Success"
+            ? "available"
+            : "missing",
+    podman:
+      config.network.kind === "host"
+        ? [...checks, { name: "host-network", status: "pass" as const, detail: "host networking is available" }]
+        : checks,
   } as const
 })
 

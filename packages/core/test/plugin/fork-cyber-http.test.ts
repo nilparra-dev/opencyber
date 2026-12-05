@@ -339,9 +339,9 @@ test("bounded binary capture, deadlines, invalid headers and redirect budgets", 
         expect([...(yield* store.readArtifact("owner", binary.capture.response_body)).bytes]).toEqual([
           0, 255, 13, 10, 128,
         ])
-        expect(
-          Exit.isFailure(yield* ForkCyberHttp.run(store, resolve, { url: server.url, max_bytes: 2 }).pipe(Effect.exit)),
-        ).toBe(true)
+        const bounded = (yield* ForkCyberHttp.run(store, resolve, { url: server.url, max_bytes: 2 }))[0]!
+        expect(bounded.capture.capture_truncated).toBe(true)
+        expect([...(yield* store.readArtifact("owner", bounded.capture.response_body)).bytes]).toEqual([0, 255])
         expect(
           Exit.isFailure(
             yield* ForkCyberHttp.run(store, resolve, { url: `${server.url}/slow`, timeout_ms: 300 }).pipe(Effect.exit),

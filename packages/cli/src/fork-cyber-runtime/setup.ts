@@ -49,6 +49,9 @@ export const setup = Effect.fn("cli.runtime.setup")(function* (options: SetupOpt
     backend,
     ...(backend === "wsl"
       ? {
+          // WSL2 is the default no-Docker path. Host networking lets the installed Kali tools reach the target in
+          // free mode without a scoped guard; Docker remains the scoped/engagement option.
+          network: { kind: "host" as const },
           wsl: {
             ...options.wsl,
             rootfsUrl: options.wsl?.rootfsUrl ?? manifest.rootfs.url,

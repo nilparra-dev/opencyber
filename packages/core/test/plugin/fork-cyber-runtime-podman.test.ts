@@ -251,7 +251,7 @@ test("Docker's argv is unchanged by the shared lifecycle", () => {
     "--ulimit",
     "nofile=1024:1024",
     "--tmpfs",
-    "/work:rw,nosuid,nodev,noexec,size=128m,mode=0700,uid=1000,gid=1000",
+    "/work:rw,nosuid,nodev,noexec,size=512m,mode=0700,uid=1000,gid=1000",
     "--tmpfs",
     "/tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777",
     "--shm-size",
