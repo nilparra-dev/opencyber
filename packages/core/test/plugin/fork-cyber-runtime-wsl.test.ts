@@ -794,6 +794,45 @@ test("the installer imports with --import, proves rootless Podman and records th
     }),
   ))
 
+test("the installer updates the network on an unchanged image", () =>
+  scopedRun(
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const rootfs = path.join(tmp.path, "rootfs.tar")
+      yield* write(rootfs, "rootfs")
+      const sha256 = new Bun.CryptoHasher("sha256").update("rootfs").digest("hex")
+      const first = yield* ForkCyberRuntimeInstall.install({
+        directory: tmp.path,
+        reference,
+        backend: "wsl",
+        network: { kind: "none" },
+        wsl: {
+          distro,
+          user,
+          rootfs,
+          sha256,
+          command: wslProbe({ distro: { code: 1 }, user: { code: 1 } }).probes,
+        },
+        verify: verifyProbe().verify,
+        verifyBlob: verifyBlobProbe().verifyBlob,
+      })
+      expect(first).toMatchObject({ changed: true, config: { network: { kind: "none" } } })
+      const second = yield* ForkCyberRuntimeInstall.install({
+        directory: tmp.path,
+        reference,
+        backend: "wsl",
+        network: { kind: "host" },
+        wsl: { distro, user, command: wslProbe().probes },
+        verify: verifyProbe().verify,
+        verifyBlob: verifyBlobProbe().verifyBlob,
+      })
+      expect(second).toMatchObject({ changed: true, config: { network: { kind: "host" } } })
+      expect(JSON.parse(yield* read(path.join(tmp.path, "opencyber-runtime.jsonc"))).network).toEqual({
+        kind: "host",
+      })
+    }),
+  ))
+
 test("the installer unregisters a distro whose import does not run rootless Podman", () =>
   scopedRun(
     Effect.gen(function* () {
