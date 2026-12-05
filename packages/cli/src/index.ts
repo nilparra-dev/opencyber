@@ -56,6 +56,7 @@ const Handlers = Runtime.handlers(Commands, {
   upgrade: () => import("./commands/handlers/upgrade"),
   uninstall: () => import("./commands/handlers/uninstall"),
   acp: () => import("./commands/handlers/acp"),
+  browse: () => import("./commands/handlers/fork-browse"), // fork: browser pairing and diagnostics (F-043).
   api: () => import("./commands/handlers/api"),
   auth: {
     list: () => import("./commands/handlers/auth/list"),

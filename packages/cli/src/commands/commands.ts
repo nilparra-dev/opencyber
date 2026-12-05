@@ -568,6 +568,11 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     }),
     // fork: operator-managed signed runtime (F-041).
     RuntimeCommand,
+    // fork: operator-side pairing and diagnostics for the built-in Browse MCP client (F-043).
+    Spec.make("browse", {
+      description: "Pair a browser or check the OpenCode Browse connection",
+      params: { action: Argument.Literals("action", ["pair", "status"]) },
+    }),
     Spec.make("reload", {
       description: "Reload configuration",
       globalFlags: ServerFlags,

@@ -4,6 +4,7 @@ import path from "node:path"
 import { symlink } from "node:fs/promises"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
+import { Command } from "@opencode/core/command"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Environment } from "@opencode/core/environment/index"
@@ -296,6 +297,41 @@ it.live("free mode skips source roots, engagement and approval gates", () =>
       const agents = yield* Agent.Service
       expect((yield* agents.select()).id).toBe(Agent.ID.make("cyber-free"))
     }).pipe(Effect.provide(locations.get(root.location)))
+  }),
+)
+
+it.live("Browse requires an operator-selected page and is only registered in free mode", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const sessions = yield* Session.Service
+    const locations = yield* LocationServiceMap.Service
+
+    for (const mode of ["free", "assessment", "review"]) {
+      const directory = path.join(tmp.path, mode)
+      yield* Effect.promise(() => Bun.write(path.join(directory, "fixture.txt"), "local"))
+      const session = yield* sessions.create({ location: { directory: AbsolutePath.make(directory) } })
+
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        yield* plugins.awaitActivation
+        const commands = yield* Command.Service
+        const tools = yield* Tool.Service
+        const snapshot = yield* tools.snapshot()
+        expect((yield* commands.get("browse")) !== undefined).toBe(mode === "free")
+        expect(snapshot.definitions.some((tool) => tool.name === "browse")).toBe(mode === "free")
+        if (mode !== "free") return
+
+        const invalid = yield* commands
+          .execute({
+            name: "browse",
+            invocation: { sessionID: session.id, delivery: "steer", prompt: { text: "file:///page" } },
+          })
+          .pipe(Effect.flip)
+        expect(invalid.message).toContain("Use /browse <http(s) URL>")
+        const unselected = yield* call(session.id, "browse", { view: "snapshot" }, "cyber-free").pipe(Effect.flip)
+        expect(unselected.message).toContain("select a page with /browse")
+      }).pipe(Effect.provide(locations.get(session.location)))
+    }
   }),
 )
 

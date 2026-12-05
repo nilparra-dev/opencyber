@@ -23,7 +23,7 @@ export function prepare(input: { argv: readonly string[]; env: NodeJS.ProcessEnv
 }
 
 // Commands that do not accept the server flags, or that manage a service themselves.
-const local = new Set(["acp", "debug", "serve", "service", "uninstall", "update", "upgrade"])
+const local = new Set(["acp", "browse", "debug", "serve", "service", "uninstall", "update", "upgrade"])
 
 function command(argv: readonly string[]) {
   return argv.find((argument) => !argument.startsWith("-"))

@@ -131,6 +131,7 @@ import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
 import { WarmingPlugin } from "./warming.js"
 import { ForkCyberPlugin } from "./fork-cyber.js"
+import { ForkBrowsePlugin } from "./fork-browse.js" // fork: explicit browser previews through Browse MCP (F-043).
 // fork: bind the trusted mode to built-in policy enforcement (F-019).
 import { ForkCyberPolicy } from "../fork-cyber/policy.js"
 import { WellKnownPlugin } from "../wellknown/plugin.js"
@@ -317,6 +318,7 @@ const pre = [
   WarmingPlugin.Plugin,
   // fork: ship engagement tools in every location, including projects without plugins (F-013).
   ForkCyberPlugin.Plugin,
+  ForkBrowsePlugin.Plugin, // fork: real-browser previews in free mode (F-043).
 ] as const satisfies readonly InternalPlugin[]
 
 const post = [
