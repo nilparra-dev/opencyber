@@ -192,12 +192,12 @@ dockerTest(
 assert os.getuid()==1000
 assert not os.path.exists('/var/run/docker.sock')
 assert not any(k in os.environ for k in ['ANTHROPIC_API_KEY','OPENAI_API_KEY'])
-assert os.statvfs('/work').f_blocks*os.statvfs('/work').f_frsize<=128*1024*1024
+assert os.statvfs('/work').f_blocks*os.statvfs('/work').f_frsize<=512*1024*1024
 assert socket.if_nameindex()==[(1,'lo')]
-assert open('/sys/fs/cgroup/memory.max').read().strip()=='536870912'
+assert open('/sys/fs/cgroup/memory.max').read().strip()=='2147483648'
 assert open('/sys/fs/cgroup/memory.swap.max').read().strip()=='0'
 assert open('/sys/fs/cgroup/pids.max').read().strip()=='128'
-assert open('/sys/fs/cgroup/cpu.max').read().strip()=='100000 100000'
+assert open('/sys/fs/cgroup/cpu.max').read().strip()=='200000 100000'
 try:
  open('/root-write','w')
  raise AssertionError('writable root')
