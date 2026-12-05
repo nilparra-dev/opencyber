@@ -147,27 +147,29 @@ it.live("stores the chosen delegation mode and applies it to context, compaction
   }),
 )
 
-it.live("audit command refuses to treat the requested target as authorization without approved scope", () =>
+it.live("writeup command compiles from archived evidence or external reports without granting extra scope", () =>
   Effect.gen(function* () {
     const env = yield* project
     yield* Effect.gen(function* () {
       const sessions = yield* Session.Service
-      yield* sessions.command({ sessionID: env.root.id, command: "audit", text: "https://outside.example.test" })
-      const [audit] = (yield* sessions.inbox(env.root.id)).filter(
-        (item) => item.type === "synthetic" && item.payload.metadata?.source === "audit",
+      expect(
+        yield* sessions.command({ sessionID: env.root.id, command: "audit", text: "" }).pipe(Effect.isFailure),
+      ).toBe(true)
+      yield* sessions.command({ sessionID: env.root.id, command: "writeup", text: "existing-notes.md" })
+      const [writeup] = (yield* sessions.inbox(env.root.id)).filter(
+        (item) => item.type === "synthetic" && item.payload.metadata?.source === "writeup",
       )
-      expect(audit?.type).toBe("synthetic")
-      if (audit?.type !== "synthetic") return
-      expect(audit.payload.description).toBe("Audit: https://outside.example.test")
-      expect(audit.payload.text).toContain("No engagement is recorded")
-      expect(audit.payload.text).toContain("Do not send target traffic")
-      expect(audit.payload.text).toContain("https://outside.example.test")
-      expect(audit.payload.text).toContain("Never infer authorization")
+      expect(writeup?.type).toBe("synthetic")
+      if (writeup?.type !== "synthetic") return
+      expect(writeup.payload.description).toBe("Writeup: existing-notes.md")
+      expect(writeup.payload.text).toContain("No approved engagement scope is recorded")
+      expect(writeup.payload.text).toContain("existing-notes.md")
+      expect(writeup.payload.text).toContain("prioritize real screenshots of the real surface")
     }).pipe(env.provide)
   }),
 )
 
-it.live("audit command starts the exhaustive runbook with the approved scope", () =>
+it.live("writeup command includes approved engagement scope for visual backfill", () =>
   Effect.gen(function* () {
     const env = yield* project
     const global = yield* Global.Service
@@ -175,19 +177,18 @@ it.live("audit command starts the exhaustive runbook with the approved scope", (
     yield* store.approveManifest(env.root.id, manifest, 0)
     yield* Effect.gen(function* () {
       const sessions = yield* Session.Service
-      yield* sessions.command({ sessionID: env.root.id, command: "audit", text: "https://app.example.test/login" })
-      const [audit] = (yield* sessions.inbox(env.root.id)).filter(
-        (item) => item.type === "synthetic" && item.payload.metadata?.source === "audit",
+      yield* sessions.command({ sessionID: env.root.id, command: "writeup", text: "Final PDF report" })
+      const [writeup] = (yield* sessions.inbox(env.root.id)).filter(
+        (item) => item.type === "synthetic" && item.payload.metadata?.source === "writeup",
       )
-      expect(audit?.type).toBe("synthetic")
-      if (audit?.type !== "synthetic") return
-      expect(audit.payload.description).toBe("Audit: https://app.example.test/login")
-      expect(audit.payload.text).toContain("exhaustive security assessment")
-      expect(audit.payload.text).toContain("local-lab")
-      expect(audit.payload.text).toContain("app.example.test")
-      expect(audit.payload.text).toContain("https://app.example.test/login")
-      expect(audit.payload.text).toContain("Do not stop after reconnaissance")
-      expect(audit.payload.text).toContain("Exhaustive checklist")
+      expect(writeup?.type).toBe("synthetic")
+      if (writeup?.type !== "synthetic") return
+      expect(writeup.payload.description).toBe("Writeup: Final PDF report")
+      expect(writeup.payload.text).toContain("publication-grade vulnerability writeup")
+      expect(writeup.payload.text).toContain("local-lab")
+      expect(writeup.payload.text).toContain("app.example.test")
+      expect(writeup.payload.text).toContain("Final PDF report")
+      expect(writeup.payload.text).toContain('format: "writeup"')
     }).pipe(env.provide)
   }),
 )

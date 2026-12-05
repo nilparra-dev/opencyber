@@ -21,6 +21,7 @@ import { ForkCyberReportExport } from "../report-export.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
+import { ForkCyberWriteup } from "../writeup.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
@@ -112,10 +113,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       options: { codemode: false },
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
-        format: Schema.optional(Schema.Literals(["json", "markdown"])),
+        format: Schema.optional(Schema.Literals(["json", "markdown", "writeup"])),
+        writeup: Schema.optional(ForkCyberWriteup.Input),
       }),
       description:
-        "Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
+        "Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Write the resulting assessment report in English. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.",
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
@@ -129,6 +131,18 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               ...obligationCoverage,
               reviews: report.reviews,
             }),
+          }
+          if (input.format === "writeup") {
+            const bundle = yield* ForkCyberWriteup.generate({
+              store,
+              owner,
+              directory: ctx.location.directory,
+              configDir: global.config,
+              cyberMode,
+              report: output as Record<string, unknown>,
+              input: input.writeup ?? {},
+            })
+            return { content: JSON.stringify(bundle) }
           }
           return {
             content:

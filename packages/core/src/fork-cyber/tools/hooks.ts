@@ -205,16 +205,33 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           }),
           event.tool,
         )
-      if (!administrative.has(event.tool))
+      let screenshotArtifacts: string[] = []
+      if (!administrative.has(event.tool)) {
+        const owner = yield* topLevel(event.sessionID)
+        const id = executionID(event)
         yield* store.finish(
-          yield* topLevel(event.sessionID),
-          executionID(event),
+          owner,
+          id,
           event.status,
           event.status === "completed"
             ? event.result
             : { message: event.error.message, metadata: event.error.metadata },
           interrupted ? "interrupted" : undefined,
         )
+        if (event.status === "completed" && Array.isArray(event.result.content)) {
+          const saved: string[] = []
+          for (const part of event.result.content) {
+            if (part.type !== "file") continue
+            const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(part.uri)
+            if (!match) continue
+            const bytes = Buffer.from(match[2]!, "base64")
+            if (bytes.byteLength === 0 || bytes.byteLength > 8 * 1024 * 1024) continue
+            const [row] = yield* store.artifact(owner, id, "browser.screenshot", bytes, match[1]!)
+            if (row) saved.push(row.id)
+          }
+          screenshotArtifacts = saved
+        }
+      }
       const metadata = (value: Tool.Metadata | undefined) =>
         value
           ? Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))(
@@ -229,9 +246,13 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         })
         return
       }
+      const resultMetadata =
+        screenshotArtifacts.length > 0
+          ? { ...event.result.metadata, screenshot_artifacts: screenshotArtifacts }
+          : event.result.metadata
       event.result = {
         ...event.result,
-        metadata: metadata(event.result.metadata),
+        metadata: metadata(resultMetadata),
         content:
           typeof event.result.content === "string"
             ? ForkCyberRedaction.text(event.result.content)
