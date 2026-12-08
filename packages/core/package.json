@@ -126,6 +126,7 @@
     "@opencode/schema": "workspace:*",
     "@opencode/util": "workspace:*",
     "@parcel/watcher": "2.5.1",
+    "@peculiar/x509": "3.1.0",
     "@silvia-odwyer/photon-node": "0.3.4",
     "@standard-schema/spec": "catalog:",
     "bun-pty": "0.4.11",
@@ -143,6 +144,7 @@
     "jsonc-parser": "3.3.1",
     "mime-types": "3.0.2",
     "playwright-core": "1.59.1",
+    "reflect-metadata": "0.2.2",
     "undici": "8.12.3",
     "which": "6.0.1",
     "zod": "catalog:"

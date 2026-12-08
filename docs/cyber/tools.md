@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 41 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 42 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 Risk classes:
 
@@ -42,6 +42,7 @@ Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `as
 | Tool             | Risk                                                     | What it does                                                                                         | Guide                                      |
 | ---------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `http_request`   | R1                                                       | One HTTP(S) request inside scope. Every redirect is checked and the exact response bytes are stored. | [http](http.md)                     |
+| `cyber_proxy`    | `start`, `forward` R1. The other actions R0.             | Local HTTP(S) intercepting proxy: pause, edit, forward, drop, synthesize, match/replace rules and history. | [proxy](proxy.md)                   |
 | `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. | [http sequence](http-sequence.md)   |
 | `cyber_interact` | R0                                                       | Issues OAST tokens and polls recorded DNS, HTTP and SMTP callbacks. The operator listener records the callback. | [interact](interact.md)             |
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |

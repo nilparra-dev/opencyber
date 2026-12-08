@@ -1,5 +1,6 @@
 import { expect, setDefaultTimeout } from "bun:test"
 import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
+import http from "node:http"
 import path from "path"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
@@ -92,6 +93,30 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
   })
   return result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 })
+
+// Sends one absolute-form request through the local proxy listener.
+const throughProxy = (proxy: string, target: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const address = new URL(proxy)
+    const url = new URL(target)
+    const outgoing = http.request(
+      {
+        host: address.hostname,
+        port: Number(address.port),
+        method: "POST",
+        path: target,
+        headers: { Host: url.host, "x-smoke": "before", "content-length": "6" },
+        agent: false,
+      },
+      (response) => {
+        const chunks: Buffer[] = []
+        response.on("data", (chunk: Buffer) => chunks.push(chunk))
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString() }))
+      },
+    )
+    outgoing.on("error", reject)
+    outgoing.end("before")
+  })
 
 const context = Effect.fn(function* (
   sessionID: Session.ID,
@@ -1217,6 +1242,95 @@ it.live("browser activation is optional and checks scope, roles and permissions 
       expect(yield* call(env.root.id, "evidence", {})).toBe(
         JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
       )
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("cyber_proxy starts a local listener and stops it", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      yield* call(env.root.id, "engagement", { manifest })
+      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      expect(started).toMatchObject({ running: true, intercept: "request" })
+      expect(started.proxy_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+      expect(started.ca_file.replaceAll("\\", "/")).toEndWith("/opencyber/proxy/ca.pem")
+      expect(started.ca_pem).toContain("BEGIN CERTIFICATE")
+      expect(started.ca_spki).toMatch(/^[A-Za-z0-9+/]+=*$/)
+      expect(started.leaf_spki).toMatch(/^[A-Za-z0-9+/]+=*$/)
+      expect(started.pause).toEqual([])
+      expect(started.browser.pair_command).toBe("browse pair")
+      expect(started.browser.args).toContain("--disable-background-networking")
+      expect(started.browser.args).toContain(`--proxy-server=${started.proxy_url}`)
+      expect(started.browser.args).toContain(`--ignore-certificate-errors-spki-list=${started.leaf_spki}`)
+      expect(started.browser.profile.replaceAll("\\", "/")).toEndWith("/opencyber/assessment-chrome")
+      expect(started.browser.command).toContain("--proxy-server=")
+      expect(started.browser.command).toContain("--ignore-certificate-errors-spki-list=")
+      const status = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "status" }))
+      expect(status).toMatchObject({ running: true, pending: 0 })
+      expect(JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "stop" }))).toEqual({ running: false })
+      expect(Exit.isFailure(yield* call(env.root.id, "cyber_proxy", { action: "status" }).pipe(Effect.exit))).toBe(true)
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("cyber_proxy reports a transport-header mistake and forwards the corrected flow", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const lab = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: async (request) => new Response(`ok ${request.headers.get("x-smoke")} ${await request.text()}`),
+        }),
+      ),
+      (server) => Effect.sync(() => server.stop(true)),
+    )
+    yield* Effect.gen(function* () {
+      const scoped = {
+        ...manifest,
+        scope: { domains: ["127.0.0.1"], cidrs: [], excluded: [] },
+        rules_of_engagement: { ...manifest.rules_of_engagement, max_rps: 100 },
+      }
+      const agents = yield* Agent.Service
+      yield* agents.transform((editor) =>
+        editor.update(Agent.ID.make("build"), (agent) => {
+          agent.permissions.push({ action: "cyber_proxy", resource: "*", effect: "allow" })
+        }),
+      )
+      yield* call(env.root.id, "engagement", { manifest: scoped })
+      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      const pending = throughProxy(started.proxy_url, `http://127.0.0.1:${lab.port}/hello`)
+      const flow = JSON.parse(
+        yield* call(env.root.id, "cyber_proxy", { action: "next", phase: "request", timeout_ms: 5000 }),
+      )
+      const failure = yield* call(env.root.id, "cyber_proxy", {
+        action: "forward",
+        flow: flow.id,
+        request: { headers: [{ name: "Content-Length", value: "5" }] },
+      }).pipe(Effect.flip)
+      expect(String(failure)).toContain("Content-Length")
+      expect(String(failure)).not.toContain("UnknownError")
+      yield* call(env.root.id, "cyber_proxy", {
+        action: "forward",
+        flow: flow.id,
+        request: { headers: [{ name: "x-smoke", value: "after" }], body: "after" },
+      })
+      const reply = yield* Effect.promise(() => pending)
+      expect(reply).toEqual({ status: 200, body: "ok after after" })
+      const history = JSON.parse(
+        yield* call(env.root.id, "cyber_proxy", { action: "history", limit: 1, detail: "full" }),
+      )
+      expect(history.items[0]).toMatchObject({
+        edited: true,
+        outcome: "forwarded",
+        status: 200,
+        body: { text: "after" },
+      })
+      expect(history.items[0].headers).toContainEqual({ name: "x-smoke", value: "after" })
+      expect(history.items[0].edited_artifact).toBeTruthy()
+      yield* call(env.root.id, "cyber_proxy", { action: "stop" })
     }).pipe(env.provide)
   }),
 )

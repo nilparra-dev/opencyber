@@ -64,6 +64,7 @@ const assess = [
   "http_replay",
   "finding_retest",
   "cyber_browser",
+  "cyber_proxy",
   "http_sequence",
   "kali_run",
   "kali_environment",

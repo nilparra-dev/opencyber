@@ -20,6 +20,7 @@ const administrative = new Set([
   "kali_run",
   "kali_environment",
   "cyber_browser",
+  "cyber_proxy",
   "cyber_tasks",
   "cyber_coverage",
   "cyber_code_review",
@@ -123,6 +124,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             "cyber_authz",
             "cyber_fuzz",
             "cyber_browser",
+            "cyber_proxy",
             "kali_run",
             "kali_environment",
           ].includes(event.tool)

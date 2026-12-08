@@ -26,6 +26,7 @@ import { ForkCyberGovernanceTools } from "../fork-cyber/tools/governance.js"
 import { ForkCyberHttpSequenceTools } from "../fork-cyber/tools/http-sequence.js"
 import { ForkCyberInteractTools } from "../fork-cyber/tools/interact.js"
 import { ForkCyberNetworkTools } from "../fork-cyber/tools/network.js"
+import { ForkCyberProxyTools } from "../fork-cyber/tools/proxy.js"
 import { ForkCyberSupplyChainTools } from "../fork-cyber/tools/supply-chain.js"
 import { ForkCyberObligationsTools } from "../fork-cyber/tools/obligations.js"
 import { ForkCyberSurfaceMapTools } from "../fork-cyber/tools/surface-map.js"
@@ -150,6 +151,7 @@ export const Plugin = define({
 
     yield* ForkCyberGovernanceTools.register(runtime)
     yield* ForkCyberWebTools.register(runtime)
+    yield* ForkCyberProxyTools.register(runtime)
     yield* ForkCyberNetworkTools.register(runtime)
     yield* ForkCyberAnalysisTools.register(runtime)
     yield* ForkCyberHttpSequenceTools.register(runtime)
