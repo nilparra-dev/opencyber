@@ -97,14 +97,14 @@ const CRITIC = [
   "Review from a session other than the validation task's session; the store refuses a review by the validation session.",
 ].join("\n")
 
-const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Read the assigned cyber_tasks key and claim its current revision before executing work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Complete your task with completion_evidence from your own executions, a rationale and hypothesis outcome. Block failed or interrupted work explicitly. Record a cyber_tasks.handoff with completed, partial or blocked status, performed work, completed evidence, and pending work with required capability and reason. Return that structured result to the coordinator. A missing capability does not invalidate completed observations. Read cyber_coverage and cyber_report before claiming coverage.`
+const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Read the assigned cyber_tasks key and claim its current revision before executing work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Keep the lead ledger in cyber_leads: asset, hypothesis, procedure, result and next action. Complete your task with completion_evidence from your own executions, a rationale and hypothesis outcome. Block failed or interrupted work explicitly. Record a cyber_tasks.handoff with completed, partial or blocked status, performed work, completed evidence, and pending work with required capability and reason. Return that structured result to the coordinator. A missing capability does not invalidate completed observations. Read cyber_coverage and cyber_report before claiming coverage.`
 
 export function register(editor: AgentEditor, free = false) {
   if (free) {
     editor.update(Agent.ID.make("cyber-free"), (agent) => {
       agent.name = Agent.Name.make("Cyber Free")
       agent.description =
-        "Unrestricted operator agent. Every tool and permission is available; no scope, role or approval check applies."
+        "Unrestricted operator agent. Every cyber tool and permission is available; no scope, role or approval check applies. An explicit engagement still keeps the operator host shell off unless it opts in."
       agent.mode = "all"
       agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
     })
@@ -166,7 +166,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_WEB +
       COORDINATION +
-      "\nUse HTTP, replay, browser and cyber_web_test tools within scope. kali_run, network tools and host shell access are unavailable to this phase."
+      "\nUse HTTP, replay, browser, cyber_web_test and cyber_exec scripts within scope. kali_run, network tools and host shell access are unavailable to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-web"))
   })
   editor.update(Agent.ID.make("cyber-exploit-net"), (agent) => {
@@ -177,7 +177,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_NET +
       COORDINATION +
-      "\nRun commands only through kali_run, cyber_services and cyber_surface. Web tools and host shell access are unavailable to this phase."
+      "\nRun commands only through kali_run, cyber_exec, cyber_services and cyber_surface. Web tools and host shell access are unavailable to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-net"))
   })
   editor.update(Agent.ID.make("cyber-postex"), (agent) => {
@@ -196,7 +196,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.description =
       "Optional independent validation of a reported finding with raw evidence. Delegate when requested or authorized by the session policy; the primary can perform validation directly."
     agent.mode = "subagent"
-    agent.system = VALIDATE + COORDINATION + "\nRun commands only through kali_run. Host shell access is unavailable."
+    agent.system = VALIDATE + COORDINATION + "\nRun commands only through kali_run or cyber_exec. Host shell access is unavailable."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-validate"))
   })
   editor.update(Agent.ID.make("cyber-report"), (agent) => {

@@ -248,6 +248,9 @@ export const Manifest = Schema.Struct({
     ),
     // Third-party lookups (certificate transparency) reveal interest in the target (R-9), so they need this declaration.
     passive_osint: Schema.optional(Schema.Boolean),
+    // The operator host shell is outside the engagement scope and evidence store. It stays disabled for target work;
+    // the operator can opt in for local setup. Use cyber_exec for scripts inside the managed runtime.
+    host_shell: Schema.optional(Schema.Boolean),
     credentials: Schema.optional(Credentials),
     // Operator-declared web identities. A sequence may use only a label and origin recorded here; the store is not
     // an authorization boundary.
@@ -287,6 +290,7 @@ export function free(): Manifest {
       network: { ...FreeNetwork },
       validation: { environment: "laboratory", actions: [...ValidationAction.literals] },
       passive_osint: true,
+      host_shell: false,
       delegation: { concurrent: 4, session: 16 },
     },
     unrestricted: true,
@@ -330,6 +334,7 @@ export function render(manifest: Manifest) {
         ]
       : []),
     `Passive OSINT declared as permitted: ${manifest.rules_of_engagement.passive_osint === true ? "yes" : "no"}. Only yes permits third-party certificate transparency lookups.`,
+    `Operator host shell: ${manifest.rules_of_engagement.host_shell === true ? "permitted for local setup" : "disabled; use cyber_exec inside the managed runtime"}.`,
     `Automatic delegation is capped at ${ForkCyberDelegation.caps(manifest.rules_of_engagement.delegation).concurrent} concurrent children and ${ForkCyberDelegation.caps(manifest.rules_of_engagement.delegation).session} per delegating session. Manual delegation stays per invocation.`,
     ...(manifest.rules_of_engagement.network
       ? [

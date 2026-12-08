@@ -112,6 +112,45 @@ test("a primary claim never restricts HTTP methods while a recon worker stays ob
   )
 })
 
+test("JSON object bodies serialize with an implicit content type and body_json carries arrays", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        const seen: { type: string | undefined; body: string }[] = []
+        const server = yield* lab((request, response) => {
+          const chunks: Buffer[] = []
+          request.on("data", (chunk: Buffer) => chunks.push(chunk))
+          request.on("end", () => {
+            seen.push({
+              type: request.headers["content-type"],
+              body: Buffer.concat(chunks).toString("utf8"),
+            })
+            response.end("ok")
+          })
+        })
+        const assessment = { owner: "owner", session: "owner", agent: "build", manifest }
+        yield* ForkCyberHttp.run(store, () => Effect.succeed(assessment), {
+          url: server.url,
+          method: "POST",
+          body: { user: "alice", password: "synthetic" },
+        })
+        yield* ForkCyberHttp.run(store, () => Effect.succeed(assessment), {
+          url: server.url,
+          method: "POST",
+          body_json: [1, 2],
+          headers: { "Content-Type": "application/json" },
+        })
+        expect(seen).toEqual([
+          { type: "application/json", body: '{"user":"alice","password":"synthetic"}' },
+          { type: "application/json", body: "[1,2]" },
+        ])
+      }),
+    ),
+  )
+})
+
 test("public CORS header observations do not confirm a finding without a demonstrated impact record", async () => {
   await Effect.runPromise(
     Effect.scoped(

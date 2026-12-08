@@ -65,8 +65,14 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             availability:
               tool.options?.namespace === "browse"
                 ? "external"
-                : ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation"].includes(tool.id)
-                  ? environment.kali.status
+                : ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation", "cyber_exec"].includes(
+                      tool.id,
+                    )
+                  ? environment.kali.ready
+                    ? "ready"
+                    : environment.kali.status === "ready"
+                      ? "blocked"
+                      : environment.kali.status
                   : tool.id === "cyber_browser"
                     ? environment.browser.status
                     : "available",
@@ -109,6 +115,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             (networkKind === "host" && cyberMode === "free") ||
             ((networkKind === "scoped" || networkKind === "engagement") &&
               (networkStatus === "available" || networkStatus === "on_demand"))
+          const blockedReason = environment.kali.ready
+            ? null
+            : environment.kali.repair ||
+              environment.kali.checks.find((check) => check.status === "fail")?.detail ||
+              "the runtime is not ready"
           // Keep the environment summary compact; the full check list only matters when the runtime is not ready.
           const kaliEnvironment = {
             status: environment.kali.status,
@@ -130,6 +141,9 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 backend: environment.kali.backend,
                 network,
                 network_status: networkStatus,
+                usable: environment.kali.ready,
+                live: liveKali,
+                blocked_reason: blockedReason,
                 live_kali: liveKali,
                 note:
                   networkKind === "host"
@@ -242,7 +256,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "engagement",
       options: { codemode: false },
       description:
-        "Read the effective engagement. Set manifest to record explicit operator scope and rules, or patch an existing record. Only the top-level session can change scope; child sessions inherit it. An empty call only reads.",
+        "Read the effective engagement. Set manifest to record explicit operator scope and rules, or patch an existing record. Only the top-level session can change scope; child sessions inherit it. An empty call only reads. Target work runs in the managed runtime through cyber_exec; rules_of_engagement.host_shell stays false unless the operator explicitly needs the host for local setup.",
       input: ForkCyberEngagement.Patch,
       execute: (input, context) =>
         writes
