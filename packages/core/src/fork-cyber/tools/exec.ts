@@ -84,6 +84,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               outputs: input.outputs,
               timeout_ms: input.timeout_ms,
               network: input.network,
+              fast: true,
             },
             undefined,
             (input.secrets ?? []).map((secret) => ({ name: secret.name, value: Buffer.from(secret.value) })),

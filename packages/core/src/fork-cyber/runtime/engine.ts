@@ -278,7 +278,7 @@ export function make(
   })
   const run = <Capture = never>(
     assessment: ForkCyberRuntimeContract.Assessment,
-    input: ForkCyberRuntimeContract.Run,
+    input: ForkCyberRuntimeContract.RunInput,
     capture?: ForkCyberRuntimeContract.CaptureSpec<Capture>,
     leases: readonly ForkCyberRuntimeContract.Leased[] = [],
   ) =>
@@ -392,9 +392,11 @@ export function make(
           // Offline and host jobs do not need a resolver, guard, callback or separate input/output execs. One
           // `podman run` with the fixed bootstrap covers the common script path and removes the cold-start chain.
           const fast =
+            input.fast === true &&
             (config.network.kind === "none" || config.network.kind === "host") &&
             input.callback !== true &&
-            capture === undefined
+            capture === undefined &&
+            (input.outputs ?? []).length === 0
           if (fast) {
             const containers = yield* jobs(owner)
             if (containers.some((item) => item.kind !== "lock"))
