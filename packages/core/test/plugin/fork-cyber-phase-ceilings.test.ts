@@ -21,9 +21,11 @@ describe("phase ceilings", () => {
     const web = ForkCyberRoles.tools("cyber-exploit-web") ?? []
     const network = ForkCyberRoles.tools("cyber-exploit-net") ?? []
     expect(web).toContain("cyber_browser")
+    expect(web).toContain("cyber_proxy")
     expect(web).not.toContain("kali_run")
     expect(network).toContain("kali_run")
     expect(network).not.toContain("cyber_browser")
+    expect(network).not.toContain("cyber_proxy")
     expect(web.join()).not.toBe(network.join())
   })
 
