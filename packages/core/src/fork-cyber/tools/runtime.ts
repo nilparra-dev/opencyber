@@ -62,6 +62,13 @@ export const OPERATOR = [
 ].join("\n")
 
 const APPROVAL_TTL_MS = 10 * 60 * 1000
+// A full image/network/signature probe starts the managed distro and runs cosign. It is a diagnostic, not a per-job
+// step, so the tool preflight reuses a recent answer. The capabilities tool still probes fresh.
+const imageChecks = new Map<
+  string,
+  { at: number; status: string; repair: string; expected: string | null; error: string | null }
+>()
+const IMAGE_CHECK_TTL_MS = 10_000
 
 export type ValidationRequest = {
   sessionID: Session.ID
@@ -356,8 +363,25 @@ export function create(options: Options) {
     // The image is the one failure that no job can recover from. Fail before a container attempt so the model gets the
     // repair instead of a raw engine error.
     if (action === "kali_run" || action === "cyber_exec") {
-      const report = yield* ForkCyberRuntimeConfig.status(options.global.config, ForkCyberRuntimeConfig.probes())
-      if (report.image.status === "missing")
+      const key = options.global.config
+      const cached = imageChecks.get(key)
+      const check =
+        cached !== undefined && Date.now() - cached.at < IMAGE_CHECK_TTL_MS
+          ? cached
+          : yield* ForkCyberRuntimeConfig.status(options.global.config, ForkCyberRuntimeConfig.probes()).pipe(
+              Effect.map((report) => {
+                const value = {
+                  at: Date.now(),
+                  status: report.image.status,
+                  repair: report.repair.join(" "),
+                  expected: report.image.expected,
+                  error: report.image.error,
+                }
+                imageChecks.set(key, value)
+                return value
+              }),
+            )
+      if (check.status === "missing")
         return yield* Effect.fail(
           new ForkCyberDiagnostics.Failure({
             category: "configuration",
@@ -366,11 +390,11 @@ export function create(options: Options) {
             target_started: false,
             effects: "not_started",
             recovery:
-              report.repair.join(" ") ||
+              check.repair ||
               'Run "opencyber runtime install --image <registry/repo@sha256:...>" to install the pinned image.',
             details: {
-              expected: report.image.expected,
-              error: report.image.error,
+              expected: check.expected,
+              error: check.error,
             },
           }),
         )
@@ -431,6 +455,21 @@ export function create(options: Options) {
   const executionID = (event: { sessionID: string; messageID: string; id: string }) =>
     ForkCyberStore.digest(Buffer.from(JSON.stringify([event.sessionID, event.messageID, event.id])))
 
+  // cyber_capabilities already pays for the full image/signature probe. Share that answer with the next tool call.
+  const rememberImageCheck = (report: {
+    image: { status: string; expected: string | null; error: string | null }
+    repair: string
+  }) => {
+    if (report.image.status === "not_checked") return
+    imageChecks.set(options.global.config, {
+      at: Date.now(),
+      status: report.image.status,
+      repair: report.repair,
+      expected: report.image.expected,
+      error: report.image.error,
+    })
+  }
+
   return {
     context: options.context,
     global: options.global,
@@ -449,6 +488,7 @@ export function create(options: Options) {
     kali,
     approveValidation,
     executionID,
+    rememberImageCheck,
   }
 }
 

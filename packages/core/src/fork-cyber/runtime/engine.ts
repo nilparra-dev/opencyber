@@ -19,6 +19,13 @@ export const CALLBACK_LIMIT = 64
 export const NetworkLabels = Schema.Record(Schema.String, Schema.String)
 const decodeNetworkLabels = Schema.decodeUnknownOption(Schema.fromJsonString(NetworkLabels))
 const CallbackHits = Schema.Array(Schema.Struct({ source: Schema.String }))
+const FastResult = Schema.Struct({
+  exit_code: Schema.Number,
+  stdout: Schema.String,
+  stderr: Schema.String,
+  files: Schema.Array(Schema.Struct({ name: Schema.String, base64: Schema.String })),
+  inventory: Schema.optional(Schema.String),
+})
 
 export type CommandResult = { stdout: Buffer; stderr: Buffer; code: number }
 export type CommandCapture = { stdout: Buffer[]; stderr: Buffer[] }
@@ -382,6 +389,151 @@ export function make(
           }
           const text = <E>(cause: Cause.Cause<E>) => ForkCyberCredentialOutput.scrubText(Cause.pretty(cause), values)
           const guards: string[] = []
+          // Offline and host jobs do not need a resolver, guard, callback or separate input/output execs. One
+          // `podman run` with the fixed bootstrap covers the common script path and removes the cold-start chain.
+          const fast =
+            (config.network.kind === "none" || config.network.kind === "host") &&
+            input.callback !== true &&
+            capture === undefined
+          if (fast) {
+            const containers = yield* jobs(owner)
+            if (containers.some((item) => item.kind !== "lock"))
+              return yield* Effect.fail(new Error("A stale Kali environment exists; stop it before starting a new job"))
+            const create = adapter.createArgs({
+              name: name(owner),
+              owner: ownerIdentity(owner),
+              policy,
+              config,
+              execution: id,
+              timeout,
+              networkName: config.network.kind === "host" ? "host" : "none",
+              options: { kind: "environment" },
+            })
+            const entrypoint = create.lastIndexOf("--entrypoint")
+            if (entrypoint === -1) return yield* Effect.fail(new Error("The runtime create arguments have no entrypoint"))
+            const run = [
+              "run",
+              "--rm",
+              "-i",
+              ...create.slice(1, entrypoint),
+              "--entrypoint",
+              "python3",
+              adapter.imageArgument(config),
+              "-I",
+              "-c",
+              FAST,
+            ]
+            const raw = yield* adapter
+              .command(
+                run,
+                JSON.stringify({
+                  inputs,
+                  secrets: leased,
+                  argv: input.argv,
+                  outputs: input.outputs ?? [],
+                  timeout: Math.ceil(timeout / 1000),
+                }),
+                timeout + 10000,
+              )
+              .pipe(Effect.exit)
+            if (Exit.isFailure(raw)) {
+              const stdout = yield* store.artifact(
+                owner,
+                id,
+                "kali.stdout",
+                Buffer.alloc(0),
+                "application/octet-stream",
+              )
+              const errors = yield* store.artifact(
+                owner,
+                id,
+                "kali.stderr",
+                Buffer.from(text(raw.cause), "utf8"),
+                "application/octet-stream",
+              )
+              const finished = yield* store.finish(owner, id, "error", {
+                execution: id,
+                stdout: stdout[0]!.id,
+                stderr: errors[0]!.id,
+                error: text(raw.cause),
+              })
+              return yield* Effect.fail(
+                new Error(`Kali execution ${id} failed; evidence ${finished[0]!.id}. ${text(raw.cause)}`),
+              )
+            }
+            if (raw.value.code !== 0) {
+              const stdout = yield* store.artifact(
+                owner,
+                id,
+                "kali.stdout",
+                Buffer.alloc(0),
+                "application/octet-stream",
+              )
+              const errors = yield* store.artifact(
+                owner,
+                id,
+                "kali.stderr",
+                ForkCyberCredentialOutput.scrub(raw.value.stderr, values, false),
+                "application/octet-stream",
+              )
+              const finished = yield* store.finish(owner, id, "error", {
+                execution: id,
+                stdout: stdout[0]!.id,
+                stderr: errors[0]!.id,
+                error: raw.value.stderr.toString().slice(0, 2000),
+              })
+              return yield* Effect.fail(
+                new Error(`Kali run exited ${raw.value.code}; evidence ${finished[0]!.id}`),
+              )
+            }
+            const envelope = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(FastResult))(raw.value.stdout.toString())
+            const output = ForkCyberCredentialOutput.scrub(Buffer.from(envelope.stdout, "base64"), values, false)
+            const errors = ForkCyberCredentialOutput.scrub(Buffer.from(envelope.stderr, "base64"), values, false)
+            const stdout = yield* store.artifact(owner, id, "kali.stdout", output, "application/octet-stream")
+            const stderr = yield* store.artifact(owner, id, "kali.stderr", errors, "application/octet-stream")
+            if (envelope.inventory)
+              yield* store.artifact(
+                owner,
+                id,
+                "kali.inventory",
+                Buffer.from(envelope.inventory, "base64"),
+                "text/plain",
+              )
+            const files = yield* Effect.forEach(envelope.files, (file) =>
+              Effect.gen(function* () {
+                const bytes = ForkCyberCredentialOutput.scrub(Buffer.from(file.base64, "base64"), values, false)
+                const rows = yield* store.artifact(owner, id, "kali.file", bytes, "application/octet-stream")
+                return { name: file.name, artifact: rows[0]!.id, bytes: bytes.length }
+              }),
+            )
+            const network =
+              config.network.kind === "host"
+                ? ({ kind: "host", reservation: 0 } as const)
+                : ({ kind: "none", reservation: 0 } as const)
+            const summary = {
+              execution: id,
+              stdout: stdout[0]!.id,
+              stderr: stderr[0]!.id,
+              exit_code: envelope.exit_code,
+              network,
+              files,
+              environment: name(owner),
+            }
+            const finished = yield* store.finish(
+              owner,
+              id,
+              envelope.exit_code === 0 ? "completed" : "error",
+              summary,
+            )
+            return {
+              ...summary,
+              stdout_excerpt: ForkCyberRuntimeContract.excerpt(output),
+              stderr_excerpt: ForkCyberRuntimeContract.excerpt(errors),
+              evidence: finished[0]!.id,
+              completion_evidence: envelope.exit_code === 0 ? [finished[0]!.id] : [],
+              artifacts: yield* store.artifacts(owner, id),
+            }
+          }
           const execute = Effect.gen(function* () {
             const containers = yield* jobs(owner)
             if (containers.some((item) => item.kind !== "lock"))
@@ -807,4 +959,43 @@ with os.fdopen(fd,'rb') as f:
     data=f.read(2097153)
     if len(data)>2097152: raise ValueError('Output exceeds 2 MiB')
     sys.stdout.buffer.write(data)
+`
+
+// One container start for the common offline/host path. The fixed bootstrap writes inputs and leased values, runs the
+// argv without a shell, captures both streams, reads requested outputs and returns one framed JSON document. The
+// envelope is capped so a noisy script cannot exceed the adapter's 2 MiB stdout budget.
+export const FAST = `import base64,json,os,stat,subprocess,sys
+LIMIT=393216
+payload=json.load(sys.stdin)
+def write(name,data):
+    fd=os.open('/work/'+name,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'wb') as f: f.write(data)
+for item in payload.get('inputs',[])+payload.get('secrets',[]):
+    write(item['name'],base64.b64decode(item['base64'],validate=True))
+try:
+    result=subprocess.run(payload['argv'],cwd='/work',capture_output=True,timeout=payload.get('timeout'))
+    code,out,err=result.returncode,result.stdout,result.stderr
+except subprocess.TimeoutExpired as error:
+    code,out,err=124,error.stdout or b'',error.stderr or b''
+except Exception as error:
+    code,out,err=126,b'',str(error).encode()
+files=[]
+total=0
+for name in payload.get('outputs',[]):
+    try:
+        fd=os.open('/work/'+name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd,'rb') as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode): continue
+            data=handle.read(131073)
+        if len(data)>131072 or total+len(data)>524288: continue
+        files.append({'name':name,'base64':base64.b64encode(data).decode()})
+        total+=len(data)
+    except Exception:
+        continue
+inventory=''
+try:
+    inventory=base64.b64encode(open('/opt/opencyber/packages.txt','rb').read()).decode()
+except Exception:
+    pass
+print(json.dumps({'exit_code':code,'stdout':base64.b64encode(out[:LIMIT]).decode(),'stderr':base64.b64encode(err[:LIMIT]).decode(),'files':files,'inventory':inventory}))
 `

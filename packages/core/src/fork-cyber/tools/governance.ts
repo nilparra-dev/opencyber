@@ -50,6 +50,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         Effect.gen(function* () {
           const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)
+          runtime.rememberImageCheck(environment.kali)
           const inventory = yield* ctx.tool.list()
           const agents = yield* ctx.agent.list()
           const session = yield* ctx.session.get({ sessionID: context.sessionID })

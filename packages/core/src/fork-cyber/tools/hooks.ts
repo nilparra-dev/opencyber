@@ -254,7 +254,8 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           session: event.sessionID,
           tool: event.tool,
           agent: event.agent,
-          input: event.input,
+          // The execution keeps the original input; the stored evidence copy must not retain leased values.
+          input: event.tool === "cyber_exec" ? storedInput(event.input) : event.input,
           provenance: {
             capture: "tool-hook",
             operation_class: ["read", "glob", "grep"].includes(event.tool)
@@ -372,6 +373,14 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     }).pipe(Effect.orDie),
   )
 })
+
+function storedInput(input: unknown) {
+  try {
+    return JSON.parse(ForkCyberRedaction.text(JSON.stringify(input)))
+  } catch {
+    return input
+  }
+}
 
 function followUp(input: unknown) {
   return (

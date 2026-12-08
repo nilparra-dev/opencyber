@@ -1,9 +1,11 @@
 export * as ForkCyberCredentialOutput from "./credential-output.js"
 
 // Bytes that leave a Kali job must not carry a leased value. A tool prints a value raw, or in base64: on one line, or
-// wrapped at 64 columns (openssl) or 76 columns (coreutils `base64`), with LF or CRLF line ends. A tool that transforms
-// the value some other way is outside this check (docs/cyber/credentials.md).
+// wrapped at 64 columns (openssl) or 76 columns (coreutils `base64`), with LF or CRLF line ends. Common one-step
+// transforms are covered too: reversed, hex, URL encoding and a single separator between characters. A tool that
+// transforms the value some other way is outside this check (docs/cyber/credentials.md).
 const marker = Buffer.from("[CREDENTIAL]")
+const separators = [" ", "|", ".", "-", "_", ",", ":", "/", "\\", "\n", "\t"]
 
 function forms(value: Buffer) {
   const encoded = value.toString("base64")
@@ -11,7 +13,21 @@ function forms(value: Buffer) {
     const lines = encoded.match(new RegExp(`.{1,${width}}`, "g")) ?? []
     return ["\n", "\r\n"].map((eol) => lines.join(eol))
   })
-  return [value, ...[encoded, ...wrapped].map((text) => Buffer.from(text))]
+  const text = value.toString("utf8")
+  const characters = [...text]
+  const transformed =
+    characters.length > 0 && !text.includes("\uFFFD")
+      ? [
+          [...characters].reverse().join(""),
+          value.toString("hex"),
+          encodeURIComponent(text),
+          ...separators.map((separator) => characters.join(separator)),
+        ]
+      : []
+  return [
+    value,
+    ...[encoded, ...wrapped, ...transformed].map((form) => Buffer.from(form)),
+  ]
 }
 
 // `truncated` says that the capture reached its byte limit. The bytes after the cut were never captured, so a value

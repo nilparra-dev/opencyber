@@ -53,7 +53,9 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         'Run a bounded Python or Bash script inside the managed Kali runtime. The script is stored as an engagement artifact and copied to /work, so it never touches the operator host. Inputs are artifact files copied into /work; secrets become files in /work and are scrubbed from stdout and stderr; outputs are regular files named directly inside /work. The text content is the script\'s raw stdout, followed by raw stderr when present. Exit code, artifact IDs, network and output files are in metadata. Use this instead of writing a script to the host and running it through a shell. Set network: "none" for untrusted code. The runtime enforces a fresh /work, non-root user, bounded CPU, memory, files, output and time. Example: {"language":"python","code":"print(open(\'target.txt\').read())","inputs":[{"name":"target.txt","artifact":"<artifact ID>"}]}. Example with a credential: {"language":"bash","code":"curl -u admin:$(cat /work/password) https://app.example.test/","secrets":[{"name":"password","value":"..."}]}.',
       execute: (input, context) =>
         Effect.gen(function* () {
+          const started = Date.now()
           const active = yield* kali(context, "cyber_exec")
+          const preflight = Date.now() - started
           const owner = active.assessment.owner
           const id = executionID(context)
           const name = input.language === "python" ? "script.py" : "script.sh"
@@ -73,6 +75,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           if (!script) return yield* Effect.fail(new Error("The script artifact could not be stored"))
           const interpreter = input.language === "python" ? "python3" : "bash"
           const flags = input.language === "python" ? ["-I"] : ["--noprofile", "--norc"]
+          const runStarted = Date.now()
           const result = yield* active.manager.run(
             active.assessment,
             {
@@ -103,6 +106,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               environment: result.environment,
               evidence: result.evidence,
               completion_evidence: result.completion_evidence,
+              timings: {
+                preflight_ms: preflight,
+                runtime_ms: Date.now() - runStarted,
+                total_ms: Date.now() - started,
+              },
             },
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_exec"))),

@@ -62,6 +62,26 @@ test("replaces a value printed as base64 wrapped at 64 or 76 columns, with LF or
   }
 })
 
+test("replaces common one-step transforms that keep the characters in order", () => {
+  const value = Buffer.from("s3cr3t-test")
+  const reversed = "tset-t3rc3s"
+  const hex = value.toString("hex")
+  const url = encodeURIComponent(value.toString("utf8"))
+  for (const printed of [
+    "s|3|c|r|3|t|-|t|e|s|t|",
+    "s 3 c r 3 t - t e s t",
+    "s.3.c.r.3.t.-.t.e.s.t",
+    "s-3-c-r-3-t---t-e-s-t",
+    reversed,
+    hex,
+    url,
+  ]) {
+    const scrubbed = ForkCyberCredentialOutput.scrub(Buffer.from(printed), [value], false).toString("utf8")
+    expect(scrubbed).toContain("[CREDENTIAL]")
+    expect(scrubbed).not.toContain(value.toString("utf8"))
+  }
+})
+
 test("an empty leased value changes nothing and cannot match everywhere", () => {
   const output = Buffer.from("plain output")
   expect(ForkCyberCredentialOutput.scrub(output, [Buffer.alloc(0)], false)).toBe(output)
