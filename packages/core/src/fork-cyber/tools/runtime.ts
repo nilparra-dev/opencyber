@@ -21,6 +21,8 @@ import { ForkCyberPolicy } from "../policy.js"
 import { ForkCyberRedaction } from "../redaction.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberRuntimeConfig } from "../runtime-config.js"
+import { ForkCyberRuntimePodman } from "../runtime/podman.js"
+import { ForkCyberRuntimeWsl } from "../runtime/wsl.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
 
@@ -335,7 +337,82 @@ export function create(options: Options) {
     ),
   })
 
-  const kali = Effect.fn(function* (context: Tool.Context, action: string) {
+  let offlineImage: { key: string; at: number } | undefined
+  const requireImage = Effect.fn(function* (
+    configuration: Extract<ForkCyberRuntimeConfig.Loaded, { status: "ready" }>,
+    action: string,
+    network?: "none",
+  ) {
+    const config = configuration.config
+    // Offline jobs run the installed image by immutable ID with --pull never. Check that ID locally.
+    // Keep offline calls out of the registry-backed status probe, including on a missing image.
+    if (
+      configuration.managed &&
+      config.backend === "wsl" &&
+      config.wsl &&
+      (network === "none" || config.network.kind === "none")
+    ) {
+      const key = JSON.stringify([config.wsl.distro, config.wsl.user, config.image])
+      if (offlineImage?.key === key && Date.now() - offlineImage.at < IMAGE_CHECK_TTL_MS) return
+      const probe = ForkCyberRuntimeWsl.podmanProbe(config.wsl)
+      const image = yield* probe(["image", "exists", ForkCyberRuntimePodman.imageArgument(config.image)])
+      if (image.code !== 0)
+        return yield* Effect.fail(
+          new ForkCyberDiagnostics.Failure({
+            category: "configuration",
+            operation: action,
+            message:
+              image.code === 1 ? "The managed runtime image is missing" : "Could not check the managed runtime image",
+            target_started: false,
+            effects: "not_started",
+            recovery:
+              image.code === 1
+                ? "Reinstall the recorded image digest."
+                : "Check the managed runtime with opencyber runtime doctor.",
+            details: { expected: config.image, error: ForkCyberRuntimeWsl.decode(image.stderr).trim() },
+          }),
+        )
+      offlineImage = { key, at: Date.now() }
+      return
+    }
+    const key = options.global.config
+    const cached = imageChecks.get(key)
+    const check =
+      cached !== undefined && Date.now() - cached.at < IMAGE_CHECK_TTL_MS
+        ? cached
+        : yield* ForkCyberRuntimeConfig.status(options.global.config, ForkCyberRuntimeConfig.probes()).pipe(
+            Effect.map((report) => {
+              const value = {
+                at: Date.now(),
+                status: report.image.status,
+                repair: report.repair.join(" "),
+                expected: report.image.expected,
+                error: report.image.error,
+              }
+              imageChecks.set(key, value)
+              return value
+            }),
+          )
+    if (check.status === "missing")
+      return yield* Effect.fail(
+        new ForkCyberDiagnostics.Failure({
+          category: "configuration",
+          operation: action,
+          message: "The managed runtime image is missing",
+          target_started: false,
+          effects: "not_started",
+          recovery:
+            check.repair ||
+            'Run "opencyber runtime install --image <registry/repo@sha256:...>" to install the pinned image.',
+          details: {
+            expected: check.expected,
+            error: check.error,
+          },
+        }),
+      )
+  })
+
+  const kali = Effect.fn(function* (context: Tool.Context, action: string, network?: "none") {
     if (options.cyberMode !== "free" && context.agent === "cyber-report")
       return yield* Effect.fail(new Error("The reporting agent cannot operate Kali environments"))
     // The managed runtime config wins; the legacy opencyber-kali.jsonc is the unmanaged fallback. The model never
@@ -362,43 +439,7 @@ export function create(options: Options) {
       return yield* Effect.fail(new Error("Kali requires a valid, explicit engagement"))
     // The image is the one failure that no job can recover from. Fail before a container attempt so the model gets the
     // repair instead of a raw engine error.
-    if (action === "kali_run" || action === "cyber_exec") {
-      const key = options.global.config
-      const cached = imageChecks.get(key)
-      const check =
-        cached !== undefined && Date.now() - cached.at < IMAGE_CHECK_TTL_MS
-          ? cached
-          : yield* ForkCyberRuntimeConfig.status(options.global.config, ForkCyberRuntimeConfig.probes()).pipe(
-              Effect.map((report) => {
-                const value = {
-                  at: Date.now(),
-                  status: report.image.status,
-                  repair: report.repair.join(" "),
-                  expected: report.image.expected,
-                  error: report.image.error,
-                }
-                imageChecks.set(key, value)
-                return value
-              }),
-            )
-      if (check.status === "missing")
-        return yield* Effect.fail(
-          new ForkCyberDiagnostics.Failure({
-            category: "configuration",
-            operation: action,
-            message: "The managed runtime image is missing",
-            target_started: false,
-            effects: "not_started",
-            recovery:
-              check.repair ||
-              'Run "opencyber runtime install --image <registry/repo@sha256:...>" to install the pinned image.',
-            details: {
-              expected: check.expected,
-              error: check.error,
-            },
-          }),
-        )
-    }
+    if (action === "kali_run" || action === "cyber_exec") yield* requireImage(configuration, action, network)
     const owner = yield* topLevel(context.sessionID)
     if (options.cyberMode !== "free")
       yield* options.permission.assert({

@@ -54,7 +54,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         Effect.gen(function* () {
           const started = Date.now()
-          const active = yield* kali(context, "cyber_exec")
+          const active = yield* kali(context, "cyber_exec", input.network)
           const preflight = Date.now() - started
           const owner = active.assessment.owner
           const id = executionID(context)

@@ -339,7 +339,9 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         } Cancellation destroys the containers. No host mounts or inherited provider credentials.`,
       execute: (input, context) =>
         Effect.gen(function* () {
-          const runtime = yield* kali(context, "kali_run")
+          const started = Date.now()
+          const runtime = yield* kali(context, "kali_run", input.network)
+          const admitted = Date.now()
           const result = yield* runtime.manager.run(runtime.assessment, {
             ...input,
             fast: (input.outputs ?? []).length === 0,
@@ -361,6 +363,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               environment: result.environment,
               evidence: result.evidence,
               completion_evidence: result.completion_evidence,
+              timings: {
+                preflight_ms: admitted - started,
+                runtime_ms: Date.now() - admitted,
+                total_ms: Date.now() - started,
+              },
             },
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_tool"))),
