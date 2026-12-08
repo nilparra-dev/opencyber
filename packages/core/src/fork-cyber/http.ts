@@ -110,8 +110,21 @@ export function authorize(target: URL, manifest: ForkCyberScope.Manifest, addres
   )
 }
 
-export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error>, input: Request, source?: string) =>
+export type RunOptions = {
+  tool?: string
+  provenance?: Record<string, unknown>
+  ca?: string
+}
+
+export const run = (
+  store: Store,
+  resolve: () => Effect.Effect<Assessment, Error>,
+  input: Request,
+  source?: string,
+  options?: RunOptions,
+) =>
   Effect.gen(function* () {
+    const tool = options?.tool ?? "http_request"
     let current = input
     const hops: { output: string; capture: Capture }[] = []
     for (let hop = 0; ; hop++) {
@@ -126,7 +139,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
         return yield* Effect.fail(
           new ForkCyberDiagnostics.Failure({
             category: "capability",
-            operation: "http_request",
+            operation: tool,
             message: `Phase ${role} permits only its allowed HTTP operations; observation requires GET, HEAD or OPTIONS without a body`,
             target_started: false,
             effects: "not_started",
@@ -142,19 +155,20 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
         owner: assessment.owner,
         session: assessment.session,
         agent: assessment.agent,
-        tool: "http_request",
+        tool,
         input: current,
         provenance: {
           capture: "node-http-v1",
           operation_class: "acquisition",
           url: current.url,
           runtime: process.versions.bun ? `bun/${process.versions.bun}` : `node/${process.versions.node}`,
-          scope: assessment.manifest,
           replayable: true,
           replay_of: source ?? null,
           redirect_from: hops.at(-1)?.output ?? null,
           call: assessment.call ?? null,
           browser: assessment.browser ?? null,
+          ...options?.provenance,
+          scope: assessment.manifest,
         },
       })
       const result = yield* Effect.gen(function* () {
@@ -198,7 +212,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
           const started = Date.now()
           progress.target_started = true
           const response = yield* Effect.tryPromise((signal) =>
-            exchange(target, current, prepared, addresses[0]!.address, signal),
+            exchange(target, current, prepared, addresses[0]!.address, signal, options?.ca),
           )
           progress.response_received = true
           const body = yield* store.artifact(assessment.owner, id, "http.response.body", response.body, response.type)
@@ -235,7 +249,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
               {
                 diagnostic: new ForkCyberDiagnostics.Failure({
                   category: "interruption",
-                  operation: "http_request",
+                  operation: tool,
                   message: "HTTP execution interrupted",
                   target_started: progress.target_started,
                   effects: progress.target_started ? "unknown" : "not_started",
@@ -263,7 +277,7 @@ export const run = (store: Store, resolve: () => Effect.Effect<Assessment, Error
             ? cause
             : new ForkCyberDiagnostics.Failure({
                 category: progress.response_received ? "capture" : "transport",
-                operation: "http_request",
+                operation: tool,
                 message: `HTTP execution ${id} failed: ${message}`,
                 target_started: progress.target_started,
                 effects: progress.target_started ? "unknown" : "not_started",
@@ -414,6 +428,7 @@ function exchange(
   prepared: ReturnType<typeof prepareRequest>,
   address: string,
   signal: AbortSignal,
+  ca?: string,
 ) {
   return new Promise<{
     status: number
@@ -450,6 +465,7 @@ function exchange(
         headers: prepared.headers,
         agent: false,
         rejectUnauthorized: true,
+        ...(ca === undefined ? {} : { ca }),
         signal,
         lookup: (_hostname, options, callback) => {
           const family = isIP(address)

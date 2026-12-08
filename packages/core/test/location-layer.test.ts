@@ -521,6 +521,7 @@ describe("LocationServiceMap", () => {
               "kali_run",
               "kali_environment",
               "cyber_browser",
+              "cyber_proxy",
               "cyber_tasks",
               "cyber_coverage",
               "cyber_code_review",

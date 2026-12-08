@@ -121,6 +121,7 @@ describe("fork-cyber mode tools", () => {
       "cyber_supply_chain",
       "finding_retest",
       "cyber_browser",
+      "cyber_proxy",
       "kali_run",
       "kali_environment",
       "cyber_code_review",
