@@ -340,7 +340,10 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         Effect.gen(function* () {
           const runtime = yield* kali(context, "kali_run")
-          const result = yield* runtime.manager.run(runtime.assessment, input)
+          const result = yield* runtime.manager.run(runtime.assessment, {
+            ...input,
+            fast: (input.outputs ?? []).length === 0,
+          })
           const stdout = (yield* store.readArtifact(runtime.assessment.owner, result.stdout)).bytes.toString("utf8")
           const stderr = (yield* store.readArtifact(runtime.assessment.owner, result.stderr)).bytes.toString("utf8")
           return {

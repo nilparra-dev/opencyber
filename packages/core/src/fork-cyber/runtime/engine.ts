@@ -418,6 +418,7 @@ export function make(
               "-c",
               FAST_EXEC,
             ]
+            const captured = { stdout: [] as Buffer[], stderr: [] as Buffer[] }
             const raw = yield* adapter
               .command(
                 run,
@@ -428,7 +429,7 @@ export function make(
                   timeout: Math.ceil(timeout / 1000),
                 }),
                 timeout + 10000,
-                undefined,
+                captured,
                 true,
               )
               .pipe(Effect.exit)
@@ -437,14 +438,18 @@ export function make(
                 owner,
                 id,
                 "kali.stdout",
-                Buffer.alloc(0),
+                ForkCyberCredentialOutput.scrub(Buffer.concat(captured.stdout), values, false),
                 "application/octet-stream",
               )
               const errors = yield* store.artifact(
                 owner,
                 id,
                 "kali.stderr",
-                Buffer.from(text(raw.cause), "utf8"),
+                ForkCyberCredentialOutput.scrub(
+                  Buffer.concat([...captured.stderr, Buffer.from(text(raw.cause), "utf8")]),
+                  values,
+                  false,
+                ),
                 "application/octet-stream",
               )
               const finished = yield* store.finish(owner, id, "error", {
