@@ -1019,11 +1019,80 @@ test("the WSL2 backend conforms to the shared runtime lifecycle with a fake Podm
   60000,
 )
 
+test("offline one-shot admission checks stale resources and reconciles failed runs", () =>
+  Effect.runPromise(
+    Effect.scoped(Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+      const fake = fakePodman()
+      const commands: string[] = []
+      const runtime = ForkCyberRuntimeWsl.make(store, tmp.path, ForkCyberRuntimeConfig.effective(managed()), {
+        command: (...args) => {
+          commands.push(args[0][0]!)
+          if (args[0][0] === "run" && args[1]?.includes("false"))
+            return Effect.succeed(result({ code: 1 }))
+          return fake.command(...args)
+        },
+      })
+      const success = yield* runtime.run(assessment, { argv: ["true"], fast: true })
+      expect(success.exit_code).toBe(0)
+      expect(commands).toEqual(["create", "ps", "run", "rm"])
+      expect(fake.containers.size).toBe(0)
+
+      commands.length = 0
+      const failure = yield* runtime.run(assessment, { argv: ["false"], fast: true })
+      expect(failure.exit_code).toBe(1)
+      expect(failure.completion_evidence).toEqual([])
+      expect(commands.slice(commands.indexOf("run") + 1)).toContain("ps")
+      expect(fake.containers.size).toBe(0)
+    })),
+  ),
+)
+
 const realDistro = process.env.OPENCYBER_TEST_WSL_DISTRO
 const realUser = process.env.OPENCYBER_TEST_WSL_USER ?? "opencyber"
 const realImage = process.env.OPENCYBER_TEST_KALI_IMAGE
 const realWsl = process.platform === "win32" && realDistro ? test : test.skip
 const realLifecycle = process.platform === "win32" && realDistro && realImage ? test : test.skip
+
+realLifecycle(
+  "offline WSL file batches preserve empty, binary and partial evidence",
+  () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+    const config = Schema.decodeUnknownSync(ForkCyberKali.Config)({
+      backend: "wsl",
+      wsl: { distro: realDistro!, user: realUser },
+      image: "sha256:" + ForkCyberRuntimePodman.imageArgument(realImage!.trim()),
+      network: { kind: "none" },
+    })
+    const runtime = ForkCyberRuntimeWsl.make(store, tmp.path, config)
+    const result = yield* runtime.run(assessment, {
+      argv: ["python3", "-I", "-c", [
+        "open('empty','wb').close()",
+        "open('full','wb').write(bytes(range(256))*8192)",
+        "open('tail','wb').write(b'end')",
+      ].join("\n")],
+      outputs: ["empty", "full", "tail"],
+    })
+    expect(result.files.map(file => [file.name, file.bytes])).toEqual([["empty", 0], ["full", 2097152], ["tail", 3]])
+    const full = yield* store.readArtifact(assessment.owner, result.files[1]!.artifact)
+    expect(full.bytes.every((byte, i) => byte === i % 256)).toBe(true)
+    expect((yield* store.readArtifact(assessment.owner, result.files[2]!.artifact)).bytes.toString()).toBe("end")
+
+    const failed = yield* runtime.run(assessment, {
+      argv: ["sh", "-c", "printf preserved > good && ln -s good link"],
+      outputs: ["good", "link"],
+    }).pipe(Effect.exit)
+    expect(Exit.isFailure(failed)).toBe(true)
+    const execution = (yield* store.executions(assessment.owner)).find(row => row.status === "error")!
+    const files = (yield* store.artifacts(assessment.owner, execution.id)).filter(row => row.kind === "kali.file")
+    expect(files).toHaveLength(1)
+    expect((yield* store.readArtifact(assessment.owner, files[0]!.id)).bytes.toString()).toBe("preserved")
+    expect(yield* runtime.status(assessment.owner)).toEqual([])
+  }))),
+  120000,
+)
 
 realWsl(
   "the real WSL2 distro answers podman info",

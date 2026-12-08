@@ -2,6 +2,7 @@ export * as ForkCyberToolHooks from "./hooks.js"
 
 import { Tool } from "@opencode/schema/tool"
 import { Effect, Schema } from "effect"
+import { createHash } from "node:crypto"
 import { ForkCyberDecision } from "../decision.js"
 import { ForkCyberDelegation } from "../delegation.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
@@ -12,6 +13,7 @@ import { ForkCyberToolRuntime } from "./runtime.js"
 const administrative = new Set([
   "engagement",
   "notes",
+  "cyber_leads",
   "evidence",
   "findings",
   "http_request",
@@ -40,6 +42,62 @@ const administrative = new Set([
   "cyber_authz",
 ])
 
+// Process-local loop guard. Two identical results for the same call are enough; the third call is refused before it
+// runs. The count resets after the refusal so a changed target can be retried once without a permanent block.
+const loops = new Map<string, { count: number; result: string }>()
+const loopTools = new Set([
+  "shell",
+  "http_request",
+  "http_replay",
+  "http_sequence",
+  "kali_run",
+  "cyber_exec",
+  "cyber_services",
+  "cyber_browser",
+  "cyber_proxy",
+  "cyber_fuzz",
+  "cyber_authz",
+])
+const loopKey = (owner: string, event: { tool: string; input: unknown }) =>
+  createHash("sha256")
+    .update(JSON.stringify([owner, event.tool, event.input]))
+    .digest("hex")
+const loopResult = (event: { status: string; result?: unknown; error?: unknown }) => {
+  const result = event.status === "completed" ? event.result : event.error
+  const content = (() => {
+    if (typeof result !== "object" || result === null || !("content" in result)) return undefined
+    const parts = (result as { content?: unknown }).content
+    if (!Array.isArray(parts)) return undefined
+    return parts
+      .flatMap((part) => {
+        if (typeof part !== "object" || part === null) return []
+        const record = part as Record<string, unknown>
+        return record.type === "text" && typeof record.text === "string" ? [record.text] : []
+      })
+      .join("\n")
+  })()
+  // HTTP summaries carry fresh evidence and execution IDs. Compare the stable response fields instead of the wrapper.
+  if (content !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(content)
+      if (Array.isArray(parsed)) {
+        const stable = parsed.map((hop) => {
+          if (typeof hop !== "object" || hop === null) return hop
+          const record = hop as Record<string, unknown>
+          return {
+            status: record.status,
+            sha256: record.sha256,
+            bytes: record.bytes,
+            url: record.url,
+          }
+        })
+        return createHash("sha256").update(JSON.stringify(stable)).digest("hex")
+      }
+    } catch {}
+  }
+  return createHash("sha256").update(JSON.stringify(result)).digest("hex")
+}
+
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
   const approveValidation = runtime.approveValidation
   const ctx = runtime.context
@@ -55,6 +113,28 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       // Capability follows the registered agent (see the catalog filter); the claim below is
       // only required for delegated workers so their executions attach to a durable task.
       const current = yield* engagement(event.sessionID)
+      // Free mode still records an explicit engagement for a real target. The operator host shell bypasses scope,
+      // pacing and evidence, so it stays off unless the manifest opts in for local setup. A synthesized free
+      // engagement (no operator record) keeps the ordinary shell behavior.
+      if (
+        cyberMode === "free" &&
+        event.tool === "shell" &&
+        current.status === "ready" &&
+        (yield* store.manifest(owner)).length > 0 &&
+        current.value.rules_of_engagement.host_shell !== true
+      ) {
+        yield* store.decision({
+          owner,
+          session: event.sessionID,
+          agent: event.agent,
+          tool: event.tool,
+          mode: cyberMode,
+          decision: "deny",
+          reason: "host_shell_disabled",
+          target: ForkCyberDecision.target(event.input),
+        })
+        return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, "host_shell_disabled"))
+      }
       if (cyberMode !== "free") {
         const declared = current.status === "ready" ? current.value.rules_of_engagement.validation?.actions : undefined
         const verdict = ForkCyberDecision.decide({
@@ -127,6 +207,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             "cyber_proxy",
             "kali_run",
             "kali_environment",
+            "cyber_exec",
           ].includes(event.tool)
         )
           yield* store.coordination.requireClaim({
@@ -146,6 +227,25 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           target: ForkCyberDecision.target(event.input),
         })
       }
+      if (loopTools.has(event.tool)) {
+        const key = loopKey(owner, event)
+        const previous = loops.get(key)
+        if (previous && previous.count >= 2) {
+          // Leave one fresh attempt available after the refusal. The operator or the model may have changed the target.
+          loops.set(key, { count: 0, result: previous.result })
+          yield* store.decision({
+            owner,
+            session: event.sessionID,
+            agent: event.agent,
+            tool: event.tool,
+            mode: cyberMode,
+            decision: "deny",
+            reason: "loop_detected",
+            target: ForkCyberDecision.target(event.input),
+          })
+          return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, "loop_detected", { attempts: previous.count }))
+        }
+      }
       if (administrative.has(event.tool)) return
       yield* store
         .start({
@@ -154,7 +254,8 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           session: event.sessionID,
           tool: event.tool,
           agent: event.agent,
-          input: event.input,
+          // The execution keeps the original input; the stored evidence copy must not retain leased values.
+          input: event.tool === "cyber_exec" ? storedInput(event.input) : event.input,
           provenance: {
             capture: "tool-hook",
             operation_class: ["read", "glob", "grep"].includes(event.tool)
@@ -207,9 +308,16 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           }),
           event.tool,
         )
+      const owner = yield* topLevel(event.sessionID)
+      if (loopTools.has(event.tool)) {
+        const key = loopKey(owner, event)
+        const result = loopResult(event)
+        const previous = loops.get(key)
+        loops.set(key, { count: previous?.result === result ? previous.count + 1 : 1, result })
+        if (loops.size > 2048) loops.delete(loops.keys().next().value!)
+      }
       let screenshotArtifacts: string[] = []
       if (!administrative.has(event.tool)) {
-        const owner = yield* topLevel(event.sessionID)
         const id = executionID(event)
         yield* store.finish(
           owner,
@@ -265,6 +373,14 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     }).pipe(Effect.orDie),
   )
 })
+
+function storedInput(input: unknown) {
+  try {
+    return JSON.parse(ForkCyberRedaction.text(JSON.stringify(input)))
+  } catch {
+    return input
+  }
+}
 
 function followUp(input: unknown) {
   return (

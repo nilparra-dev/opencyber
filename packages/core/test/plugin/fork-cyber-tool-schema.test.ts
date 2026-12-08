@@ -13,6 +13,8 @@ import {
 } from "@opencode/ai/protocols"
 import { Auth, type AnyRoute } from "@opencode/ai/route"
 import { compileRequest } from "@opencode/ai/testing"
+import { ForkCyberExecTools } from "@opencode/core/fork-cyber/tools/exec"
+import { ForkCyberLeads } from "@opencode/core/fork-cyber/leads"
 import { ForkCyberHttp } from "@opencode/core/fork-cyber/http"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { definition } from "@opencode/core/tool/runtime"
@@ -92,6 +94,32 @@ test("HTTP body length validation still rejects oversized text and base64", () =
   expect(valid({ ...request, body: { base64: "A".repeat(1398100) + "AA==" } })).toBe(true)
   expect(valid({ ...request, body: { base64: "A".repeat(1398108) } })).toBe(false)
   expect(valid({ ...request, body: { base64: "invalid base64" } })).toBe(false)
+})
+
+test("cyber_exec accepts Python and Bash scripts and rejects empty or oversized input", () => {
+  const valid = Schema.is(ForkCyberExecTools.Action)
+  expect(valid({ language: "python", code: "print('ok')" })).toBe(true)
+  expect(valid({ language: "bash", code: "printf ok", args: ["one"] })).toBe(true)
+  expect(valid({ language: "bash", code: "x", network: "none" })).toBe(true)
+  expect(valid({ language: "sh", code: "x" })).toBe(false)
+  expect(valid({ language: "python", code: "" })).toBe(false)
+  expect(valid({ language: "python", code: "x".repeat(256 * 1024 + 1) })).toBe(false)
+  expect(valid({ language: "python", code: "x", inputs: [{ name: "../escape", artifact: "id" }] })).toBe(false)
+  expect(valid({ language: "bash", code: "cat /work/password", secrets: [{ name: "password", value: "x" }] })).toBe(
+    true,
+  )
+  expect(valid({ language: "bash", code: "x", secrets: [{ name: "password", value: "" }] })).toBe(false)
+})
+
+test("cyber_leads accepts add, update and list actions with bounded text", () => {
+  const valid = Schema.is(ForkCyberLeads.Action)
+  expect(valid({ action: "add", asset: "10.0.0.1:443", hypothesis: "weak login", procedure: "try the serial" })).toBe(
+    true,
+  )
+  expect(valid({ action: "update", id: "lead-12345678", status: "blocked" })).toBe(true)
+  expect(valid({ action: "list", status: "testing" })).toBe(true)
+  expect(valid({ action: "add", asset: "", hypothesis: "x", procedure: "y" })).toBe(false)
+  expect(valid({ action: "update", id: "nope", status: "blocked" })).toBe(false)
 })
 
 test("HTTP execution retains the byte limit for UTF-8 and decoded base64", async () => {

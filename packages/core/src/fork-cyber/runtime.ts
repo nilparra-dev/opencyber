@@ -47,7 +47,7 @@ export interface Runtime {
   network(owner: string): Effect.Effect<ForkCyberRuntimeContract.NetworkHandle, Error>
   run<Capture = never>(
     assessment: ForkCyberRuntimeContract.Assessment,
-    input: ForkCyberRuntimeContract.Run,
+    input: ForkCyberRuntimeContract.RunInput,
     capture?: ForkCyberRuntimeContract.CaptureSpec<Capture>,
     leases?: readonly ForkCyberRuntimeContract.Leased[],
   ): Effect.Effect<ForkCyberRuntimeContract.JobResult<Capture>, Error>

@@ -33,8 +33,21 @@ export const Request = Schema.Struct({
           Schema.isPattern(base64Body, { toJsonSchema: () => ({ pattern: base64Body.source }) }),
         ),
       }),
+      // A plain object is serialized as JSON. The struct above owns the reserved {base64} shape, so an oversized or
+      // malformed base64 object cannot fall through to this variant.
+      Schema.Record(Schema.String, Schema.Unknown).check(
+        Schema.makeFilter(
+          (value) =>
+            !("base64" in value) ||
+            "Use body_json for a JSON object that contains a base64 field, or the {base64} shape for a base64 body",
+        ),
+      ),
     ]),
   ),
+  // Use this for top-level arrays or when the body is not an object. body and body_json are mutually exclusive.
+  body_json: Schema.optional(Schema.Unknown),
+  // A label for one encrypted cookie jar bound to this request's origin.
+  session: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,62}$/))),
   timeout_ms: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 120000 }))),
   max_bytes: Schema.optional(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4 * 1024 * 1024 })),
@@ -340,6 +353,10 @@ export const replay = Effect.fn(function* (
   const capture = yield* readCapture(store, assessment.owner, source)
   const artifact = yield* store.readArtifact(assessment.owner, capture.request_artifact)
   const request = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Request))(artifact.bytes.toString("utf8"))
+  if (changes.session !== undefined)
+    return yield* Effect.fail(
+      new Error("http_replay does not attach a session jar; repeat with http_request and the same session label"),
+    )
   if (changes.url && (yield* Effect.try(() => url(changes.url!).origin !== url(request.url).origin)))
     return yield* Effect.fail(
       new Error("Replay URL changes must stay on the original origin; use a new request for another origin"),
@@ -410,14 +427,34 @@ function prepareRequest(input: Request) {
     seen.add(key)
     headers[key] = value
   }
-  if (input.body !== undefined && ["GET", "HEAD"].includes(input.method ?? "GET"))
+  if (input.body !== undefined && input.body_json !== undefined) throw new Error("Use body or body_json, not both")
+  if ((input.body !== undefined || input.body_json !== undefined) && ["GET", "HEAD"].includes(input.method ?? "GET"))
     throw new Error("GET and HEAD bodies are not supported")
+  const encoded =
+    typeof input.body === "object" &&
+    input.body !== null &&
+    "base64" in input.body &&
+    typeof input.body.base64 === "string"
+      ? input.body.base64
+      : undefined
+  const base64 = encoded !== undefined && Object.keys(input.body as Record<string, unknown>).length === 1
+  const json = input.body_json !== undefined || (typeof input.body === "object" && input.body !== null && !base64)
   const body =
     input.body === undefined
-      ? undefined
+      ? input.body_json === undefined
+        ? undefined
+        : Buffer.from(JSON.stringify(input.body_json))
       : typeof input.body === "string"
         ? Buffer.from(input.body)
-        : Buffer.from(input.body.base64, "base64")
+        : base64
+          ? Buffer.from(encoded!, "base64")
+          : Buffer.from(JSON.stringify(input.body))
+  if (json) {
+    const contentType = headers["content-type"]
+    if (contentType === undefined) headers["content-type"] = "application/json"
+    else if (!contentType.toLowerCase().includes("application/json"))
+      throw new Error("A JSON body requires Content-Type: application/json; pass a string for other content types")
+  }
   if ((body?.byteLength ?? 0) > 1024 * 1024) throw new Error("Request body exceeds 1 MiB")
   return { headers, body }
 }

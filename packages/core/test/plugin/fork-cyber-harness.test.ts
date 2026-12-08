@@ -341,6 +341,7 @@ it.live(
         providerState: { arbitrary: secret },
         files: [{ mime: "text/plain", data: Buffer.from(secret).toString("base64") }],
         headers: ["Set-Cookie", secret, "Authorization", `Bearer ${secret}`],
+        secrets: [{ name: "password", value: secret }],
       })
       expect(JSON.stringify(data)).not.toContain(secret)
       expect(data).toMatchObject({ state: { status: "error" }, providerState: { redacted: "opaque-provider-state" } })

@@ -19,7 +19,7 @@ export type Script = {
 
 export type Handler = (job: {
   assessment: ForkCyberRuntimeContract.Assessment
-  input: ForkCyberRuntimeContract.Run
+  input: ForkCyberRuntimeContract.RunInput
   leases: readonly ForkCyberRuntimeContract.Leased[]
   inputs: readonly { name: string; bytes: Buffer }[]
 }) => Effect.Effect<Script, Error>
@@ -135,7 +135,7 @@ export function make(
 
   const run = <Capture = never>(
     assessment: ForkCyberRuntimeContract.Assessment,
-    input: ForkCyberRuntimeContract.Run,
+    input: ForkCyberRuntimeContract.RunInput,
     capture?: ForkCyberRuntimeContract.CaptureSpec<Capture>,
     leases: readonly ForkCyberRuntimeContract.Leased[] = [],
   ) =>

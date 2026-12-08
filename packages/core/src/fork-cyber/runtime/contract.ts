@@ -111,6 +111,9 @@ export const Run = Schema.Struct({
   outputs: Schema.optional(Schema.Array(FileName).check(Schema.isMaxLength(16))),
 })
 export type Run = typeof Run.Type
+// Internal fast-path switch. It is not part of the model-facing Run schema; only typed tools that own the capture
+// semantics set it.
+export type RunInput = Run & { fast?: boolean }
 export type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
 export type Assessment = { owner: string; session: string; agent: string; manifest: ForkCyberScope.Manifest }
 // A leased value written into the job as one file. Only the caller holds the value; it is never part of `Run`,

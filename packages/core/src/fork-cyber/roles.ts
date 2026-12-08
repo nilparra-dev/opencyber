@@ -26,6 +26,7 @@ const read = [
   "grep",
   "engagement",
   "notes",
+  "cyber_leads",
   "evidence",
   "findings",
   "http_compare",
@@ -68,14 +69,15 @@ const assess = [
   "http_sequence",
   "kali_run",
   "kali_environment",
+  "cyber_exec",
   "cyber_code_review",
   "cyber_surface",
   "cyber_host",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
-const web = ["http_replay", "cyber_browser", "cyber_proxy", "http_sequence", "finding_retest"]
-const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directory"]
+const web = ["http_replay", "cyber_browser", "cyber_proxy", "http_sequence", "finding_retest", "cyber_exec"]
+const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directory", "cyber_exec"]
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return [...assess, "cyber_local_validation"]

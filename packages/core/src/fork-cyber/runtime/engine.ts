@@ -231,12 +231,12 @@ export function make(
       return yield* Effect.fail(new Error("Container ownership does not match this engagement and profile"))
     return container
   })
-  const list = (owner: string) =>
-    adapter.command(["ps", "-aq", "--filter", `label=${label}=${ownerIdentity(owner)}`]).pipe(
-      Effect.map((result) => result.stdout.toString().trim().split(/\s+/).filter(Boolean)),
-    )
-  const jobs = Effect.fn(function* (owner: string) {
-    return (yield* Effect.forEach(yield* list(owner), (id) =>
+  const list = (owner: string, knownLock?: string) =>
+    adapter
+      .command(["ps", "-aq", ...(knownLock ? ["--no-trunc"] : []), "--filter", `label=${label}=${ownerIdentity(owner)}`])
+      .pipe(Effect.map((result) => result.stdout.toString().trim().split(/\s+/).filter((id) => id && id !== knownLock)))
+  const jobs = Effect.fn(function* (owner: string, knownLock?: string) {
+    return (yield* Effect.forEach(yield* list(owner, knownLock), (id) =>
       owned(owner, id).pipe(
         Effect.map((item) => ({
           id: item.id,
@@ -271,7 +271,7 @@ export function make(
   })
   const run = <Capture = never>(
     assessment: ForkCyberRuntimeContract.Assessment,
-    input: ForkCyberRuntimeContract.Run,
+    input: ForkCyberRuntimeContract.RunInput,
     capture?: ForkCyberRuntimeContract.CaptureSpec<Capture>,
     leases: readonly ForkCyberRuntimeContract.Leased[] = [],
   ) =>
@@ -353,6 +353,9 @@ export function make(
         ])).stdout
           .toString()
           .trim()
+        const offline =
+          config.network.kind === "none" && capture === undefined && configuration.network.kind !== "engagement"
+        const offlineFiles = offline && adapter.backend === "wsl" && (input.outputs?.length ?? 0) > 0
         const operation = Effect.gen(function* () {
           yield* store.start({
             id,
@@ -382,8 +385,128 @@ export function make(
           }
           const text = <E>(cause: Cause.Cause<E>) => ForkCyberCredentialOutput.scrubText(Cause.pretty(cause), values)
           const guards: string[] = []
+          // Offline and host jobs do not need a resolver, guard, callback or separate input/output execs. One
+          // `podman run` with the fixed bootstrap covers the common script path and removes the cold-start chain.
+          const fast =
+            input.fast === true &&
+            (config.network.kind === "none" || config.network.kind === "host") &&
+            input.callback !== true &&
+            capture === undefined &&
+            (input.outputs ?? []).length === 0
+          if (fast) {
+            const containers = yield* jobs(owner, offline ? lock : undefined)
+            if (containers.some((item) => item.kind !== "lock"))
+              return yield* Effect.fail(new Error("A stale Kali environment exists; stop it before starting a new job"))
+            const create = adapter.createArgs({
+              name: name(owner),
+              owner: ownerIdentity(owner),
+              policy,
+              config,
+              execution: id,
+              timeout,
+              networkName: config.network.kind === "host" ? "host" : "none",
+              options: { kind: "environment" },
+            })
+            const entrypoint = create.lastIndexOf("--entrypoint")
+            if (entrypoint === -1) return yield* Effect.fail(new Error("The runtime create arguments have no entrypoint"))
+            const run = [
+              "run",
+              "--rm",
+              "-i",
+              ...create.slice(1, entrypoint),
+              "--entrypoint",
+              "/usr/bin/python3",
+              adapter.imageArgument(config),
+              "-I",
+              "-c",
+              FAST_EXEC,
+            ]
+            const captured = { stdout: [] as Buffer[], stderr: [] as Buffer[] }
+            const raw = yield* adapter
+              .command(
+                run,
+                JSON.stringify({
+                  inputs,
+                  secrets: leased,
+                  argv: input.argv,
+                  timeout: Math.ceil(timeout / 1000),
+                }),
+                timeout + 10000,
+                captured,
+                true,
+              )
+              .pipe(Effect.exit)
+            if (Exit.isFailure(raw)) {
+              const stdout = yield* store.artifact(
+                owner,
+                id,
+                "kali.stdout",
+                ForkCyberCredentialOutput.scrub(Buffer.concat(captured.stdout), values, false),
+                "application/octet-stream",
+              )
+              const errors = yield* store.artifact(
+                owner,
+                id,
+                "kali.stderr",
+                ForkCyberCredentialOutput.scrub(
+                  Buffer.concat([...captured.stderr, Buffer.from(text(raw.cause), "utf8")]),
+                  values,
+                  false,
+                ),
+                "application/octet-stream",
+              )
+              const finished = yield* store.finish(owner, id, "error", {
+                execution: id,
+                stdout: stdout[0]!.id,
+                stderr: errors[0]!.id,
+                error: text(raw.cause),
+              })
+              return yield* Effect.fail(
+                new Error(`Kali execution ${id} failed; evidence ${finished[0]!.id}. ${text(raw.cause)}`),
+              )
+            }
+            const output = ForkCyberCredentialOutput.scrub(
+              raw.value.stdout,
+              values,
+              raw.value.stdout.length >= limit,
+            )
+            const errors = ForkCyberCredentialOutput.scrub(
+              raw.value.stderr,
+              values,
+              raw.value.stderr.length >= limit,
+            )
+            const stdout = yield* store.artifact(owner, id, "kali.stdout", output, "application/octet-stream")
+            const stderr = yield* store.artifact(owner, id, "kali.stderr", errors, "application/octet-stream")
+            const network =
+              config.network.kind === "host"
+                ? ({ kind: "host", reservation: 0 } as const)
+                : ({ kind: "none", reservation: 0 } as const)
+            const summary = {
+              execution: id,
+              stdout: stdout[0]!.id,
+              stderr: stderr[0]!.id,
+              exit_code: raw.value.code,
+              network,
+              files: [],
+              environment: name(owner),
+            }
+            const finished = yield* store.finish(
+              owner,
+              id,
+              raw.value.code === 0 ? "completed" : "error",
+              summary,
+            )
+            return {
+              ...summary,
+              stdout_excerpt: ForkCyberRuntimeContract.excerpt(output),
+              stderr_excerpt: ForkCyberRuntimeContract.excerpt(errors),
+              evidence: finished[0]!.id,
+              completion_evidence: raw.value.code === 0 ? [finished[0]!.id] : [],
+              artifacts: yield* store.artifacts(owner, id),
+            }
+          }
           const execute = Effect.gen(function* () {
-            const containers = yield* jobs(owner)
+            const containers = yield* jobs(owner, offline ? lock : undefined)
             if (containers.some((item) => item.kind !== "lock"))
               return yield* Effect.fail(new Error("A stale Kali environment exists; stop it before starting a new job"))
             // Resolve the actual network once. Engagement mode creates or validates the derived network here, after the
@@ -522,8 +645,17 @@ export function make(
               .toString()
               .trim()
             yield* adapter.command(["start", environment])
-            yield* adapter.command(["exec", "-i", environment, "python3", "-I", "-c", INPUTS], JSON.stringify([...inputs, ...leased]))
-            const inventory = yield* adapter.command(["exec", environment, "cat", "/opt/opencyber/packages.txt"])
+            const inventory = yield* Effect.gen(function* () {
+              const files = [...inputs, ...leased]
+              if (offlineFiles && files.length > 0)
+                return yield* adapter.command(
+                  ["exec", "-i", environment, "python3", "-I", "-c", INPUTS_WITH_INVENTORY],
+                  JSON.stringify(files),
+                )
+              if (!offlineFiles)
+                yield* adapter.command(["exec", "-i", environment, "python3", "-I", "-c", INPUTS], JSON.stringify(files))
+              return yield* adapter.command(["exec", environment, "cat", "/opt/opencyber/packages.txt"])
+            })
             yield* store.artifact(owner, id, "kali.inventory", inventory.stdout, "text/plain")
             const result = yield* restore(
               adapter.command(
@@ -554,15 +686,18 @@ export function make(
             const alive = yield* adapter.inspect(environment).pipe(Effect.result)
             if (alive._tag === "Failure" || !alive.success.running)
               return yield* Effect.fail(new Error("Kali environment ended during the job"))
-            const artifacts = yield* Effect.forEach(input.outputs ?? [], (file) =>
-              Effect.gen(function* () {
-                const output = yield* adapter.command(["exec", environment, "python3", "-I", "-c", OUTPUT, file])
-                // The OUTPUT script refuses files over 2 MiB, so the bytes are never a truncated capture.
-                const bytes = ForkCyberCredentialOutput.scrub(output.stdout, values, false)
+            const artifacts: ForkCyberRuntimeContract.JobFile[] = []
+            const names = input.outputs ?? []
+            while (artifacts.length < names.length) {
+              const batch = offlineFiles
+                ? yield* readOutputBatch(adapter.command, environment, names.slice(artifacts.length))
+                : [(yield* adapter.command(["exec", environment, "python3", "-I", "-c", OUTPUT, names[artifacts.length]!])).stdout]
+              for (const data of batch) {
+                const bytes = ForkCyberCredentialOutput.scrub(data, values, false)
                 const rows = yield* store.artifact(owner, id, "kali.file", bytes, "application/octet-stream")
-                return { name: file, artifact: rows[0]!.id, bytes: bytes.length }
-              }),
-            )
+                artifacts.push({ name: names[artifacts.length]!, artifact: rows[0]!.id, bytes: bytes.length })
+              }
+            }
             const callbackResult = callback
               ? yield* Effect.gen(function* () {
                   // Give an immediately-triggered target request a moment to reach the listener. A later callback is
@@ -638,7 +773,12 @@ export function make(
             "application/octet-stream",
           )
           // Cancellation/timeout must kill descendants, including processes detached from `timeout`.
-          const removed = yield* cleanup(owner, false, id).pipe(Effect.exit)
+          // On this path the only job resource is the disposable /work container. The command has
+          // exited and its files are archived. Podman's stop grace period would only wait on PID 1.
+          const removed = yield* (offlineFiles && Exit.isSuccess(result)
+            ? adapter.command(["rm", "-f", "--time", "0", result.value.environment]).pipe(Effect.asVoid)
+            : cleanup(owner, false, id).pipe(Effect.asVoid)
+          ).pipe(Effect.exit)
           const summary = {
             execution: id,
             stdout: output[0]!.id,
@@ -690,13 +830,16 @@ export function make(
         })
         // A failed evidence write must still release the admission lock. Failed cleanup remains visible.
         return yield* operation.pipe(
-          Effect.ensuring(
-            cleanup(owner, false, id).pipe(
-              // The test client or another manager can remove the lock first; removal is idempotent.
+          Effect.onExit((exit) => {
+            // Offline success means run --rm exited cleanly or the full path already reaped the job.
+            // Reconcile on failure before releasing the cross-process lock.
+            const reap =
+              offline && Exit.isSuccess(exit) && exit.value.exit_code === 0 ? Effect.void : cleanup(owner, false, id)
+            return reap.pipe(
               Effect.andThen(adapter.command(["rm", "-f", lock], undefined, 30000, undefined, true)),
               Effect.orDie,
-            ),
-          ),
+            )
+          }),
         )
         }).pipe(Effect.ensuring(Effect.sync(() => active.delete(lock))))
       }),
@@ -800,11 +943,74 @@ for item in json.load(sys.stdin):
     fd=os.open('/work/'+item['name'],os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,'wb') as f: f.write(base64.b64decode(item['base64'],validate=True))
 `
-export const OUTPUT = `import os,sys,stat
-fd=os.open('/work/'+sys.argv[1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-with os.fdopen(fd,'rb') as f:
-    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): raise ValueError('Output must be a regular file')
-    data=f.read(2097153)
-    if len(data)>2097152: raise ValueError('Output exceeds 2 MiB')
+const INPUTS_WITH_INVENTORY = INPUTS + `
+with open('/opt/opencyber/packages.txt','rb') as inventory:
+    sys.stdout.buffer.write(inventory.read(${limit + 1}))
+`
+const READ_OUTPUT = `import os,sys,stat
+def read_output(name):
+    fd=os.open('/work/'+name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,'rb') as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): raise ValueError('Output must be a regular file')
+        data=f.read(${limit + 1})
+        if len(data)>${limit}: raise ValueError('Output exceeds 2 MiB')
+        return data
+`
+export const OUTPUT = READ_OUTPUT + `sys.stdout.buffer.write(read_output(sys.argv[1]))`
+
+// Keep stdout binary and within the adapter's existing stream limit, even for one full-size file.
+// On a later invalid file, return the valid prefix first so its evidence survives the error.
+const OUTPUT_BATCH = READ_OUTPUT + `
+import json
+sizes=[]
+total=0
+for name in sys.argv[1:]:
+    try:
+        data=read_output(name)
+    except (OSError,ValueError):
+        if sizes: break
+        raise
+    if total+len(data)>${limit}: break
     sys.stdout.buffer.write(data)
+    sizes.append(len(data))
+    total+=len(data)
+sys.stdout.buffer.flush()
+sys.stderr.write(json.dumps(sizes))
+`
+
+const outputSizes = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: limit })))),
+)
+
+const readOutputBatch = Effect.fn(function* (command: Command, environment: string, names: readonly string[]) {
+  const result = yield* command(["exec", environment, "python3", "-I", "-c", OUTPUT_BATCH, ...names])
+  const sizes = yield* outputSizes(result.stderr.toString()).pipe(Effect.mapError(() => new Error("Missing file transfer receipt")))
+  if (!sizes.length || sizes.length > names.length || sizes.reduce((n, size) => n + size, 0) !== result.stdout.length)
+    return yield* Effect.fail(new Error("Incomplete file transfer"))
+  let offset = 0
+  return sizes.map((size) => {
+    const bytes = result.stdout.subarray(offset, offset + size)
+    offset += size
+    return bytes
+  })
+})
+
+// One container start for the common offline/host path. The fixed bootstrap writes inputs and leased values and then
+// replaces itself with the argv. stdout and stderr stay on the container's own streams, so the adapter captures the
+// same 2 MiB per stream as the long path; there is no base64 envelope and no extra truncation.
+export const FAST_EXEC = `import base64,json,os,subprocess,sys
+payload=json.load(sys.stdin)
+def write(name,data):
+    fd=os.open('/work/'+name,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'wb') as f: f.write(data)
+for item in payload.get('inputs',[])+payload.get('secrets',[]):
+    write(item['name'],base64.b64decode(item['base64'],validate=True))
+try:
+    code=subprocess.run(payload['argv'],cwd='/work',timeout=payload['timeout']).returncode
+except subprocess.TimeoutExpired:
+    code=124
+except Exception as error:
+    os.write(2,str(error).encode())
+    code=126
+sys.exit(code)
 `

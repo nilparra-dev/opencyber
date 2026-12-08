@@ -59,6 +59,7 @@ describe("fork-cyber mode tools", () => {
       "grep",
       "engagement",
       "notes",
+      "cyber_leads",
       "evidence",
       "findings",
       "http_compare",
@@ -94,6 +95,7 @@ describe("fork-cyber mode tools", () => {
       "grep",
       "engagement",
       "notes",
+      "cyber_leads",
       "evidence",
       "findings",
       "http_compare",
@@ -124,6 +126,7 @@ describe("fork-cyber mode tools", () => {
       "cyber_proxy",
       "kali_run",
       "kali_environment",
+      "cyber_exec",
       "cyber_code_review",
       "cyber_surface",
       "cyber_surface_map",
@@ -298,6 +301,109 @@ it.live("free mode skips source roots, engagement and approval gates", () =>
       expect(hits).toBe(1)
       const agents = yield* Agent.Service
       expect((yield* agents.select()).id).toBe(Agent.ID.make("cyber-free"))
+    }).pipe(Effect.provide(locations.get(root.location)))
+  }),
+)
+
+it.live("free mode reuses a scoped HTTP session jar and keeps the host shell off an explicit engagement", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const target = path.join(tmp.path, "free")
+    yield* Effect.promise(() => Bun.write(path.join(target, "fixture.txt"), "local"))
+    const sessions = yield* Session.Service
+    const root = yield* sessions.create({ location: { directory: AbsolutePath.make(target) } })
+    const locations = yield* LocationServiceMap.Service
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const url = new URL(request.url)
+        if (url.pathname === "/login")
+          return new Response("login", { headers: { "set-cookie": "sid=synthetic-session; Path=/" } })
+        if (url.pathname === "/me")
+          return new Response(request.headers.get("cookie")?.includes("sid=synthetic-session") ? "ok" : "missing", {
+            status: request.headers.get("cookie")?.includes("sid=synthetic-session") ? 200 : 401,
+          })
+        return new Response("not-found", { status: 404 })
+      },
+    })
+    yield* Effect.addFinalizer(() => Effect.promise(() => server.stop(true)))
+    yield* Effect.gen(function* () {
+      const login = JSON.parse(
+        yield* call(root.id, "http_request", { url: new URL("/login", server.url).href, session: "alice" }),
+      )
+      expect(login[0].status).toBe(200)
+      const me = JSON.parse(
+        yield* call(root.id, "http_request", { url: new URL("/me", server.url).href, session: "alice" }),
+      )
+      expect(me[0].status).toBe(200)
+      expect(yield* call(root.id, "evidence", { artifact: me[0].body_artifact })).toContain("ok")
+
+      const added = JSON.parse(
+        yield* call(root.id, "cyber_leads", {
+          action: "add",
+          asset: "127.0.0.1",
+          hypothesis: "the fixture is reachable",
+          procedure: "one GET",
+          priority: 2,
+        }),
+      )
+      const listed = JSON.parse(yield* call(root.id, "cyber_leads", { action: "list" }))
+      expect(listed.leads[0].id).toBe(added.lead.id)
+      const updated = JSON.parse(
+        yield* call(root.id, "cyber_leads", {
+          action: "update",
+          id: added.lead.id,
+          status: "blocked",
+          note: "no state change",
+        }),
+      )
+      expect(updated.lead.status).toBe("blocked")
+      const missing = yield* call(root.id, "cyber_leads", {
+        action: "update",
+        id: added.lead.id,
+        evidence: ["00000000-0000-4000-8000-000000000000"],
+      }).pipe(Effect.flip)
+      expect(String(missing)).toContain("not an artifact in this engagement")
+
+      const manifest = {
+        engagement: "free-shell",
+        authorized_by: "operator",
+        authorization_ref: "fixture",
+        scope: { domains: [], cidrs: [], excluded: [] },
+        rules_of_engagement: { no_dos: true, max_rps: 1, window: "test", contact: "operator" },
+      }
+      yield* call(root.id, "engagement", { manifest })
+      const denied = yield* call(root.id, "shell", { command: "echo should-not-run" }).pipe(Effect.flip)
+      expect(String(denied)).toContain("host shell is disabled")
+    }).pipe(Effect.provide(locations.get(root.location)))
+  }),
+)
+
+it.live("the loop guard stops the third identical HTTP observation before it reaches the target", () =>
+  Effect.gen(function* () {
+    const tmp = yield* tmpdirScoped()
+    const target = path.join(tmp.path, "free")
+    yield* Effect.promise(() => Bun.write(path.join(target, "fixture.txt"), "local"))
+    const sessions = yield* Session.Service
+    const root = yield* sessions.create({ location: { directory: AbsolutePath.make(target) } })
+    const locations = yield* LocationServiceMap.Service
+    let hits = 0
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        hits++
+        return new Response("stable")
+      },
+    })
+    yield* Effect.addFinalizer(() => Effect.promise(() => server.stop(true)))
+    yield* Effect.gen(function* () {
+      yield* call(root.id, "http_request", { url: server.url.href })
+      yield* call(root.id, "http_request", { url: server.url.href })
+      const denied = yield* call(root.id, "http_request", { url: server.url.href }).pipe(Effect.flip)
+      expect(String(denied)).toContain("loop guard")
+      expect(hits).toBe(2)
     }).pipe(Effect.provide(locations.get(root.location)))
   }),
 )
@@ -506,6 +612,11 @@ it.live("assessment applies exclusions to primary and generic children and treat
       const validation = yield* capabilities("cyber-validate")
       expect(validation.current.tools).toContainEqual({
         name: "kali_run",
+        invocation: "direct",
+        availability: "missing",
+      })
+      expect(validation.current.tools).toContainEqual({
+        name: "cyber_exec",
         invocation: "direct",
         availability: "missing",
       })

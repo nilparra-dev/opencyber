@@ -3,7 +3,7 @@ export * as ForkCyberRedaction from "./redaction.js"
 import { Option, Schema } from "effect"
 
 const sensitive =
-  /^(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|client[_-]?secret|credential|credentials|token|access[_-]?token|refresh[_-]?token|(?:x-)?api[_-]?key|private[_-]?key|service[_-]?password)$/i
+  /^(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|secrets?|client[_-]?secret|credential|credentials|token|access[_-]?token|refresh[_-]?token|(?:x-)?api[_-]?key|private[_-]?key|service[_-]?password)$/i
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 // Structured redaction preserves JSON syntax. Original bytes and hashes stay in private storage.
