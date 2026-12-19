@@ -60,7 +60,7 @@ export const ask = Effect.fnUntraced(function* (input: Input) {
   })
   // fork: manual delegation approval applies only to this invocation (F-027).
   const available =
-    input.event.data.metadata?.[Delegation.ApprovalKey] === true
+    input.event.data.metadata?.[Delegation.ApprovalKey] === true || !input.event.data.save?.length
       ? options.filter((option) => option.optionId !== "always")
       : options
   const result = yield* input.connection.requestPermission({

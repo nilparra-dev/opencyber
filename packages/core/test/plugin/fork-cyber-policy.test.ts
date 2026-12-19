@@ -33,6 +33,7 @@ import { SessionMessage } from "@opencode/schema/session-message"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { tempGlobalLayer } from "../fixture/global"
+import { makeLocationServiceMap } from "../fixture/location-service-map"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
@@ -143,7 +144,7 @@ describe("fork-cyber mode tools", () => {
 const instances = Layer.effect(
   LocationServiceMap.Service,
   Effect.gen(function* () {
-    const map = yield* LocationServiceMap.make(
+    const map = yield* makeLocationServiceMap(
       (ref: Location.Ref) =>
         Instance.layer(ref, {
           cyberMode:

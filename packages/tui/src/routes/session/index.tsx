@@ -213,9 +213,7 @@ export function Session(props: {
     )
   })
   const promptedPermissions = createMemo(() =>
-    permissions().filter(
-      (request) => local.permission.mode !== "autoaccept" || request.metadata?.[Delegation.ApprovalKey] === true,
-    ),
+    local.permission.mode === "autoaccept" ? permissions().filter((request) => request.metadata?.required === true || request.metadata?.[Delegation.ApprovalKey] === true) : permissions(),
   )
   // The shown request stays until it is answered, so a newer one can't take its place under the cursor.
   const promptedPermission = createMemo((previous?: PermissionRequest) => {
@@ -284,8 +282,7 @@ export function Session(props: {
   createEffect(() => {
     if (local.permission.mode !== "autoaccept") return
     permissions().forEach((request) => {
-      if (request.metadata?.[Delegation.ApprovalKey] === true) return
-      if (autoApproved.has(request.id)) return
+      if (request.metadata?.required === true || request.metadata?.[Delegation.ApprovalKey] === true || autoApproved.has(request.id)) return
       autoApproved.add(request.id)
       void data.session.permission
         .reply({
@@ -3021,8 +3018,9 @@ function useToolPermission(part: () => SessionMessageAssistantTool | undefined) 
   const data = useData()
   const local = useLocal()
   return createMemo(() => {
-    const request = data.session.permission.list(ctx.sessionID)?.[0]
-    if (local.permission.mode === "autoaccept" && request?.metadata?.[Delegation.ApprovalKey] !== true) return false
+    const request = data.session.permission
+      .list(ctx.sessionID)
+      ?.find((item) => local.permission.mode !== "autoaccept" || item.metadata?.required === true || item.metadata?.[Delegation.ApprovalKey] === true)
     return request?.source?.type === "tool" && request.source.id === part()?.id
   })
 }
