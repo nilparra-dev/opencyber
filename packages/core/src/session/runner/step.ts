@@ -1,11 +1,12 @@
 export * as SessionStep from "./step.js"
 
 import {
+  AI,
   AIError,
+  ContentPolicyError,
+  GenerationOptions,
   InvalidProviderOutputError,
-  LLMClient,
-  GENERATION_KEYS,
-  isContextOverflowFailure,
+  isContextOverflow,
   type ToolCall,
   type Usage,
 } from "@opencode/ai/effect"
@@ -26,7 +27,7 @@ import { SessionSchema } from "../schema.js"
 import { toSessionError } from "../to-session-error.js"
 import { SessionUsage } from "../usage.js"
 import { SessionRunnerModel } from "./model.js"
-import { createLLMEventPublisher } from "./publish-llm-event.js"
+import { createStreamEventPublisher } from "./publish-stream-event.js"
 import { SessionRunnerRetry } from "./retry.js"
 // fork: capture irreducible request settings per physical attempt for analysis (F-022).
 import { ForkCyberTrace } from "../../fork-cyber/trace.js"
@@ -77,7 +78,7 @@ const RESULT_MISSING = { type: "tool.result-missing", message: "Provider did not
 /** Captures Location-scoped dependencies without introducing another service or execution loop. */
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
-  const llm = yield* LLMClient.Service
+  const llm = yield* AI.Service
   const snapshots = yield* Snapshot.Service
   const toolOutput = yield* ToolOutput.Service
   const trace = Option.getOrUndefined(yield* Effect.serviceOption(ForkCyberTrace.Service))
@@ -110,14 +111,14 @@ export const make = Effect.gen(function* () {
         messages: input.prepared.request.messages,
         tools: input.prepared.request.tools,
         generation: Object.fromEntries(
-          Object.entries(input.prepared.request).filter(([key]) => GENERATION_KEYS.has(key)),
+          Object.entries(input.prepared.request).filter(([key]) => Object.hasOwn(GenerationOptions.fields, key)),
         ),
         provider_options: input.prepared.request.providerOptions,
         tool_choice: input.prepared.request.toolChoice,
         opaque_provider_state: "omitted",
       },
     }) ?? Effect.succeed(undefined)
-    const publisher = createLLMEventPublisher(bus, {
+    const publisher = createStreamEventPublisher(bus, {
       sessionID: input.sessionID,
       assistantMessageID: input.assistantMessageID,
       agent: input.agent,
@@ -169,7 +170,9 @@ export const make = Effect.gen(function* () {
           if (publisher.record().providerFailed) return
           // Wait here, where cancellation still works, rather than inside the uninterruptible publish.
           if (!publisher.hasStarted()) yield* Fiber.join(pendingStartSnapshot)
-          if (event.type === "step-finish") reportedUsage = event.usage
+          // v2.4.4 reports the step's usage on the terminal finish event (step-finish remains for compatibility).
+          if ((event.type === "finish" || event.type === "step-finish") && event.usage !== undefined)
+            reportedUsage = event.usage
           yield* publisher.publish(event)
           if (firstOutputAt === undefined && publisher.record().outputStarted)
             firstOutputAt = yield* Clock.currentTimeMillis
@@ -231,7 +234,7 @@ export const make = Effect.gen(function* () {
 
         if (
           !publisher.record().outputStarted &&
-          isContextOverflowFailure(streamFailure) &&
+          isContextOverflow(streamFailure) &&
           (yield* restore(input.recoverOverflow))
         ) {
           yield* Effect.logWarning("provider rejected the request as too long; compacting", {
@@ -243,6 +246,8 @@ export const make = Effect.gen(function* () {
         }
 
         const recorded = publisher.record()
+        const contentFiltered =
+          Exit.isSuccess(stream) && recorded.finish?.finish === "content-filter" ? recorded.failure : undefined
         const unknownFinish =
           Exit.isSuccess(stream) && recorded.finish?.finish === "unknown"
             ? new AIError({
@@ -252,8 +257,13 @@ export const make = Effect.gen(function* () {
                 }),
               })
             : undefined
-        const llmFailure = streamFailure instanceof AIError ? streamFailure : unknownFinish
-        const llmError = llmFailure && !recorded.providerFailed ? toSessionError(llmFailure) : undefined
+        const contentFilterFailure = contentFiltered
+          ? new AIError({ reason: new ContentPolicyError({ message: contentFiltered.message }) })
+          : undefined
+        const llmFailure =
+          (streamFailure instanceof AIError ? streamFailure : undefined) ?? unknownFinish ?? contentFilterFailure
+        const llmError =
+          contentFiltered ?? (llmFailure && !recorded.providerFailed ? toSessionError(llmFailure) : undefined)
         const tokens = recorded.finish?.usage
         yield* Effect.annotateCurrentSpan({
           ...(firstOutputAt === undefined ? {} : { "opencode.llm.first_output_ms": firstOutputAt - started }),
@@ -276,7 +286,7 @@ export const make = Effect.gen(function* () {
         )
           return Outcome.RecoverFull()
         const retry =
-          llmFailure && llmError && !isContextOverflowFailure(llmFailure)
+          llmFailure && llmError && !isContextOverflow(llmFailure)
             ? yield* restore(
                 input.retry(
                   llmFailure,
@@ -313,8 +323,9 @@ export const make = Effect.gen(function* () {
         if (toolFailure) yield* publisher.failUnsettledTools(toolFailure)
         if (interrupted) yield* publisher.failAssistant(STEP_INTERRUPTED)
 
-        // Parsers may leave unfinished calls without an execution event.
-        if (llmError || (Exit.isSuccess(stream) && !recorded.providerFailed)) {
+        // Parsers may leave unfinished calls without an execution event. Skip when the provider already
+        // failed the step (e.g. content-filter, which also sets llmError), since tools were settled above.
+        if (!recorded.providerFailed && (llmError || Exit.isSuccess(stream))) {
           const missing = yield* publisher.failUnsettledTools(RESULT_MISSING, "hosted")
           if (missing && !llmError && !recorded.finish) yield* publisher.failAssistant(RESULT_MISSING)
           yield* publisher.failIncompleteTools()

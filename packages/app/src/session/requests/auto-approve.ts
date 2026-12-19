@@ -255,6 +255,12 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   // A request from a session this client has not loaded needs that session's
   // project before a per-project choice can apply to it.
   function consider(permission: PermissionRequest, signal: AbortSignal) {
+    if (
+      permission.metadata?.required === true ||
+      permission.metadata?.[Delegation.ApprovalKey] === true
+    )
+      return
+
     if (covers(undefined) || input.data.session.get(permission.sessionID)) return approve(permission)
     void input.sdk.api.session
       .get({ sessionID: permission.sessionID }, { signal })
@@ -265,8 +271,12 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   }
 
   function approve(permission: PermissionRequest, projectID = input.data.session.get(permission.sessionID)?.projectID) {
-    if (permission.metadata?.[Delegation.ApprovalKey] === true) return
-    if (!covers(projectID)) return
+    if (
+      permission.metadata?.required === true ||
+      permission.metadata?.[Delegation.ApprovalKey] === true ||
+      !covers(projectID)
+    )
+      return
     dispatch(permission.id, { type: "approve", sessionID: permission.sessionID, projectID, runId: uuid() })
   }
 

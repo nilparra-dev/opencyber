@@ -97,7 +97,10 @@ export async function runNonInteractivePrompt(input: Input) {
   }
 
   const replyPermission = async (request: PermissionRequest) => {
-    const approved = input.auto && request.metadata?.[Delegation.ApprovalKey] !== true
+    const approved =
+      input.auto &&
+      request.metadata?.[Delegation.ApprovalKey] !== true &&
+      request.metadata?.required !== true
     if (!approved)
       UI.println(
         UI.Style.TEXT_WARNING_BOLD + "!",
