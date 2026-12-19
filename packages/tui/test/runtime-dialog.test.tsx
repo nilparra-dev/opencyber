@@ -1,10 +1,13 @@
 import { TextareaRenderable } from "@opentui/core"
 import { test } from "bun:test"
 import type { RuntimeSource, RuntimeStatus } from "../src/context/runtime-status"
+import { takeDraft } from "../src/component/prompt/draft-stash"
 import { createAppFixture } from "./fixture/app"
 import { tmpdir } from "./fixture/fixture"
 
 test("the runtime notice and dialog use the provider across the dialog portal", async () => {
+  // Other app tests can leave a home draft in the process-wide stash.
+  takeDraft(undefined)
   await using state = await tmpdir()
   const ready: RuntimeStatus = {
     state: "ready",
@@ -35,19 +38,18 @@ test("the runtime notice and dialog use the provider across the dialog portal", 
     runtime: source,
   })
 
-  const wait = (predicate: (frame: string) => boolean) => setup.waitForFrame(predicate, { maxPasses: 120 })
-  await wait(() => setup.renderer.currentFocusedRenderable instanceof TextareaRenderable)
+  await setup.waitForFrame(() => setup.renderer.currentFocusedRenderable instanceof TextareaRenderable)
   setup.mockInput.pressKey("F5")
-  await wait((frame) => frame.includes("to install the assessment runtime"))
+  await setup.waitForFrame((frame) => frame.includes("to install the assessment runtime"))
 
   await setup.mockInput.typeText("/runtime")
-  await wait((frame) => frame.includes("Assessment runtime"))
+  await setup.waitForFrame((frame) => frame.includes("Assessment runtime"))
   setup.mockInput.pressEnter()
-  await wait((frame) => frame.includes("The assessment runtime is not installed."))
+  await setup.waitForFrame((frame) => frame.includes("The assessment runtime is not installed."))
 
   setup.mockInput.pressEnter()
-  await wait((frame) => frame.includes("Managed runtime") && frame.includes("wsl"))
+  await setup.waitForFrame((frame) => frame.includes("Managed runtime") && frame.includes("wsl"))
 
   setup.mockInput.pressEnter()
-  await wait((frame) => frame.includes("doctor line 0") && frame.includes("↑/↓ scroll"))
+  await setup.waitForFrame((frame) => frame.includes("doctor line 0") && frame.includes("↑/↓ scroll"))
 })
