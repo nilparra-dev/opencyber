@@ -31,6 +31,9 @@ jobs:
       behind: ${{ steps.fetch.outputs.behind }}
       conflict: ${{ steps.merge.outputs.conflict }}
       tag: ${{ steps.release.outputs.tag }}
+      base: ${{ steps.check.outputs.base }}
+      conflict_ref: ${{ steps.merge.outputs.conflict_ref }}
+      conflict_files: ${{ steps.merge.outputs.conflict_files }}
     steps:
       - name: Disable upstream workflows
         env:
@@ -200,10 +203,14 @@ jobs:
               msg="chore(fork): merge upstream $UPSTREAM_TAG"
               merge_release && continue
             fi
-            echo "$ref" > "$RUNNER_TEMP/conflict-ref.txt"
-            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/conflicts.txt"
-            git merge --abort
             echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "conflict_ref=$ref" >> "$GITHUB_OUTPUT"
+            {
+              echo "conflict_files<<CONFLICT_FILES_EOF"
+              git diff --name-only --diff-filter=U
+              echo "CONFLICT_FILES_EOF"
+            } >> "$GITHUB_OUTPUT"
+            git merge --abort
             exit 0
           done
           echo "conflict=false" >> "$GITHUB_OUTPUT"
@@ -244,30 +251,66 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Report conflict
-        if: steps.merge.outputs.conflict == 'true'
+  report:
+    needs: sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # No checkout and only the repository token: this job only maintains the conflict issue.
+      - name: Report or close the upstream sync issue
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
-          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
-        run: |
-          {
-            echo "Merging \`$(cat "$RUNNER_TEMP/conflict-ref.txt")\` into \`$SYNC_BRANCH\` (base \`${{ steps.check.outputs.base }}\`, upstream ${{ steps.release.outputs.tag }}) has conflicts."
-            echo
-            echo "Conflicted files:"
-            echo
-            sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt"
-            echo
-            echo "Resolve following section 6 of \`FORK.md\`. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          } > "$RUNNER_TEMP/body.md"
-          # Hourly runs keep one open issue current instead of adding a comment each time.
-          existing=$(gh issue list --label fork-sync-conflict --state open --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue edit "$existing" --body-file "$RUNNER_TEMP/body.md"
-          else
-            # Label afterwards: `gh issue create --label` failed with "label not found" even
-            # though the label exists, and the report must not depend on it.
-            url=$(gh issue create --title "Upstream sync conflict" --body-file "$RUNNER_TEMP/body.md")
-            gh issue edit "$url" --add-label fork-sync-conflict || echo "::warning::could not add label fork-sync-conflict"
-          fi
+          CONFLICT: ${{ needs.sync.outputs.conflict }}
+          CONFLICT_REF: ${{ needs.sync.outputs.conflict_ref }}
+          CONFLICT_FILES: ${{ needs.sync.outputs.conflict_files }}
+          BASE: ${{ needs.sync.outputs.base }}
+          UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+        with:
+          script: |
+            const label = "fork-sync-conflict"
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            if (process.env.CONFLICT === "true") {
+              const files = (process.env.CONFLICT_FILES ?? "").split(/\r?\n/).filter(Boolean)
+              const body = [
+                `Merging \`${process.env.CONFLICT_REF}\` into \`sync-upstream\` (base \`${process.env.BASE}\`, upstream ${process.env.UPSTREAM_TAG}) has conflicts.`,
+                "",
+                "Conflicted files:",
+                "",
+                ...files.map((file) => `- \`${file}\``),
+                "",
+                `Resolve following section 6 of \`FORK.md\`. Run: ${runUrl}`,
+              ].join("\n")
+              // Keep the report in the job summary before touching Issues, so a denied write does not hide it.
+              await core.summary.addHeading("Upstream sync conflict", 2).addRaw(body).write()
+              const open = await github.paginate(github.rest.issues.listForRepo, {
+                ...context.repo,
+                state: "open",
+                labels: label,
+                per_page: 100,
+              })
+              if (open.length) {
+                await github.rest.issues.update({ ...context.repo, issue_number: open[0].number, body })
+              } else {
+                await github.rest.issues.create({ ...context.repo, title: "Upstream sync conflict", body, labels: [label] })
+              }
+              return
+            }
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              ...context.repo,
+              state: "open",
+              labels: label,
+              per_page: 100,
+            })
+            if (!open.length) return
+            for (const issue of open) {
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: "closed" })
+            }
+            await core.summary
+              .addHeading("Upstream sync conflict resolved", 2)
+              .addRaw(`Closed ${open.map((issue) => `#${issue.number}`).join(", ")}. Run: ${runUrl}`)
+              .write()
 
   publish:
     needs: sync
