@@ -468,7 +468,8 @@ export const create = (
     name: string,
     tool: Info,
     input: unknown,
-    context: ToolContext & { readonly before?: Before },
+    // fork: carry the Code Mode suspend state to tool hooks (F-026).
+    context: ToolContext & { readonly before?: Before; readonly suspending?: () => boolean },
   ) => Effect.Effect<Result, Error>,
   permission: Permission.Interface,
   /** The session's services, which full Code Mode's `path` and `Bun` globals act through. */
@@ -569,6 +570,8 @@ export const create = (
                   ...context,
                   id,
                   codemode: true,
+                  // fork: hooks distinguish a suspend interruption from a real stop (F-026).
+                  suspending: callContext.suspending,
                   // Progress replaces the execute call's own, so an inner tool's updates would hide the call rows.
                   progress: () => Effect.void,
                   // A stop is the execute call's to handle: a nested call never fails it with its own error.

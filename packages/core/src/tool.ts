@@ -149,6 +149,8 @@ type Call = Omit<Tool.Context, "tool"> & {
   readonly nested?: boolean
   /** Whether this server is handing its work to the next one; see `Snapshot.execute`. */
   readonly handoff?: () => boolean
+  // fork: a Code Mode suspend may interrupt and re-run a call; its hooks wait for the real outcome (F-026).
+  readonly suspending?: () => boolean
   /**
    * A Code Mode call's `tool.execute.before` outcome. A call run again after a suspend skips the hook and runs with
    * what the first run's hook produced.
@@ -344,16 +346,18 @@ const layer = Layer.effect(
           : { ...tool, execute: (decoded: unknown, call: Tool.Context) => runDurable(phases, decoded, call, handoff) }
       const execution = yield* execute(runnable, input, { ...rest, tool: calls(reachable, context) }).pipe(
         // fork: finalize interrupted calls without converting cancellation into a tool failure (F-026).
-        Effect.onInterrupt(() =>
-          hooks.trigger("tool", "execute.after", {
+        Effect.onInterrupt(() => {
+          // fork: handoffs and Code Mode suspends interrupt work that will settle later, not fail now (F-026).
+          if (context.handoff?.() === true || context.suspending?.() === true) return Effect.void
+          return hooks.trigger("tool", "execute.after", {
             ...base,
             status: "error",
             error: new Tool.Error({
               message: "Tool execution interrupted; effects remain unknown",
               metadata: { interrupted: true },
             }),
-          }),
-        ),
+          })
+        }),
         Effect.map((value) => Result.succeed(value)),
         Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
       )
