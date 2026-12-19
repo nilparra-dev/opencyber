@@ -146,8 +146,6 @@ export interface CheckInput {
 /** A local execution result after hooks and content normalization. */
 /** A call's context before `tool.call` is bound to it. */
 type Call = Omit<Tool.Context, "tool"> & {
-  /** Another call from inside this one, which has no running part of its own. */
-  readonly nested?: boolean
   /** Whether this server is handing its work to the next one; see `Snapshot.execute`. */
   readonly handoff?: () => boolean
   // fork: a Code Mode suspend may interrupt and re-run a call; its hooks wait for the real outcome (F-026).
@@ -246,17 +244,25 @@ const layer = Layer.effect(
       ]
     })
 
+    const toResult = <A, R>(effect: Effect.Effect<A, Tool.Error, R>) =>
+      effect.pipe(
+        Effect.map((value) => Result.succeed(value)),
+        Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
+      )
+
+    const hookEvent = (name: string, info: Tool.Info | undefined, input: unknown, context: Call) => ({
+      tool: name,
+      ...(info === undefined ? {} : { info }),
+      codemode: context.codemode === true,
+      sessionID: context.sessionID,
+      agent: context.agent,
+      messageID: context.messageID,
+      id: context.id,
+      input,
+    })
+
     const beforeExecute = (name: string, info: Tool.Info | undefined, input: unknown, context: Call) =>
-      hooks.trigger("tool", "execute.before", {
-        tool: name,
-        ...(info === undefined ? {} : { info }),
-        codemode: context.codemode === true,
-        sessionID: context.sessionID,
-        agent: context.agent,
-        messageID: context.messageID,
-        id: context.id,
-        input,
-      })
+      hooks.trigger("tool", "execute.before", hookEvent(name, info, input, context))
 
     // Reports a failed call through the plugin after hook, giving it the same normalized error a direct call gets.
     const fail = Effect.fnUntraced(function* (
@@ -267,14 +273,7 @@ const layer = Layer.effect(
       failure: Tool.Error,
     ): Effect.fn.Return<never, Tool.Error> {
       const afterEvent: PluginHooks.Domains["tool"]["execute.after"] = {
-        tool: name,
-        info: tool,
-        codemode: context.codemode === true,
-        sessionID: context.sessionID,
-        agent: context.agent,
-        messageID: context.messageID,
-        id: context.id,
-        input,
+        ...hookEvent(name, tool, input, context),
         status: "error",
         error: failure,
       }
@@ -291,19 +290,9 @@ const layer = Layer.effect(
       context: Call,
       execution: Result.Result<NormalizedResult, Tool.Error>,
     ) {
-      const base = {
-        tool: name,
-        info: tool,
-        codemode: context.codemode === true,
-        sessionID: context.sessionID,
-        agent: context.agent,
-        messageID: context.messageID,
-        id: context.id,
-        input,
-      }
       if (Result.isFailure(execution)) return yield* fail(tool, name, input, context, execution.failure)
       const afterEvent: PluginHooks.Domains["tool"]["execute.after"] = {
-        ...base,
+        ...hookEvent(name, tool, input, context),
         status: "completed",
         result: {
           ...(execution.success.output === undefined ? {} : { output: execution.success.output }),
@@ -320,6 +309,14 @@ const layer = Layer.effect(
       }
     })
 
+    const annotateCall = (name: string, id: Tool.CallID, context: Pick<Call, "sessionID" | "agent">) =>
+      Effect.annotateCurrentSpan({
+        "gen_ai.tool.name": name,
+        "gen_ai.tool.call.id": id,
+        "session.id": context.sessionID,
+        "gen_ai.agent.name": context.agent,
+      })
+
     const executeTool = Effect.fn("Tool.execute")(function* (
       tool: Tool.Info,
       name: string,
@@ -327,24 +324,9 @@ const layer = Layer.effect(
       context: Call,
       reachable: ReadonlyMap<string, Tool.Info>,
     ) {
-      yield* Effect.annotateCurrentSpan({
-        "gen_ai.tool.name": name,
-        "gen_ai.tool.call.id": context.id,
-        "session.id": context.sessionID,
-        "gen_ai.agent.name": context.agent,
-      })
-      const base = {
-        tool: name,
-        info: tool,
-        codemode: context.codemode === true,
-        sessionID: context.sessionID,
-        agent: context.agent,
-        messageID: context.messageID,
-        id: context.id,
-        input,
-      }
+      yield* annotateCall(name, context.id, context)
       // fork: internal call signals stay out of the tool-visible context (F-026).
-      const { handoff: callHandoff, suspending: callSuspending, nested: _, ...rest } = context
+      const { handoff: callHandoff, suspending: callSuspending, ...rest } = context
       const phases = Tool.durablePhases(tool.execute)
       // Only execute saves its run ID on the running part for a restarted server to wait on; any other durable call
       // runs the durable execute itself, which always cancels on failure.
@@ -361,7 +343,7 @@ const layer = Layer.effect(
           // fork: handoffs and Code Mode suspends interrupt work that will settle later, not fail now (F-026).
           if ((callHandoff?.() ?? handoff.active()) || callSuspending?.() === true) return Effect.void
           return hooks.trigger("tool", "execute.after", {
-            ...base,
+            ...hookEvent(name, tool, input, context),
             status: "error",
             error: new Tool.Error({
               message: "Tool execution interrupted; effects remain unknown",
@@ -369,8 +351,7 @@ const layer = Layer.effect(
             }),
           })
         }),
-        Effect.map((value) => Result.succeed(value)),
-        Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
+        toResult,
       )
       return yield* complete(tool, name, input, context, execution)
     })
@@ -440,7 +421,6 @@ const layer = Layer.effect(
           return yield* run(tools, found.registration, found.id, input, {
             ...parent,
             id,
-            nested: true,
             // A nested call is its own call, with its own before hook.
             before: undefined,
             // Progress belongs to the outer call, and a stop is its to handle.
@@ -472,6 +452,13 @@ const layer = Layer.effect(
       return value !== undefined ? value : CodeModeTool.jsonValue(decoded)
     }
     const durableSpec = (tool: Tool.Info) => Tool.durablePhases(tool.execute)
+    const phaseContext = (context: Tool.Context, id: Tool.CallID) => ({
+      ...context,
+      id,
+      codemode: true,
+      progress: () => Effect.void,
+      cancel: undefined,
+    })
     const durableRunner = (
       tools: ReadonlyMap<string, Tool.Info>,
       reachable: ReadonlyMap<string, Tool.Info>,
@@ -484,14 +471,9 @@ const layer = Layer.effect(
         return yield* Effect.scoped(
           Effect.gen(function* () {
             const id = callID === undefined ? Tool.CallID.make(`call_${Identifier.ascending()}`) : yield* callID
-            yield* Effect.annotateCurrentSpan({
-              "gen_ai.tool.name": name,
-              "gen_ai.tool.call.id": id,
-              "session.id": context.sessionID,
-              "gen_ai.agent.name": context.agent,
-            })
+            yield* annotateCall(name, id, context)
             if (callID === undefined) yield* permission.nested(id, context.id)
-            const phase = { ...context, id, codemode: true, progress: () => Effect.void, cancel: undefined }
+            const phase = phaseContext(context, id)
             const event = yield* beforeExecute(name, tool, input, phase)
             const selected = event.tool === name ? tool : tools.get(event.tool)
             // A renamed call to a missing tool fails as it does on dev, before the after hook.
@@ -535,8 +517,7 @@ const layer = Layer.effect(
                 const work = data
                 return Effect.ignoreCause(spec.cancel(work, phase))
               }),
-              Effect.map((value) => Result.succeed(value)),
-              Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
+              toResult,
             )
             // A start that failed after its before hook still reports through the after hook, like a direct call.
             if (Result.isFailure(started)) return yield* fail(tool, name, event.input, phase, started.failure)
@@ -554,24 +535,18 @@ const layer = Layer.effect(
         const spec = durableSpec(tool)
         if (spec === undefined)
           return yield* new Tool.Error({ message: `Tool "${name}" cannot resume its durable call.` })
-        yield* Effect.annotateCurrentSpan({
-          "gen_ai.tool.name": name,
-          "gen_ai.tool.call.id": record.callID,
-          "session.id": context.sessionID,
-          "gen_ai.agent.name": context.agent,
-        })
+        yield* annotateCall(name, record.callID, context)
         return yield* Effect.scoped(
           Effect.gen(function* () {
             const id = record.callID
             if (callID === undefined) yield* permission.nested(id, context.id)
-            const phase = { ...context, id, codemode: true, progress: () => Effect.void, cancel: undefined }
+            const phase = phaseContext(context, id)
             const execution = yield* Effect.suspend(() =>
               spec.wait(record.data, { ...phase, tool: calls(reachable, phase) }),
             ).pipe(
               Effect.flatMap((result) => settle(tool, result, true)),
               Effect.mapError(settleError),
-              Effect.map((result) => Result.succeed(result)),
-              Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
+              toResult,
             )
             return yield* complete(tool, name, record.input, phase, execution)
           }),
@@ -584,12 +559,7 @@ const layer = Layer.effect(
         if ("result" in record) return
         const spec = durableSpec(tool)
         if (spec === undefined) return
-        yield* Effect.annotateCurrentSpan({
-          "gen_ai.tool.name": name,
-          "gen_ai.tool.call.id": record.callID,
-          "session.id": context.sessionID,
-          "gen_ai.agent.name": context.agent,
-        })
+        yield* annotateCall(name, record.callID, context)
         yield* Effect.suspend(() => spec.cancel(record.data, context)).pipe(Effect.mapError(settleError))
       }),
     })
@@ -780,11 +750,7 @@ const layer = Layer.effect(
               if (codemode && (name === "execute" || found)) {
                 // A planned handoff saves every running script and blocks new ones. Refuse this on the call, before a
                 // background receipt could start a job its script would never get to run.
-                if (mode.full && handoff.active())
-                  return yield* new Tool.Error({
-                    message:
-                      "The server is restarting, so this Code Mode script was not started. Run it again after the restart.",
-                  })
+                if (mode.full && handoff.active()) return yield* new Tool.Error({ message: ServerHandoff.REFUSED })
                 // Like an execute program, it moves to the background when it runs long.
                 const run = (ctx: Tool.Context) =>
                   (found
@@ -828,9 +794,8 @@ const layer = Layer.effect(
                         // The outer execute's after hook runs once, when the resumed script settles.
                         Effect.flatMap((result) => settle(codemode.tool, result)),
                         Effect.mapError(settleError),
-                        Effect.map((result) => Result.succeed(result)),
                         // Report a failed wait through the after hook too, as a direct call does.
-                        Effect.catchTag("Tool.Error", (failure) => Effect.succeed(Result.fail(failure))),
+                        toResult,
                         Effect.flatMap((result) => complete(codemode.tool, "execute", input.input, context, result)),
                         Effect.provideService(CodeModeSnapshots.Service, snapshots),
                       )
@@ -964,7 +929,7 @@ function* codeModeTools(registered: Data["tools"], paths: ReadonlyArray<string>)
 export const codeModeAvailable = (policy: PermissionPolicy.Policy) =>
   !PermissionPolicy.isActionDenied(policy, "execute")
 
-const CATALOG_CACHE_LIMIT = 5
+const CATALOG_CACHE_LIMIT = 32
 
 const formatSchemaIssue = SchemaIssue.makeFormatterDefault()
 
