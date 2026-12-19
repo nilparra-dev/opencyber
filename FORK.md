@@ -155,6 +155,7 @@ gh repo edit nilparra-dev/opencyber \
 gh label create fork-sync            --color 0E8A16 --description "Automated upstream sync PR" --repo nilparra-dev/opencyber
 gh label create fork-sync-conflict   --color D93F0B --description "Upstream sync needs conflict resolution" --repo nilparra-dev/opencyber
 gh label create needs-review         --color FBCA04 --description "Resolved by an agent; needs human review" --repo nilparra-dev/opencyber
+gh label create fork-watch           --color BFD4F2 --description "Upstream sync monitor alert" --repo nilparra-dev/opencyber
 ```
 
 👤 In the UI (Settings → Branches → Add rule, or Rulesets) for the `custom` branch:
@@ -264,6 +265,7 @@ All of these files are **fork-only**: upstream does not have them, so they never
 | `.github/workflows/fork-resolve.yml`                        | (Optional) Conflict resolution by an agent (4.3)                               |
 | `.github/workflows/fork-release.yml`                        | Builds and publishes `opencyber` releases (4.5)                                |
 | `.github/workflows/fork-runner-recovery.yml`                | Retries release and sync runs that never acquired a hosted runner (4.6)        |
+| `.github/workflows/fork-watch.yml`                          | Monitors upstream sync health and maintains one alert issue (4.7)              |
 | `.github/actions/fork-setup-bun/action.yml`                 | Bun setup for fork workflows, caching `node_modules` by lockfile (4.4)         |
 | `.github/assets/opencyber.svg`                              | The OpenCyber wordmark rendered by `README.md`                                 |
 | `script/fork-install.ps1`, `script/fork-install.sh`         | Install or update `opencyber` from this repository's releases (section 10)     |
@@ -397,6 +399,12 @@ Recovery runs after a failed `fork-release` or `fork-sync` on `custom`, every ha
 The workflow reruns only failed jobs and their skipped dependants on the same commit, preserving completed jobs, with at most three total attempts. Exhaustion produces a warning with the run URL; the original failure stays visible. The scheduled sweep also covers a completion listener that could not obtain a runner. It cannot prevent or recover during a continuing GitHub outage without runner capacity.
 
 Only the trusted inline GitHub API script receives `actions: write`; it checks out no code and downloads no artifacts. Concurrent recovery runs are serialized. `packages/cli/test/fork-runner-recovery.test.ts` exercises the shipped script against the observed failure and refusal cases without changing live Actions runs.
+
+### 4.7 `fork-watch.yml`
+
+Independent hourly monitor (minute 23) for the upstream sync. It checks `fork-sync` state, its last run on `custom`, open sync PRs, open conflict issues and the last fork release. It alerts when `fork-sync` is disabled, when it has no run or none in three hours, or when a published upstream release stays pending for six hours. Alerts distinguish waiting or failing CI, conflicts (open `fork-sync-conflict` issue or a dirty sync PR), permission problems (failed token-dependent steps, or a failed recheck without failing required checks), and publication failures (an integrated upstream release with no published `<tag>-cyber.N` release, or a failed latest `fork-release` run). It also reports duplicate open sync PRs, a missing PR pin, or unarmed merge-commit auto-merge.
+
+One open issue labelled `fork-watch` is updated each run and closed when no alert remains. The trusted inline script requests read access plus `issues: write`, uses the repository token and checks out no code. If Actions is disabled for the whole repository this workflow cannot run, so that failure mode needs an external watcher outside GitHub Actions. `packages/cli/test/fork-sync-monitor.test.ts` exercises the shipped script against synthetic states.
 
 ---
 

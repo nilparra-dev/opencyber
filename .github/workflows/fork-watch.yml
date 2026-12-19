@@ -1,0 +1,339 @@
+name: fork-watch
+
+# Checks that the hourly upstream sync and release publication are healthy.
+# If Actions is disabled for the whole repository this workflow cannot run;
+# that case needs an external watcher outside GitHub Actions.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fork-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_REPO: anomalyco/opencode
+  UPSTREAM_TAG_PATTERN: '^v2\.[0-9]+\.[0-9]+$'
+  FORK_BRANCH: custom
+  SYNC_BRANCH: sync-upstream
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      # No checkout: the repository token only runs this trusted inline script.
+      - name: Check upstream sync health
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          REQUIRED_CHECKS: typecheck,test,ledger
+        with:
+          script: |
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const [upstreamOwner, upstreamRepo] = process.env.UPSTREAM_REPO.split("/")
+            const pattern = new RegExp(process.env.UPSTREAM_TAG_PATTERN)
+            const forkBranch = process.env.FORK_BRANCH
+            const syncBranch = process.env.SYNC_BRANCH
+            const now = Date.now()
+            const HOUR = 60 * 60 * 1000
+            const forkReleasePattern = /^(v2\.[0-9]+\.[0-9]+)-cyber\.[0-9]+$/
+            const version = (tag) => tag.slice(1).split(".").map(Number)
+            const compare = (a, b) => {
+              const left = version(a)
+              const right = version(b)
+              for (let index = 0; index < Math.max(left.length, right.length); index++) {
+                const delta = (left[index] ?? 0) - (right[index] ?? 0)
+                if (delta !== 0) return delta
+              }
+              return 0
+            }
+            const alerts = []
+
+            const upstreamReleases = await github.paginate(github.rest.repos.listReleases, {
+              owner: upstreamOwner,
+              repo: upstreamRepo,
+              per_page: 100,
+            })
+            const publishedUpstream = [
+              ...new Map(
+                upstreamReleases
+                  .filter((release) => !release.draft && !release.prerelease && pattern.test(release.tag_name))
+                  .map((release) => [release.tag_name, release]),
+              ).values(),
+            ].sort((a, b) => compare(a.tag_name, b.tag_name))
+            const upstreamByTag = new Map(publishedUpstream.map((release) => [release.tag_name, release]))
+
+            const forkReleases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            })
+            const publishedFork = forkReleases
+              .filter((release) => !release.draft && !release.prerelease && forkReleasePattern.test(release.tag_name))
+              .sort((a, b) => Date.parse(b.published_at ?? b.created_at) - Date.parse(a.published_at ?? a.created_at))
+            const forkBases = new Set(publishedFork.map((release) => forkReleasePattern.exec(release.tag_name)[1]))
+            const latestForkRelease = publishedFork[0]
+
+            const workflow = await github.rest.actions.getWorkflow({ owner, repo, workflow_id: "fork-sync.yml" })
+            if (workflow.data.state !== "active") {
+              alerts.push({ kind: "disabled", detail: `fork-sync is ${workflow.data.state}` })
+            }
+            const syncRuns = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: "fork-sync.yml",
+              branch: forkBranch,
+              per_page: 1,
+            })
+            const lastSync = syncRuns.data.workflow_runs[0]
+            if (!lastSync) {
+              alerts.push({ kind: "stalled", detail: `fork-sync has no runs on ${forkBranch}` })
+            } else if (Date.parse(lastSync.created_at) < now - 3 * HOUR) {
+              alerts.push({
+                kind: "stalled",
+                detail: `last fork-sync run ${lastSync.html_url} started ${lastSync.created_at}, more than 3 hours ago`,
+              })
+            }
+            const releaseRuns = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: "fork-release.yml",
+              branch: forkBranch,
+              per_page: 1,
+            })
+            const lastReleaseRun = releaseRuns.data.workflow_runs[0]
+            if (
+              lastReleaseRun &&
+              lastReleaseRun.status === "completed" &&
+              !["success", "skipped", "neutral"].includes(lastReleaseRun.conclusion)
+            ) {
+              alerts.push({
+                kind: "publication",
+                detail: `last fork-release run ${lastReleaseRun.html_url} finished ${lastReleaseRun.conclusion}`,
+              })
+            }
+
+            const conflictIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: "open",
+              labels: "fork-sync-conflict",
+              per_page: 100,
+            })
+            if (conflictIssues.length) {
+              alerts.push({
+                kind: "conflict",
+                detail: `open conflict issue(s): ${conflictIssues.map((issue) => `#${issue.number}`).join(", ")}`,
+              })
+            }
+
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              head: `${owner}:${syncBranch}`,
+              base: forkBranch,
+              state: "open",
+              per_page: 100,
+            })
+            if (pulls.length > 1) {
+              alerts.push({
+                kind: "duplicate-pr",
+                detail: `${pulls.length} open sync PRs: ${pulls.map((pull) => `#${pull.number}`).join(", ")}`,
+              })
+            }
+            let pr
+            let pinnedTag
+            let checkStates = []
+            if (pulls.length) {
+              const detail = await github.rest.pulls.get({ owner, repo, pull_number: pulls[0].number })
+              pr = detail.data
+              if (pr.mergeable === false || ["dirty", "conflict"].includes(pr.mergeable_state)) {
+                alerts.push({ kind: "conflict", detail: `sync PR #${pr.number} has merge conflicts with ${forkBranch}` })
+              }
+              if (pr.auto_merge?.merge_method !== "merge") {
+                alerts.push({
+                  kind: "auto-merge",
+                  detail: `sync PR #${pr.number} does not have merge-commit auto-merge armed (permission or stuck recheck)`,
+                })
+              }
+              const pinned = /<!-- fork-sync-pin: (v2\.[0-9]+\.[0-9]+) ([0-9a-f]{40}) -->/.exec(pr.body ?? "")
+              if (!pinned) {
+                alerts.push({ kind: "pr-pin", detail: `sync PR #${pr.number} has no fork-sync-pin marker` })
+              } else {
+                pinnedTag = pinned[1]
+                if (!upstreamByTag.has(pinnedTag)) {
+                  alerts.push({ kind: "pr-pin", detail: `sync PR #${pr.number} is pinned to unpublished release ${pinnedTag}` })
+                }
+              }
+              const checks = await github.paginate(github.rest.checks.listForRef, {
+                owner,
+                repo,
+                ref: pr.head.sha,
+                per_page: 100,
+              })
+              const required = process.env.REQUIRED_CHECKS.split(",").map((name) => name.trim()).filter(Boolean)
+              checkStates = required.map((name) => {
+                const latest = checks
+                  .filter((run) => run.name === name)
+                  .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+                if (!latest) return { name, state: "missing" }
+                if (latest.status !== "completed") return { name, state: latest.status }
+                if (["success", "neutral", "skipped"].includes(latest.conclusion)) return { name, state: "passed" }
+                return { name, state: latest.conclusion }
+              })
+              const pending = ["passed", "queued", "in_progress", "waiting", "requested", "pending", "missing"]
+              const failedChecks = checkStates.filter((entry) => !pending.includes(entry.state))
+              if (failedChecks.length) {
+                alerts.push({
+                  kind: "ci",
+                  detail: `sync PR #${pr.number} CI failed: ${failedChecks.map((entry) => `${entry.name}=${entry.state}`).join(", ")}`,
+                })
+              } else if (checkStates.some((entry) => entry.state !== "passed")) {
+                alerts.push({
+                  kind: "ci",
+                  detail: `sync PR #${pr.number} waiting for CI: ${checkStates
+                    .filter((entry) => entry.state !== "passed")
+                    .map((entry) => `${entry.name}=${entry.state}`)
+                    .join(", ")}`,
+                })
+              }
+            }
+
+            if (
+              lastSync &&
+              lastSync.status === "completed" &&
+              !["success", "skipped", "neutral"].includes(lastSync.conclusion)
+            ) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                owner,
+                repo,
+                run_id: lastSync.id,
+                per_page: 100,
+              })
+              const failedJobs = jobs.filter(
+                (job) => job.conclusion && !["success", "skipped", "neutral"].includes(job.conclusion),
+              )
+              const failedSteps = failedJobs.flatMap((job) =>
+                (job.steps ?? [])
+                  .filter((step) => step.conclusion && !["success", "skipped", "neutral"].includes(step.conclusion))
+                  .map((step) => step.name),
+              )
+              const tokenSteps = [
+                "Disable upstream workflows",
+                "Push, pin and arm the sync PR",
+                "Report or close the upstream sync issue",
+              ]
+              const permissionSteps = failedSteps.filter((name) => tokenSteps.includes(name))
+              const recheckFailed = failedJobs.some((job) => job.name === "recheck")
+              const ciFailed = checkStates.some(
+                (entry) => !["passed", "queued", "in_progress", "waiting", "requested", "pending", "missing"].includes(entry.state),
+              )
+              if (permissionSteps.length || (recheckFailed && !ciFailed)) {
+                alerts.push({
+                  kind: "permissions",
+                  detail: `fork-sync run ${lastSync.html_url} failed at ${permissionSteps.join(", ") || "recheck"}; check FORK_SYNC_TOKEN, workflow permissions or Issues access`,
+                })
+              } else if (!(recheckFailed && ciFailed)) {
+                alerts.push({
+                  kind: "sync-failed",
+                  detail: `fork-sync run ${lastSync.html_url} finished ${lastSync.conclusion} at ${failedSteps.join(", ") || "an unknown step"}`,
+                })
+              }
+            }
+
+            let floor
+            for (const release of [...publishedUpstream].reverse()) {
+              const result = await github.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
+                owner,
+                repo,
+                basehead: `${forkBranch}...${upstreamOwner}:${upstreamRepo}:${release.tag_name}`,
+              })
+              if (result.data.status === "behind" || result.data.status === "identical") {
+                floor = release
+                break
+              }
+            }
+            let floorPublished = false
+            if (!floor) {
+              alerts.push({ kind: "publication", detail: `${forkBranch} contains no published stable upstream release` })
+            } else if (!forkBases.has(floor.tag_name)) {
+              alerts.push({
+                kind: "publication",
+                detail: `${forkBranch} contains ${floor.tag_name} but no v${floor.tag_name.slice(1)}-cyber.N fork release is published`,
+              })
+            } else {
+              floorPublished = true
+            }
+            const next = floor ? publishedUpstream.find((release) => compare(release.tag_name, floor.tag_name) > 0) : undefined
+            const pendingRelease = pinnedTag
+              ? upstreamByTag.get(pinnedTag)
+              : next
+            if (floorPublished && pendingRelease) {
+              const publishedAt = Date.parse(pendingRelease.published_at ?? pendingRelease.created_at)
+              if (publishedAt < now - 6 * HOUR) {
+                alerts.push({
+                  kind: "release-pending",
+                  detail: `${pendingRelease.tag_name} was published at ${pendingRelease.published_at ?? pendingRelease.created_at}, more than 6 hours ago, and is still pending`,
+                })
+              }
+            }
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
+            const contextLines = [
+              `- fork-sync workflow: ${workflow.data.state}`,
+              `- last fork-sync run: ${lastSync ? `${lastSync.html_url} (${lastSync.conclusion ?? lastSync.status}, ${lastSync.created_at})` : "none"}`,
+              `- open sync PR: ${pr ? `#${pr.number}${pinnedTag ? ` pinned to ${pinnedTag}` : ""}` : "none"}`,
+              `- open conflict issues: ${conflictIssues.length ? conflictIssues.map((issue) => `#${issue.number}`).join(", ") : "none"}`,
+              `- last fork release: ${latestForkRelease ? `${latestForkRelease.tag_name} (${latestForkRelease.published_at ?? latestForkRelease.created_at})` : "none"}`,
+              `- last fork-release run: ${lastReleaseRun ? `${lastReleaseRun.html_url} (${lastReleaseRun.conclusion ?? lastReleaseRun.status})` : "none"}`,
+            ]
+            const body = [
+              "## Active upstream sync alerts",
+              "",
+              alerts.length ? alerts.map((alert) => `- **${alert.kind}**: ${alert.detail}`).join("\n") : "None.",
+              "",
+              "## Context",
+              "",
+              ...contextLines,
+              "",
+              `Run: ${runUrl}`,
+            ].join("\n")
+            await core.summary
+              .addHeading(alerts.length ? `Upstream sync watch: ${alerts.length} alert(s)` : "Upstream sync watch: ok", 2)
+              .addRaw(body)
+              .write()
+
+            const label = "fork-watch"
+            const openIssues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: "open",
+              labels: label,
+              per_page: 100,
+            })
+            if (!alerts.length) {
+              for (const issue of openIssues) {
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed" })
+              }
+              return
+            }
+            const issueBody = `${body}\n\nUpdated by the hourly \`fork-watch\` workflow. If Actions is disabled for the whole repository, an external watcher is required.`
+            if (openIssues.length) {
+              await github.rest.issues.update({ owner, repo, issue_number: openIssues[0].number, body: issueBody })
+              for (const extra of openIssues.slice(1)) {
+                await github.rest.issues.update({ owner, repo, issue_number: extra.number, state: "closed" })
+              }
+            } else {
+              await github.rest.issues.create({ owner, repo, title: "Upstream sync watch", body: issueBody, labels: [label] })
+            }
