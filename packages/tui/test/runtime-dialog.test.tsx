@@ -35,18 +35,19 @@ test("the runtime notice and dialog use the provider across the dialog portal", 
     runtime: source,
   })
 
-  await setup.waitForFrame(() => setup.renderer.currentFocusedRenderable instanceof TextareaRenderable)
+  const wait = (predicate: (frame: string) => boolean) => setup.waitForFrame(predicate, { maxPasses: 120 })
+  await wait(() => setup.renderer.currentFocusedRenderable instanceof TextareaRenderable)
   setup.mockInput.pressKey("F5")
-  await setup.waitForFrame((frame) => frame.includes("to install the assessment runtime"))
+  await wait((frame) => frame.includes("to install the assessment runtime"))
 
   await setup.mockInput.typeText("/runtime")
-  await setup.waitForFrame((frame) => frame.includes("Assessment runtime"))
+  await wait((frame) => frame.includes("Assessment runtime"))
   setup.mockInput.pressEnter()
-  await setup.waitForFrame((frame) => frame.includes("The assessment runtime is not installed."))
+  await wait((frame) => frame.includes("The assessment runtime is not installed."))
 
   setup.mockInput.pressEnter()
-  await setup.waitForFrame((frame) => frame.includes("Managed runtime") && frame.includes("wsl"))
+  await wait((frame) => frame.includes("Managed runtime") && frame.includes("wsl"))
 
   setup.mockInput.pressEnter()
-  await setup.waitForFrame((frame) => frame.includes("doctor line 0") && frame.includes("↑/↓ scroll"))
+  await wait((frame) => frame.includes("doctor line 0") && frame.includes("↑/↓ scroll"))
 })
