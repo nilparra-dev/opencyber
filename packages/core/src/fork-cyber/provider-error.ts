@@ -1,6 +1,6 @@
 export * as ForkCyberProviderError from "./provider-error.js"
 
-import type { AIError } from "@opencode/ai"
+import type { AIError } from "@opencode/ai/effect"
 import type { SessionError } from "@opencode/schema/session-error"
 
 export function incompatibility(reason: AIError["reason"]): SessionError.Error | undefined {

@@ -142,7 +142,7 @@ export function createSessionRequestModel() {
     return data.session.form.list("global", ref)?.find((item) => item.metadata?.kind === "mcp-elicitation")
   })
 
-  const permissionRequest = createMemo((): PermissionRequest | undefined => {
+  const permissionRequest = createMemo((shown: PermissionRequest | undefined): PermissionRequest | undefined => {
     const id = params.id
 
     const enabled = settings.permissions.autoApproves(
@@ -157,6 +157,7 @@ export function createSessionRequestModel() {
         (item.metadata?.[Delegation.ApprovalKey] === true ||
           needsUser(autoApprove.state(item.id), enabled && item.metadata?.required !== true)) &&
         !isPermissionReplied(replyState(item.id)),
+      shown?.id,
     )
   })
 

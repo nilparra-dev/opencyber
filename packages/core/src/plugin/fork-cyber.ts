@@ -1,6 +1,6 @@
 export * as ForkCyberPlugin from "./fork-cyber.js"
 
-import { SystemPart } from "@opencode/ai"
+import { SystemPart } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Delegation } from "@opencode/schema/delegation"
