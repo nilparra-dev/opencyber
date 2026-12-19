@@ -31,6 +31,7 @@ jobs:
       behind: ${{ steps.fetch.outputs.behind }}
       conflict: ${{ steps.merge.outputs.conflict }}
       tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
       base: ${{ steps.check.outputs.base }}
       conflict_ref: ${{ steps.merge.outputs.conflict_ref }}
       conflict_files: ${{ steps.merge.outputs.conflict_files }}
@@ -52,12 +53,45 @@ jobs:
 
       - name: Find latest upstream release
         id: release
-        run: |
-          tag=$(git ls-remote --tags --refs "https://github.com/$UPSTREAM_REPO.git" 'v*' |
-            sed 's#.*refs/tags/##' | grep -E "$UPSTREAM_TAG_PATTERN" | sort -V | tail -1)
-          if [ -z "$tag" ]; then echo "no upstream release tag matches $UPSTREAM_TAG_PATTERN" >&2; exit 1; fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "latest upstream release: $tag"
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const [owner, repo] = process.env.UPSTREAM_REPO.split("/")
+            const pattern = new RegExp(process.env.UPSTREAM_TAG_PATTERN)
+            const version = (tag) => tag.slice(1).split(".").map(Number)
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 })
+            const tags = [
+              ...new Set(
+                releases
+                  .filter((release) => !release.draft && !release.prerelease)
+                  .map((release) => release.tag_name)
+                  .filter((tag) => pattern.test(tag)),
+              ),
+            ].sort((a, b) => {
+              const left = version(a)
+              const right = version(b)
+              for (let index = 0; index < Math.max(left.length, right.length); index++) {
+                const delta = (left[index] ?? 0) - (right[index] ?? 0)
+                if (delta !== 0) return delta
+              }
+              return 0
+            })
+            const tag = tags.at(-1)
+            if (!tag) throw new Error(`no published stable upstream release matches ${process.env.UPSTREAM_TAG_PATTERN}`)
+            const ref = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` })
+            let type = ref.data.object.type
+            let sha = ref.data.object.sha
+            for (let depth = 0; type === "tag" && depth < 10; depth++) {
+              const object = await github.rest.git.getTag({ owner, repo, tag_sha: sha })
+              type = object.data.object.type
+              sha = object.data.object.sha
+            }
+            if (type !== "commit") throw new Error(`upstream tag ${tag} resolves to ${type}, not a commit`)
+            const commit = await github.rest.git.getCommit({ owner, repo, commit_sha: sha })
+            if (commit.data.sha !== sha) throw new Error(`upstream tag ${tag} commit ${sha} could not be verified`)
+            core.setOutput("tag", tag)
+            core.setOutput("commit", sha)
+            core.notice(`latest published upstream release: ${tag} (${sha})`)
 
       # Hourly runs are cheap because the no-op case is answered by the compare
       # API without cloning. Any API failure falls through to the full check.
@@ -100,10 +134,16 @@ jobs:
         if: steps.check.outputs.new == 'true'
         env:
           UPSTREAM_TAG: ${{ steps.release.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ steps.release.outputs.commit }}
         run: |
           git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
           # All v2 tags, so the merge can find the release the base already contains.
           git fetch --no-tags upstream '+refs/tags/v2.*:refs/tags/v2.*'
+          commit=$(git rev-parse "$UPSTREAM_TAG^{commit}")
+          if [ "$commit" != "$UPSTREAM_COMMIT" ]; then
+            echo "upstream tag $UPSTREAM_TAG resolves to $commit, expected $UPSTREAM_COMMIT" >&2
+            exit 1
+          fi
           if git merge-base --is-ancestor "$UPSTREAM_TAG" HEAD && git merge-base --is-ancestor "origin/$FORK_BRANCH" HEAD; then
             echo "behind=false" >> "$GITHUB_OUTPUT"
             echo "${{ steps.check.outputs.base }} already contains $UPSTREAM_TAG and $FORK_BRANCH"

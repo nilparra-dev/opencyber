@@ -21,7 +21,7 @@ These are the configured values for this fork.
 | `FORK_OWNER`           | `nilparra-dev`                              | Owner of the fork                                 |
 | `FORK_REPO`            | `opencyber`                                 | Fork repository name                              |
 | `UPSTREAM_URL`         | `https://github.com/anomalyco/opencode.git` | Original repository                               |
-| `UPSTREAM_TAG_PATTERN` | `^v2\.[0-9]+\.[0-9]+$`                      | Upstream releases we follow (stable V2 tags only) |
+| `UPSTREAM_TAG_PATTERN` | `^v2\.[0-9]+\.[0-9]+$`                      | Upstream stable V2 release tags we follow (published releases only) |
 | `FORK_BRANCH`          | `custom`                                    | Main fork branch (our code)                       |
 | `SYNC_BRANCH`          | `sync-upstream`                             | Branch the bot uses for syncs                     |
 
@@ -42,7 +42,7 @@ origin/custom  ────────●──○──○──────�
 - **Remotes:**
   - `origin`: our fork (`github.com/nilparra-dev/opencyber`).
   - `upstream`: `anomalyco/opencode`. **Never** push to `upstream`.
-- **What we follow: release tags, not a branch tip.** The sync merges the newest stable tag matching `UPSTREAM_TAG_PATTERN` (`v2.0.16`, `v2.0.17`…). A tag is exactly what upstream shipped, so `custom` is always "upstream release X plus our changes". Upstream's `v2` branch runs ahead of the latest tag; we never merge it directly.
+- **What we follow: published release tags, not a branch tip.** The sync follows each stable V2 GitHub Release upstream publishes, in version order. A release must not be a draft or prerelease, its tag must match `UPSTREAM_TAG_PATTERN` (`v2.0.16`, `v2.0.17`...), and the selected tag ref is resolved to a verified commit before use. Tags without a published release are ignored until their release appears. A tag is exactly what upstream shipped, so `custom` is always "upstream release X plus our changes". Upstream's `v2` branch runs ahead of the latest tag; we never merge it directly.
 - **Branches:**
   - `custom`: the fork's main branch and its **default branch on GitHub**. It holds the latest upstream release plus our changes, and only receives changes through Pull Requests.
   - `sync-upstream`: a throwaway bot branch. It holds `custom` with the newest upstream release merged on top.
@@ -209,7 +209,9 @@ every hour / manual
       ▼
 fork-sync.yml ──► disables upstream workflows that are not fork-*
       │
-      ├─ newest upstream tag matching v2.X.Y (git ls-remote, no clone)
+      ├─ newest published stable upstream release matching v2.X.Y
+      │  (paginated Releases API; drafts, prereleases and unpublished tags excluded;
+      │   tag and commit verified; no clone)
       │
       ├─ does the base already contain that tag and custom? ──► yes: stop (compare API, no clone)
       │     base = the open sync PR branch if there is one, otherwise custom
@@ -233,7 +235,7 @@ fork-sync.yml ──► disables upstream workflows that are not fork-*
 ```
 
 - The schedule is hourly. Upstream publishes about one V2 release a day, so most runs find nothing new.
-- The newest release is found with `git ls-remote` on upstream's tags; when the base already contains it, the workflow answers from the GitHub compare API without cloning and finishes in seconds.
+- The newest release is selected from upstream's paginated GitHub Releases, keeping only published, non-draft and non-prerelease entries whose tag matches `UPSTREAM_TAG_PATTERN`, then sorting those tags numerically. An unpublished tag ahead of the latest release is ignored. The selected tag ref must resolve to a commit and the commit object must match it before the run continues; an API or verification error fails the run visibly. When the base already contains that release and `custom`, the workflow answers from the GitHub compare API without cloning and finishes in seconds.
 - While a sync PR is open, the run builds on `sync-upstream` instead of rebuilding it from `custom`, so fixes pushed to the sync branch (section 6) are kept. It merges new `custom` commits into it (branch protection requires PRs to be up to date with `custom`, so otherwise auto-merge would stall) and then a newer release, if one appeared. A sync PR that already contains both is left alone.
 - Upstream tags each release on a side commit (`release: v2.X.Y`) that bumps the version in every `package.json` and in `bun.lock`, so release tags are not ancestors of each other and every sync conflicts on those lines. The merge step takes unchanged fork files from the new release, following section 6.2. For manifests and the lockfile changed by the fork, it replays the fork diff with a three-way merge so independent dependency additions survive changed context. An unresolved lockfile replay resets that file to the release and requests regeneration. Remaining manifest or code conflicts abort the merge and open the issue. Dependency installation and lockfile regeneration only run after a successful merge. The merge commit lists the resolved files.
 - Git merges against the common ancestors it finds. Upstream's release lineage can cross commits that `custom` merged in an earlier sync (the V1→V2 migration did), and then git merges against two bases at once and reports conflicts in files that neither side changed in that release (`modify/delete` on console files, for example). The release is therefore merged through a bridge commit whose only parent is the newest release the base contains (`merge_release` in the workflow, section 6.1 by hand). The merge commit is then re-created with the real release as its second parent, so `git tag --merged` still finds the release in later runs.
