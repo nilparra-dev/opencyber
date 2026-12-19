@@ -1,10 +1,13 @@
 import { TextareaRenderable } from "@opentui/core"
 import { test } from "bun:test"
 import type { RuntimeSource, RuntimeStatus } from "../src/context/runtime-status"
+import { takeDraft } from "../src/component/prompt/draft-stash"
 import { createAppFixture } from "./fixture/app"
 import { tmpdir } from "./fixture/fixture"
 
 test("the runtime notice and dialog use the provider across the dialog portal", async () => {
+  // Other app tests can leave a home draft in the process-wide stash.
+  takeDraft(undefined)
   await using state = await tmpdir()
   const ready: RuntimeStatus = {
     state: "ready",
