@@ -56,7 +56,7 @@ function run(args: string[], stdin?: string) {
 }
 
 // fork: privacy and reasoning selections reach the API for every CLI export (F-023).
-test("export requests redaction by default and supports sanitization, analysis and private profiles", async () => {
+test.concurrent("export requests redaction by default and supports sanitization, analysis and private profiles", async () => {
   const sanitization: string[] = []
   const profiles: string[] = []
   const reasoning: string[] = []
@@ -116,7 +116,7 @@ test("export requests redaction by default and supports sanitization, analysis a
   }
 }, 15_000)
 
-test("export requires a session outside an interactive terminal", async () => {
+test.concurrent("export requires a session outside an interactive terminal", async () => {
   const server = Bun.serve({
     port: 0,
     fetch(request) {
@@ -144,7 +144,7 @@ test("export requires a session outside an interactive terminal", async () => {
   }
 })
 
-test("export reports a missing session without a stack trace", async () => {
+test.concurrent("export reports a missing session without a stack trace", async () => {
   const sessionID = "ses_missing"
   const server = Bun.serve({
     port: 0,
@@ -172,7 +172,7 @@ test("export reports a missing session without a stack trace", async () => {
   }
 })
 
-test("import sends the file unchanged to the resolved location", async () => {
+test.concurrent("import sends the file unchanged to the resolved location", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-import-"))
   const file = path.join(root, "session.json")
   // The server upgrades transcripts exported by earlier releases, so legacy fields must reach it intact.
@@ -221,7 +221,7 @@ test("import sends the file unchanged to the resolved location", async () => {
   }
 })
 
-test("import reports an existing session without a stack trace", async () => {
+test.concurrent("import reports an existing session without a stack trace", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-import-conflict-"))
   const file = path.join(root, "session.json")
   await fs.writeFile(file, JSON.stringify(transfer))
