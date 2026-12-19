@@ -21,6 +21,8 @@ test("loads the MCP SDK only when connecting or authorizing", async () => {
         "--format=esm",
         "--packages=bundle",
         "--splitting",
+        // fork: Chromium uses CDP; keep Playwright's unused optional BiDi modules out of the bundle (F-016).
+        "--external=chromium-bidi/*",
         `--metafile=${metafile}`,
         `--outdir=${path.join(temporary, "out")}`,
       ],

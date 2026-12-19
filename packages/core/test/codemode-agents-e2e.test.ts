@@ -18,7 +18,9 @@ import { Job } from "@opencode/core/job"
 import { KV } from "@opencode/core/kv"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+// fork: opt model-owned delegation fixtures into automatic mode (F-027).
 import { Model } from "@opencode/core/model"
+import { Delegation } from "@opencode/schema/delegation"
 import { Permission } from "@opencode/core/permission"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -159,6 +161,7 @@ const harness = Effect.fnUntraced(function* () {
   const parent = yield* sessions.create({
     location,
     model: Model.Ref.make({ id: Model.ID.make("build"), providerID: Provider.ID.make("test") }),
+    metadata: { [Delegation.MetadataKey]: "automatic" },
   })
   const llm = Context.get(llmContext, TestLLM.Test)
   // Runs `code` as the parent's execute call and returns what the script returned, as the model reads it.
