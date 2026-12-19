@@ -52,6 +52,8 @@ function expandText(definition: TextDefinition | undefined): TextDefinition | un
     // fork: brand color defaults to the theme's own error color, so it stays the theme's red (F-011)
     brand: definition.brand?.base ? definition.brand : { base: "$text.feedback.error.base" },
     faint: definition.faint ?? (definition.muted || definition.base ? "$text.muted" : undefined),
+    // Selected text reads like the focused row of a list unless the theme picks its own colors.
+    selection: definition.selection ?? (definition.base ? "$text.action.primary.$focused" : undefined),
     action: expandActions(definition.action, "text.action"),
     formfield: expandFormfield(definition.formfield, "text.formfield"),
     feedback: definition.feedback
@@ -74,6 +76,7 @@ function expandBackground(definition: BackgroundDefinition | undefined): Backgro
   if (!definition) return
   return {
     ...definition,
+    selection: definition.selection ?? (definition.base ? "$background.action.primary.$focused" : undefined),
     action: expandActions(definition.action, "background.action"),
     formfield: expandFormfield(definition.formfield, "background.formfield"),
   }

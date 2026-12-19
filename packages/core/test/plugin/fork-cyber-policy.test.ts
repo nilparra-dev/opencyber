@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
-import { Duration, Effect, Layer, LayerMap, Schema } from "effect"
+import { Duration, Effect, Layer, Schema } from "effect"
 import path from "node:path"
 import { symlink } from "node:fs/promises"
 import { Agent } from "@opencode/core/agent"
@@ -143,7 +143,7 @@ describe("fork-cyber mode tools", () => {
 const instances = Layer.effect(
   LocationServiceMap.Service,
   Effect.gen(function* () {
-    const map = yield* LayerMap.make(
+    const map = yield* LocationServiceMap.make(
       (ref: Location.Ref) =>
         Instance.layer(ref, {
           cyberMode:

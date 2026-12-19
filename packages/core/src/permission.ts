@@ -2,6 +2,7 @@ export * as Permission from "./permission.js"
 // fork: session delegation approval is independent of saved tool grants (F-027).
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { isRecord } from "@opencode/util/record"
 import { Context, Deferred, Effect, Layer, Schema, Scope } from "effect"
 import { Permission } from "@opencode/schema/permission"
 import type { Tool } from "@opencode/schema/tool"
@@ -202,7 +203,8 @@ const layer = Layer.effect(
 
     const nested: Interface["nested"] = (call, parent) =>
       Effect.acquireRelease(
-        Effect.sync(() => void parents.set(call, parent)),
+        // A call nested in a nested call shows on the row the outer one shows on.
+        Effect.sync(() => void parents.set(call, parents.get(parent) ?? parent)),
         () => Effect.sync(() => void parents.delete(call)),
       )
 
@@ -273,9 +275,7 @@ const layer = Layer.effect(
         action: input.action,
         resources: input.resources,
         save: manual ? undefined : input.save,
-        // Tools copy optional inputs straight into metadata; undefined values are not JSON and would
-        // fail the HttpApi response encoder when clients list pending requests.
-        metadata: metadata && Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined)),
+        metadata: metadata && withoutUndefined(metadata),
         source: row(input.source),
         message,
       }
@@ -436,6 +436,16 @@ const layer = Layer.effect(
     return Service.of({ ask, assert, assertNotDenied, allows, reply, get, forSession, list, nested, close })
   }),
 )
+
+// Tools copy optional inputs straight into metadata, nested objects included; undefined values are not JSON
+// and would fail the HttpApi response encoder when clients list pending requests.
+function withoutUndefined(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, isRecord(value) ? withoutUndefined(value) : value]),
+  )
+}
 
 export const node = makeLocationNode({
   service: Service,
