@@ -209,16 +209,20 @@ every hour / manual
       ▼
 fork-sync.yml ──► disables upstream workflows that are not fork-*
       │
-      ├─ newest published stable upstream release matching v2.X.Y
-      │  (paginated Releases API; drafts, prereleases and unpublished tags excluded;
-      │   tag and commit verified; no clone)
+      ├─ newest published stable upstream release already in custom whose
+      │  fork release is published (tag commit verified in custom; wait if not)
+      ├─ next published stable release after it, or the release pinned in the
+      │  open sync PR body (one PR only; drafts, prereleases and unpublished
+      │  tags excluded; paginated Releases API; tag and commit verified; no clone)
       │
-      ├─ does the base already contain that tag and custom? ──► yes: stop (compare API, no clone)
+      ├─ does the base already contain that tag and custom? ──► yes: recheck PR
       │     base = the open sync PR branch if there is one, otherwise custom
+      │                                                      CI + auto-merge
       ▼
  merge what is missing (custom, then the tag) into sync-upstream, starting from the base
       │
-      ├─ no conflicts ──► regenerate client ──► push ──► PR (label fork-sync, auto-merge with merge commit)
+      ├─ no conflicts ──► regenerate client ──► lease push ──► PR (label fork-sync, pinned
+      │                                                     version + SHA, auto-merge merge commit)
       │                                                     │
       │                                                     ▼
       │                                      fork-ci.yml (typecheck + tests + generated)
@@ -235,12 +239,12 @@ fork-sync.yml ──► disables upstream workflows that are not fork-*
 ```
 
 - The schedule is hourly. Upstream publishes about one V2 release a day, so most runs find nothing new.
-- The newest release is selected from upstream's paginated GitHub Releases, keeping only published, non-draft and non-prerelease entries whose tag matches `UPSTREAM_TAG_PATTERN`, then sorting those tags numerically. An unpublished tag ahead of the latest release is ignored. The selected tag ref must resolve to a commit and the commit object must match it before the run continues; an API or verification error fails the run visibly. When the base already contains that release and `custom`, the workflow answers from the GitHub compare API without cloning and finishes in seconds.
-- While a sync PR is open, the run builds on `sync-upstream` instead of rebuilding it from `custom`, so fixes pushed to the sync branch (section 6) are kept. It merges new `custom` commits into it (branch protection requires PRs to be up to date with `custom`, so otherwise auto-merge would stall) and then a newer release, if one appeared. A sync PR that already contains both is left alone.
+- Releases are synced one at a time in version order. The selector reads upstream's paginated GitHub Releases and keeps only published, non-draft and non-prerelease entries whose tag matches `UPSTREAM_TAG_PATTERN`, sorted numerically. An unpublished tag ahead of the latest release is ignored. The selected tag ref must resolve to a commit and the commit object must match it before the run continues; an API or verification error fails the run visibly. The next target is the first published release above the newest release already in `custom`. That newest release must have its tag commit in `custom` (compare API ancestry) and a published `vX.Y.Z-cyber.N` fork release; if the fork release is missing, the run waits instead of advancing, so a failed `fork-release` blocks the queue. When the base already contains the target and `custom`, the workflow answers from the GitHub compare API without cloning and finishes in seconds.
+- While a sync PR is open, the workflow keeps its pinned release and commit even when a newer upstream release appears or `custom` advances. The PR body ends with `<!-- fork-sync-pin: vX.Y.Z <commit> -->`; the run builds on `sync-upstream` instead of rebuilding it from `custom`, so fixes pushed to the sync branch (section 6) are kept. It merges new `custom` commits into it (branch protection requires PRs to be up to date with `custom`, so otherwise auto-merge would stall). If the branch already contains the pinned commit and `custom`, the `recheck` job checks the required CI checks (`typecheck`, `test`, `ledger`) and merge-commit auto-merge: failing CI fails the run, pending CI waits, and missing or wrong-method auto-merge is enabled. At most one open `sync-upstream → custom` PR is maintained; a closed PR is replaced on the next run only when a sync is still needed.
 - Upstream tags each release on a side commit (`release: v2.X.Y`) that bumps the version in every `package.json` and in `bun.lock`, so release tags are not ancestors of each other and every sync conflicts on those lines. The merge step takes unchanged fork files from the new release, following section 6.2. For manifests and the lockfile changed by the fork, it replays the fork diff with a three-way merge so independent dependency additions survive changed context. An unresolved lockfile replay resets that file to the release and requests regeneration. Remaining manifest or code conflicts abort the merge and open the issue. Dependency installation and lockfile regeneration only run after a successful merge. The merge commit lists the resolved files.
 - Git merges against the common ancestors it finds. Upstream's release lineage can cross commits that `custom` merged in an earlier sync (the V1→V2 migration did), and then git merges against two bases at once and reports conflicts in files that neither side changed in that release (`modify/delete` on console files, for example). The release is therefore merged through a bridge commit whose only parent is the newest release the base contains (`merge_release` in the workflow, section 6.1 by hand). The merge commit is then re-created with the real release as its second parent, so `git tag --merged` still finds the release in later runs.
 - An open `fork-sync-conflict` issue is kept current by editing its body, not by adding a comment on every run. A later successful sync that reports no conflict closes it. The `report` job runs without a checkout, has only `issues: write`, and uses the repository token. It writes the conflicted files and the run link to the job summary before calling Issues, so a denied write still leaves the report visible. An issue created with that token does not emit an `issues` event, so it does not start `fork-resolve`; that workflow is currently disabled (`FORK_AGENT_RESOLVE` is not set), and enabling it requires an explicit, human-reviewed dispatch rather than relying on the conflict issue.
-- The sync PR is updated by pushing `sync-upstream`, which is a bot branch. `custom` is **never** force-pushed.
+- The sync PR is updated by pushing `sync-upstream`, which is a bot branch. `custom` is **never** force-pushed. `publish` pushes with an explicit `--force-with-lease` against the sync branch SHA seen before the merge, so a concurrent push fails instead of being overwritten. It verifies that `custom` did not advance during the sync and that the branch contains the pinned upstream commit, updates the PR body and pin marker (creating the PR only when none is open for that head and base), and enables merge-commit auto-merge when it is absent or set to another method. `recheck` does not push, so retries and failed CI never rewrite or duplicate the branch or PR.
 - The `publish` jobs only load a bundle and push, so their checkouts are blobless (`filter: blob:none`). The jobs that merge (`fork-sync`'s `sync`, `fork-resolve`) use full clones: in a blobless clone the merge fetches missing blobs lazily from `origin`, which does not serve upstream-only objects, and the merge fails with `upload-pack: not our ref`.
 - Conflict reports need Issues enabled on the repository (`gh repo edit nilparra-dev/opencyber --enable-issues`); `fork-resolve` is also triggered by them.
 

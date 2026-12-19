@@ -32,7 +32,12 @@ jobs:
       conflict: ${{ steps.merge.outputs.conflict }}
       tag: ${{ steps.release.outputs.tag }}
       commit: ${{ steps.release.outputs.commit }}
+      floor: ${{ steps.release.outputs.floor }}
+      state: ${{ steps.release.outputs.state }}
+      open_pr: ${{ steps.release.outputs.open_pr }}
       base: ${{ steps.check.outputs.base }}
+      new: ${{ steps.check.outputs.new }}
+      expected_sync: ${{ steps.merge.outputs.expected_sync }}
       conflict_ref: ${{ steps.merge.outputs.conflict_ref }}
       conflict_files: ${{ steps.merge.outputs.conflict_files }}
     steps:
@@ -51,23 +56,20 @@ jobs:
               gh workflow disable "$(basename "$p")"
             done
 
-      - name: Find latest upstream release
+      - name: Select upstream sync target
         id: release
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
-            const [owner, repo] = process.env.UPSTREAM_REPO.split("/")
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const [upstreamOwner, upstreamRepo] = process.env.UPSTREAM_REPO.split("/")
             const pattern = new RegExp(process.env.UPSTREAM_TAG_PATTERN)
+            const forkBranch = process.env.FORK_BRANCH
+            const syncBranch = process.env.SYNC_BRANCH
+            const forkReleasePattern = /^(v2\.[0-9]+\.[0-9]+)-cyber\.[0-9]+$/
             const version = (tag) => tag.slice(1).split(".").map(Number)
-            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 })
-            const tags = [
-              ...new Set(
-                releases
-                  .filter((release) => !release.draft && !release.prerelease)
-                  .map((release) => release.tag_name)
-                  .filter((tag) => pattern.test(tag)),
-              ),
-            ].sort((a, b) => {
+            const compare = (a, b) => {
               const left = version(a)
               const right = version(b)
               for (let index = 0; index < Math.max(left.length, right.length); index++) {
@@ -75,42 +77,148 @@ jobs:
                 if (delta !== 0) return delta
               }
               return 0
-            })
-            const tag = tags.at(-1)
-            if (!tag) throw new Error(`no published stable upstream release matches ${process.env.UPSTREAM_TAG_PATTERN}`)
-            const ref = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` })
-            let type = ref.data.object.type
-            let sha = ref.data.object.sha
-            for (let depth = 0; type === "tag" && depth < 10; depth++) {
-              const object = await github.rest.git.getTag({ owner, repo, tag_sha: sha })
-              type = object.data.object.type
-              sha = object.data.object.sha
             }
-            if (type !== "commit") throw new Error(`upstream tag ${tag} resolves to ${type}, not a commit`)
-            const commit = await github.rest.git.getCommit({ owner, repo, commit_sha: sha })
-            if (commit.data.sha !== sha) throw new Error(`upstream tag ${tag} commit ${sha} could not be verified`)
-            core.setOutput("tag", tag)
-            core.setOutput("commit", sha)
-            core.notice(`latest published upstream release: ${tag} (${sha})`)
+            const upstreamReleases = await github.paginate(github.rest.repos.listReleases, {
+              owner: upstreamOwner,
+              repo: upstreamRepo,
+              per_page: 100,
+            })
+            const published = [
+              ...new Map(
+                upstreamReleases
+                  .filter((release) => !release.draft && !release.prerelease && pattern.test(release.tag_name))
+                  .map((release) => [release.tag_name, release]),
+              ).values(),
+            ].sort((a, b) => compare(a.tag_name, b.tag_name))
+            if (!published.length) {
+              throw new Error(`no published stable upstream release matches ${process.env.UPSTREAM_TAG_PATTERN}`)
+            }
+            const forkReleases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            })
+            const publishedForkBases = new Set()
+            for (const release of forkReleases) {
+              if (release.draft || release.prerelease) continue
+              const match = forkReleasePattern.exec(release.tag_name)
+              if (match) publishedForkBases.add(match[1])
+            }
+            const contains = async (tag) => {
+              const result = await github.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
+                owner,
+                repo,
+                basehead: `${forkBranch}...${upstreamOwner}:${upstreamRepo}:${tag}`,
+              })
+              return result.data.status === "behind" || result.data.status === "identical"
+            }
+            let floor
+            for (const release of [...published].reverse()) {
+              if (await contains(release.tag_name)) {
+                floor = release
+                break
+              }
+            }
+            if (!floor) throw new Error(`${forkBranch} contains no published stable upstream release`)
+            core.setOutput("floor", floor.tag_name)
+            if (!publishedForkBases.has(floor.tag_name)) {
+              core.warning(`${forkBranch} contains ${floor.tag_name} but no fork release is published for it; waiting before advancing`)
+              core.setOutput("state", "waiting-publication")
+              return
+            }
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              head: `${owner}:${syncBranch}`,
+              base: forkBranch,
+              state: "open",
+              per_page: 100,
+            })
+            const openPr = pulls[0]
+            core.setOutput("open_pr", openPr ? String(openPr.number) : "")
+            const resolveTag = async (tag) => {
+              const ref = await github.rest.git.getRef({ owner: upstreamOwner, repo: upstreamRepo, ref: `tags/${tag}` })
+              let type = ref.data.object.type
+              let sha = ref.data.object.sha
+              for (let depth = 0; type === "tag" && depth < 10; depth++) {
+                const object = await github.rest.git.getTag({ owner: upstreamOwner, repo: upstreamRepo, tag_sha: sha })
+                type = object.data.object.type
+                sha = object.data.object.sha
+              }
+              if (type !== "commit") throw new Error(`upstream tag ${tag} resolves to ${type}, not a commit`)
+              const commit = await github.rest.git.getCommit({
+                owner: upstreamOwner,
+                repo: upstreamRepo,
+                commit_sha: sha,
+              })
+              if (commit.data.sha !== sha) throw new Error(`upstream tag ${tag} commit ${sha} could not be verified`)
+              return sha
+            }
+            const next = published.find((release) => compare(release.tag_name, floor.tag_name) > 0)
+            let target
+            if (openPr) {
+              const pinned = /<!-- fork-sync-pin: (v2\.[0-9]+\.[0-9]+) ([0-9a-f]{40}) -->/.exec(openPr.body ?? "")
+              if (pinned) {
+                if (!published.some((release) => release.tag_name === pinned[1])) {
+                  throw new Error(`open sync PR #${openPr.number} is pinned to unpublished upstream release ${pinned[1]}`)
+                }
+                const commit = await resolveTag(pinned[1])
+                if (commit !== pinned[2]) {
+                  throw new Error(
+                    `open sync PR #${openPr.number} is pinned to ${pinned[1]} ${pinned[2]}, but the tag resolves to ${commit}`,
+                  )
+                }
+                target = { tag_name: pinned[1], commit }
+              } else {
+                if (!next) {
+                  throw new Error(`open sync PR #${openPr.number} has no release pin and there is no release after ${floor.tag_name}`)
+                }
+                target = { tag_name: next.tag_name, commit: await resolveTag(next.tag_name) }
+              }
+            } else {
+              if (!next) {
+                core.notice(`${forkBranch} already contains the latest published stable upstream release ${floor.tag_name}`)
+                core.setOutput("state", "up-to-date")
+                return
+              }
+              target = { tag_name: next.tag_name, commit: await resolveTag(next.tag_name) }
+            }
+            core.setOutput("tag", target.tag_name)
+            core.setOutput("commit", target.commit)
+            core.setOutput("state", "ready")
+            core.notice(
+              openPr
+                ? `sync PR #${openPr.number} stays pinned to ${target.tag_name} (${target.commit}) above ${floor.tag_name}`
+                : `next upstream release ${target.tag_name} (${target.commit}) after ${floor.tag_name}`,
+            )
 
       # Hourly runs are cheap because the no-op case is answered by the compare
       # API without cloning. Any API failure falls through to the full check.
-      # While a sync PR is open, the run builds on the sync branch instead of
-      # rebuilding it from custom, so fixes pushed there survive. It merges in
-      # whatever the branch lacks: new upstream commits, and new custom commits
-      # (branch protection requires PRs to be up to date with custom). A sync
-      # PR that already has both is left alone.
+      # Releases are synced one at a time in version order: the target is the
+      # next published release above the newest one with a published fork
+      # release, and an open sync PR keeps its pinned release until it merges
+      # and that fork release is published. The run builds on the sync branch
+      # instead of rebuilding it from custom, so fixes pushed there survive and
+      # custom advances are merged into it. A sync PR that already has both
+      # commits is checked by the recheck job instead of being rebuilt.
       - name: Check for changes
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
           UPSTREAM_TAG: ${{ steps.release.outputs.tag }}
+          OPEN_PR: ${{ steps.release.outputs.open_pr }}
         run: |
+          if [ "$RELEASE_STATE" != "ready" ]; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "base=$FORK_BRANCH" >> "$GITHUB_OUTPUT"
+            echo "release state: ${RELEASE_STATE:-up-to-date}"
+            exit 0
+          fi
           compare() { gh api "repos/$GITHUB_REPOSITORY/compare/$1...$2?per_page=1" --jq .status || echo unknown; }
           contains() { local s; s=$(compare "$1" "$2"); echo "compare $1...$2: $s" >&2; [ "$s" = identical ] || [ "$s" = behind ]; }
           upstream="${UPSTREAM_REPO/\//:}:$UPSTREAM_TAG"
-          open=$(gh pr list --head "$SYNC_BRANCH" --base "$FORK_BRANCH" --state open --json number --jq length || echo 0)
-          if [ "$open" != 0 ]; then base="$SYNC_BRANCH"; else base="$FORK_BRANCH"; fi
+          if [ -n "$OPEN_PR" ]; then base="$SYNC_BRANCH"; else base="$FORK_BRANCH"; fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           if contains "$base" "$upstream" && contains "$base" "$FORK_BRANCH"; then
             echo "new=false" >> "$GITHUB_OUTPUT"
@@ -168,6 +276,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$SYNC_BRANCH"
+          expected=$(git ls-remote origin "refs/heads/$SYNC_BRANCH" | cut -f1)
+          echo "expected_sync=$expected" >> "$GITHUB_OUTPUT"
           previous_release() {
             git tag -l 'v2.*' --merged HEAD | grep -E "$UPSTREAM_TAG_PATTERN" | sort -V | tail -1
           }
@@ -352,6 +462,90 @@ jobs:
               .addRaw(`Closed ${open.map((issue) => `#${issue.number}`).join(", ")}. Run: ${runUrl}`)
               .write()
 
+  recheck:
+    needs: sync
+    if: needs.sync.outputs.state == 'ready' && needs.sync.outputs.new == 'false' && needs.sync.outputs.open_pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Review the open sync PR checks and auto-merge
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          PR_NUMBER: ${{ needs.sync.outputs.open_pr }}
+          UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.sync.outputs.commit }}
+          # Branch protection on custom requires these aggregate checks (FORK.md 4.2).
+          REQUIRED_CHECKS: typecheck,test,ledger
+        with:
+          script: |
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const number = Number(process.env.PR_NUMBER)
+            const pr = await github.rest.pulls.get({ owner, repo, pull_number: number })
+            if (pr.data.state !== "open") {
+              core.notice(`sync PR #${number} is ${pr.data.state}; nothing to recheck`)
+              return
+            }
+            const pin = `<!-- fork-sync-pin: ${process.env.UPSTREAM_TAG} ${process.env.UPSTREAM_COMMIT} -->`
+            if (!(pr.data.body ?? "").includes(pin)) {
+              throw new Error(`sync PR #${number} is not pinned to ${process.env.UPSTREAM_TAG} ${process.env.UPSTREAM_COMMIT}`)
+            }
+            let armed = false
+            if (pr.data.auto_merge?.merge_method !== "merge") {
+              if (pr.data.auto_merge) {
+                await github.graphql(
+                  `mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }`,
+                  { id: pr.data.node_id },
+                )
+              }
+              await github.graphql(
+                `mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: MERGE }) { clientMutationId } }`,
+                { id: pr.data.node_id },
+              )
+              armed = true
+            }
+            const required = process.env.REQUIRED_CHECKS.split(",").map((name) => name.trim()).filter(Boolean)
+            const checks = await github.paginate(github.rest.checks.listForRef, {
+              owner,
+              repo,
+              ref: pr.data.head.sha,
+              per_page: 100,
+            })
+            const status = required.map((name) => {
+              const latest = checks
+                .filter((run) => run.name === name)
+                .sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0]
+              if (!latest) return { name, state: "missing" }
+              if (latest.status !== "completed") return { name, state: latest.status }
+              if (["success", "neutral", "skipped"].includes(latest.conclusion)) return { name, state: "passed" }
+              return { name, state: latest.conclusion }
+            })
+            const rendered = status.map((entry) => `${entry.name}=${entry.state}`).join(", ")
+            await core.summary
+              .addHeading(`Sync PR #${number}`, 2)
+              .addRaw(
+                `Pinned to ${process.env.UPSTREAM_TAG} (${process.env.UPSTREAM_COMMIT}). ${
+                  armed ? "Enabled merge-commit auto-merge. " : `Auto-merge: ${pr.data.auto_merge?.merge_method ?? "missing"}. `
+                }Checks: ${rendered}`,
+              )
+              .write()
+            const pending = ["passed", "queued", "in_progress", "waiting", "requested", "pending", "missing"]
+            const failed = status.filter((entry) => !pending.includes(entry.state))
+            if (failed.length) {
+              core.setFailed(`sync PR #${number} CI failed: ${failed.map((entry) => `${entry.name}=${entry.state}`).join(", ")}`)
+              return
+            }
+            const waiting = status.filter((entry) => entry.state !== "passed")
+            if (waiting.length) {
+              core.notice(`sync PR #${number} waiting for CI: ${waiting.map((entry) => `${entry.name}=${entry.state}`).join(", ")}`)
+              return
+            }
+            core.notice(`sync PR #${number} CI passed and auto-merge is armed`)
+
   publish:
     needs: sync
     if: needs.sync.outputs.behind == 'true' && needs.sync.outputs.conflict == 'false'
@@ -371,23 +565,42 @@ jobs:
           path: ${{ runner.temp }}
 
       - name: Load and verify sync branch
+        env:
+          UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.sync.outputs.commit }}
         run: |
           git bundle verify "$RUNNER_TEMP/sync-upstream.bundle"
           git fetch "$RUNNER_TEMP/sync-upstream.bundle" "$SYNC_BRANCH:refs/heads/$SYNC_BRANCH"
           git merge-base --is-ancestor "origin/$FORK_BRANCH" "$SYNC_BRANCH" || { echo "custom advanced during sync; rerun the sync" >&2; exit 1; }
+          git merge-base --is-ancestor "$UPSTREAM_COMMIT" "$SYNC_BRANCH" || { echo "sync branch does not contain $UPSTREAM_TAG commit $UPSTREAM_COMMIT" >&2; exit 1; }
 
-      - name: Push and open PR
+      - name: Push, pin and arm the sync PR
         env:
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
           UPSTREAM_TAG: ${{ needs.sync.outputs.tag }}
+          UPSTREAM_COMMIT: ${{ needs.sync.outputs.commit }}
+          EXPECTED_SYNC_SHA: ${{ needs.sync.outputs.expected_sync }}
         run: |
           gh auth setup-git
-          git push --force origin "$SYNC_BRANCH"
-          if ! gh pr view "$SYNC_BRANCH" --json state --jq '.state' 2>/dev/null | grep -q OPEN; then
-            gh pr create \
-              --base "$FORK_BRANCH" --head "$SYNC_BRANCH" \
+          # Explicit lease: a concurrent push to the sync branch fails instead of being overwritten.
+          git push --force-with-lease="refs/heads/$SYNC_BRANCH:$EXPECTED_SYNC_SHA" origin "$SYNC_BRANCH"
+          printf '%s\n' \
+            "Automated sync with upstream release $UPSTREAM_TAG (commit \`$UPSTREAM_COMMIT\`). Merged with a **merge commit** once fork-ci passes. Do not squash." \
+            "" \
+            "<!-- fork-sync-pin: $UPSTREAM_TAG $UPSTREAM_COMMIT -->" > "$RUNNER_TEMP/sync-pr.md"
+          pr=$(gh pr list --head "$SYNC_BRANCH" --base "$FORK_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/sync-pr.md"
+          else
+            gh pr create --base "$FORK_BRANCH" --head "$SYNC_BRANCH" \
               --title "chore(fork): sync upstream" \
               --label fork-sync \
-              --body "Automated sync with upstream release $UPSTREAM_TAG (at creation; later runs update this PR to newer releases). Merged with a **merge commit** once fork-ci passes. Do not squash."
+              --body-file "$RUNNER_TEMP/sync-pr.md" >/dev/null
+            pr=$(gh pr list --head "$SYNC_BRANCH" --base "$FORK_BRANCH" --state open --json number --jq '.[0].number // empty')
           fi
-          gh pr merge "$SYNC_BRANCH" --auto --merge
+          if [ -z "$pr" ]; then echo "could not find or create the sync pull request" >&2; exit 1; fi
+          method=$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest.mergeMethod // empty')
+          if [ "$method" != "MERGE" ]; then
+            if [ -n "$method" ]; then gh pr merge "$pr" --disable-auto; fi
+            gh pr merge "$pr" --auto --merge
+          fi
