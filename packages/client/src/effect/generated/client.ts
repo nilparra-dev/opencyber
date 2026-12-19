@@ -294,6 +294,12 @@ import type {
   ExperimentalArtifactsUpdateOutput,
   ExperimentalArtifactsDeleteInput,
   ExperimentalArtifactsDeleteOutput,
+  ExperimentalSecretListInput,
+  ExperimentalSecretListOutput,
+  ExperimentalSecretSetInput,
+  ExperimentalSecretSetOutput,
+  ExperimentalSecretRemoveInput,
+  ExperimentalSecretRemoveOutput,
   ExperimentalJobListInput,
   ExperimentalJobListOutput,
   ExperimentalJobCancelInput,
@@ -1922,6 +1928,33 @@ const EndpointExperimentalArtifactsDelete =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalSecretList =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalSecretListInput) =>
+    preserveEffect<ExperimentalSecretListOutput>()(
+      raw["secret.list"]({ query: { projectID: input?.["projectID"], scope: input?.["scope"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalSecretSet = (raw: RawClient["server.experimental"]) => (input: ExperimentalSecretSetInput) =>
+  preserveEffect<ExperimentalSecretSetOutput>()(
+    raw["secret.set"]({
+      payload: { name: input["name"], value: input["value"], scope: input["scope"], projectID: input["projectID"] },
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalSecretRemove =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalSecretRemoveInput) =>
+    preserveEffect<ExperimentalSecretRemoveOutput>()(
+      raw["secret.remove"]({
+        query: { name: input["name"], scope: input["scope"], projectID: input["projectID"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalJobList = (raw: RawClient["server.experimental"]) => (input?: ExperimentalJobListInput) =>
   preserveEffect<ExperimentalJobListOutput>()(
     raw["job.list"]({
@@ -2163,6 +2196,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     get: EndpointExperimentalArtifactsGet(raw),
     update: EndpointExperimentalArtifactsUpdate(raw),
     delete: EndpointExperimentalArtifactsDelete(raw),
+  },
+  secret: {
+    list: EndpointExperimentalSecretList(raw),
+    set: EndpointExperimentalSecretSet(raw),
+    remove: EndpointExperimentalSecretRemove(raw),
   },
   job: { list: EndpointExperimentalJobList(raw), cancel: EndpointExperimentalJobCancel(raw) },
   machine: {
