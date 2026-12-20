@@ -112,9 +112,10 @@ jobs:
           OPENCODE_VERSION: ${{ needs.plan.outputs.version }}
           OPENCODE_CHANNEL: ${{ env.FORK_CHANNEL }}
         run: |
+          # OpenCyber is a terminal build; skip upstream's Rune Web Wasm bundle instead of compiling it in this job.
           # build.ts clears its --outdir, so each target gets its own.
-          bun ./packages/cli/script/build.ts --target=opencode-linux-x64 --outdir=dist-fork/linux-x64
-          bun ./packages/cli/script/build.ts --target=opencode-windows-x64 --outdir=dist-fork/windows-x64 --skip-install
+          bun ./packages/cli/script/build.ts --target=opencode-linux-x64 --outdir=dist-fork/linux-x64 --skip-web-ui
+          bun ./packages/cli/script/build.ts --target=opencode-windows-x64 --outdir=dist-fork/windows-x64 --skip-install --skip-web-ui
 
       - name: Package
         run: |
