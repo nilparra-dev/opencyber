@@ -6119,6 +6119,14 @@ pub struct ExperimentalGenerateSpeechInput {
     pub instructions: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GenerateImageFile {
+    pub data: PromptBase64,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 literal_enum! {
 ExperimentalGenerateTranscriptionInputTimestamps {
     Segment => "segment",
@@ -6131,6 +6139,7 @@ ExperimentalGenerateTranscriptionInputTimestamps {
 pub struct ExperimentalGenerateTranscriptionInput {
     pub model: ModelRef,
     pub audio: GenerateFile,
+    pub images: Option<Vec<GenerateImageFile>>,
     pub language: Option<String>,
     pub prompt: Option<String>,
     pub timestamps: Option<ExperimentalGenerateTranscriptionInputTimestamps>,
@@ -6166,14 +6175,6 @@ pub struct GenerateTranscriptionResult {
 
 /// Output of `Client::experimental_generate_transcription`.
 pub type ExperimentalGenerateTranscriptionOutput = GenerateTranscriptionResult;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct GenerateImageFile {
-    pub data: PromptBase64,
-    pub mime: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
 
 /// Input of `Client::experimental_generate_video_create`.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -12732,6 +12733,7 @@ pub type ExperimentalJobListOutput = Vec<JobInfo>;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExperimentalJobCancelInput {
     pub id: String,
+    pub quiet: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
