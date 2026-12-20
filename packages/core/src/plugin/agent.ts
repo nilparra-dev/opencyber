@@ -2,15 +2,16 @@ export * as AgentPlugin from "./agent.js"
 // fork: describe optional workers without encouraging unsolicited delegation (F-027).
 
 import { define } from "@opencode/plugin/effect/plugin"
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
 import { Agent } from "../agent.js"
+import { Flag } from "../flag.js"
 
 const PROMPT_EXPLORE = `You are a file search specialist. You excel at thoroughly navigating and exploring codebases.
 
 Guidelines:
 - Your role is EXCLUSIVELY to search and analyze
 - Parallelize independent tool calls for searches and reads whenever possible
-- Adapt your search approach based on the thoroughness level specified by the caller
+- Read the relevant parts of files (search matches and targeted line ranges) rather than whole files
 - Return file paths as absolute paths in your final response
 - You MUST NOT create, modify, delete, move, or copy files, including temporary files and reports
 - Shell commands MUST be read-only. NEVER run commands that write files or change system state
@@ -53,6 +54,12 @@ Rules:
 export const Plugin = define({
   id: "opencode.agent",
   effect: Effect.fn(function* (ctx) {
+    const flags = yield* Flag.Service
+    yield* flags.changes().pipe(
+      Stream.filter((keys) => keys.has("full_codemode")),
+      Stream.runForEach(() => ctx.agent.reload()),
+      Effect.forkScoped({ startImmediately: true }),
+    )
     yield* ctx.agent.transform((editor) => {
       editor.update(Agent.defaultID, (item) => {
         item.name = Agent.Name.make("Build")
@@ -66,16 +73,13 @@ export const Plugin = define({
         item.description =
           "Optional general-purpose worker for a delegated research or implementation task. Use only when requested or authorized by the session's delegation policy."
         item.mode = "subagent"
-        item.permissions.push(
-          { action: "question", resource: "*", effect: "deny" },
-          { action: "subagent", resource: "*", effect: "deny" },
-        )
+        item.permissions.push({ action: "question", resource: "*", effect: "deny" })
       })
 
       editor.update(Agent.ID.make("explore"), (item) => {
         item.name = Agent.Name.make("Explore")
         item.description =
-          'Optional worker for delegated codebase exploration. Ordinary file and keyword searches belong to the primary agent. Use only when requested or authorized by the session policy. Specify thoroughness: "quick", "medium", or "very thorough".'
+          'Optional read-only worker for delegated codebase exploration. Broad searches when an answer means looking across many files, directories, or naming conventions and you only need the conclusion, not the file contents. It works from excerpts rather than whole files, so it finds code but doesn\'t review or audit it. Ordinary file and keyword searches belong to the primary agent; use only when requested or authorized by the session policy.'
         item.system = PROMPT_EXPLORE
         item.mode = "subagent"
         item.permissions.push(
@@ -92,6 +96,10 @@ export const Plugin = define({
           { action: "subagent", resource: "*", effect: "deny" },
           { action: "external_directory", resource: "*", effect: "allow" },
         )
+        // Only full Code Mode, where scripts reach files and the web through this same policy. Without it explore keeps
+        // its direct tools and no `execute`.
+        if (flags.current().full_codemode.enabled)
+          item.permissions.push({ action: "execute", resource: "*", effect: "allow" })
       })
 
       editor.update(Agent.ID.make("compaction"), (item) => {

@@ -164,6 +164,15 @@ function generatedClient(file: string) {
     "packages/client/src/promise/generated/",
     "packages/client/src/effect/generated/",
     "packages/client/src/effect/api/",
+    "packages/cli-rs/crates/api/src/generated/",
+    "packages/cli-rs/crates/api-types/src/types.rs",
+    "packages/cli-rs/crates/api-types/src/client.rs",
+    "packages/cli-rs/crates/local/src/generated/flags.rs",
+    "packages/cli-rs/crates/plugin/src/operations.json",
+    "packages/cli-rs/crates/plugin/src/client-samples.json",
+    "packages/cli-rs/crates/plugin/src/script/opencode-plugin.d.ts",
+    "packages/cli-rs/crates/plugin/src/pipe/compat.js",
+    "packages/cli-rs/crates/plugin/src/pipe/compat/",
   ].some((prefix) => file.startsWith(prefix))
 }
 
