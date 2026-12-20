@@ -6,7 +6,6 @@ import { google } from "@opencode/ai/providers/google"
 import { mistral } from "@opencode/ai/providers/mistral"
 import { openai } from "@opencode/ai/providers/openai"
 import { openaiCompatible } from "@opencode/ai/providers/openai-compatible"
-import { openaiCompatibleResponses } from "@opencode/ai/providers/openai-compatible-responses"
 import { xai } from "@opencode/ai/providers/xai"
 import { compileRequest } from "@opencode/ai/testing"
 import { ForkCyberHttp } from "@opencode/core/fork-cyber/http"
@@ -45,7 +44,9 @@ const models = [
   },
   {
     name: "OpenAI-compatible Responses",
-    model: openaiCompatibleResponses({ baseURL: "https://provider.test/v1", apiKey: false }).model("qwen-test"),
+    model: openaiCompatible({ baseURL: "https://provider.test/v1", apiKey: false }).model("qwen-test", {
+      api: "responses",
+    }),
   },
   { name: "xAI Responses", model: xai({ apiKey: false }).model("grok-test", { api: "responses" }) },
   { name: "xAI Chat", model: xai({ apiKey: false }).model("grok-test", { api: "chat-completions" }) },

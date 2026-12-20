@@ -70,9 +70,7 @@ jobs:
           # take about half of the typecheck time; every other package,
           # including ones upstream adds later, falls into the "rest" group.
           HEAVY: |-
-            @opencode/app
             @opencode/cli
-            @opencode/desktop
             @opencode/sdk
         run: |
           filters() { if [ -n "$1" ]; then sed 's/^/--filter=/' <<< "$1" | paste -sd' '; fi; }
@@ -109,7 +107,7 @@ jobs:
             write \
               "$(filters "$HEAVY")" \
               "$(sed 's/^/--filter=!/' <<< "$HEAVY" | paste -sd' ')" \
-              "--filter=@opencode/cli --filter=@opencode/tui --filter=@opencode/app" \
+              "--filter=@opencode/cli --filter=@opencode/tui" \
               true
             exit 0
           fi
