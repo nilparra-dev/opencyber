@@ -199,3 +199,173 @@ test("imported findings stay unverified and preserve the source-declared status 
     ),
   )
 })
+
+test("JSON, Markdown and HTML share one status and evidence projection for a mixed audit", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const owner = "ses_mixed"
+        const validation = {
+          task: "validation-task",
+          asset: "app.example.test",
+          method: "dynamic" as const,
+          identity: "peer account",
+          expected: "the peer request is denied",
+          observed: "the owner item is returned to the peer",
+          impact: "a peer identity reads another account's item",
+          controls: "the owner request succeeds and the anonymous request is denied",
+          reproduction: "repeat the recorded request as the peer account",
+          remediation: "check object ownership before returning the item",
+        }
+        const validator = { owner, session: "validator", agent: "cyber-validate" }
+        yield* store.coordination.run(validator, {
+          action: "create",
+          key: "validation-task",
+          asset: validation.asset,
+          phase: "cyber-validate",
+          procedure: "Reproduce the fixture claim with a healthy control",
+          hypothesis: "A peer identity reads another account's item",
+        })
+        yield* store.coordination.run(validator, { action: "claim", key: "validation-task", revision: 1 })
+        yield* store.start({
+          id: "validation-execution",
+          owner,
+          session: validator.session,
+          agent: validator.agent,
+          tool: "read",
+          input: {},
+        })
+        const output = (yield* store.finish(owner, "validation-execution", "completed", {
+          note: "fixture validation output",
+        }))[0]!.id
+        yield* store.coordination.run(validator, {
+          action: "complete",
+          key: "validation-task",
+          revision: 2,
+          outcome: "supported",
+          rationale: "The peer read the owner item and the healthy control denied it",
+          evidence: [output],
+        })
+        yield* store.start({
+          id: "shot-execution",
+          owner,
+          session: owner,
+          agent: "build",
+          tool: "browse_screenshot",
+          input: {},
+        })
+        const shot = (yield* store.artifact(owner, "shot-execution", "browser.screenshot", PNG_1X1, "image/png"))[0]!.id
+        yield* store.finish(owner, "shot-execution", "completed", { ok: true })
+        const findingInput = (id: string, title: string, status: "candidate" | "confirmed" | "discarded", rationale: string, evidence: readonly string[]) => ({
+          id,
+          revision: status === "confirmed" ? 1 : 0,
+          title,
+          status,
+          rationale,
+          evidence,
+          ...(status === "confirmed" ? { validation } : {}),
+        })
+        yield* store.finding(owner, findingInput("f-confirmed", "Confirmed", "candidate", "Confirmed rationale", [output]))
+        yield* store.advice.review(
+          owner,
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "f-confirmed",
+            revision: 1,
+            validation,
+            evidence: [output],
+            verdict: "support",
+            reasons: "Reproduced from the recorded output",
+            control: "The healthy control denied the peer identity",
+          },
+        )
+        yield* store.finding(owner, findingInput("f-confirmed", "Confirmed", "confirmed", "Confirmed rationale", [output]))
+        yield* store.finding(owner, findingInput("f-candidate", "Candidate", "candidate", "Candidate rationale", []))
+        yield* store.finding(owner, findingInput("f-discarded", "Discarded", "discarded", "", []))
+        const result = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: {
+            output_dir: path.join(tmp.path, "reports", "mixed-writeup"),
+            render_pdf: false,
+            finding_screenshots: [{ finding_id: "f-confirmed", artifact_id: shot }],
+            extra_findings: [
+              {
+                title: "Imported",
+                status: "confirmed",
+                rationale: "External report claim without local evidence",
+              },
+            ],
+          },
+        })
+        expect(result.summary).toEqual({
+          findings: 4,
+          by_status: { confirmed: 1, candidate: 1, discarded: 1, imported: 1 },
+          by_severity: { critical: 0, high: 0, medium: 0, low: 0, info: 4 },
+          evidence: { real_captures: 1, rendered_representations: 2 },
+        })
+        expect(result.findings_count).toBe(4)
+        expect(result.real_captures_count).toBe(1)
+        expect(result.rendered_evidence_count).toBe(2)
+        expect(result.findings_by_status).toEqual(result.summary.by_status)
+        expect(result.evidence_summary).toEqual(result.summary.evidence)
+        const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        const html = yield* Effect.promise(() => Bun.file(result.html).text())
+        for (const text of ["Confirmed", "Candidate", "Discarded", "Imported"]) {
+          expect(md).toContain(`| ${text} | 1 |`)
+          expect(html).toContain(`<tr><td>${text}</td><td>1</td></tr>`)
+        }
+        expect(md).toContain("| Real captures | 1 |")
+        expect(md).toContain("| Rendered evidence representations | 2 |")
+        expect(html).toContain("<tr><td>Real captures</td><td>1</td></tr>")
+        expect(html).toContain("<tr><td>Rendered evidence representations</td><td>2</td></tr>")
+      }),
+    ),
+  )
+})
+
+test("an empty audit reports consistent zero counts in JSON, Markdown and HTML", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const result = yield* ForkCyberWriteup.generate({
+          store,
+          owner: "ses_empty",
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: {
+            output_dir: path.join(tmp.path, "reports", "empty-writeup"),
+            render_pdf: false,
+          },
+        })
+        expect(result.summary).toEqual({
+          findings: 0,
+          by_status: { confirmed: 0, candidate: 0, discarded: 0, imported: 0 },
+          by_severity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+          evidence: { real_captures: 0, rendered_representations: 0 },
+        })
+        expect(result.findings_count).toBe(0)
+        expect(result.real_captures_count).toBe(0)
+        expect(result.rendered_evidence_count).toBe(0)
+        const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        const html = yield* Effect.promise(() => Bun.file(result.html).text())
+        expect(md).toContain("_No findings recorded._")
+        expect(md).toContain("| Imported | 0 |")
+        expect(md).toContain("| Rendered evidence representations | 0 |")
+        expect(html).toContain('<p class="muted">No findings recorded.</p>')
+        expect(html).toContain("<tr><td>Imported</td><td>0</td></tr>")
+        expect(html).toContain("<tr><td>Rendered evidence representations</td><td>0</td></tr>")
+      }),
+    ),
+  )
+})

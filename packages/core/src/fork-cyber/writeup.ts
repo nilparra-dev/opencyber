@@ -86,6 +86,16 @@ type VisualAsset = {
 
 type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
 
+type Summary = {
+  readonly findings: number
+  readonly by_status: Record<FindingStatus, number>
+  readonly by_severity: Record<Severity, number>
+  readonly evidence: {
+    readonly real_captures: number
+    readonly rendered_representations: number
+  }
+}
+
 type NormalizedFinding = {
   readonly id: string
   readonly code: string
@@ -399,15 +409,14 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     appendixIdx++
   }
 
+  const summary = summarize(normalized, appendixCaptures)
   const meta = {
     title: input.title?.trim() || "Security Assessment Writeup",
     target: input.target?.trim() || "Current engagement",
     author: input.author?.trim() || "OpenCyber",
     date: new Date().toISOString().slice(0, 10),
     owner,
-    executiveSummary:
-      input.executive_summary?.trim() ||
-      buildDefaultSummary(normalized),
+    executiveSummary: input.executive_summary?.trim() || buildDefaultSummary(summary),
   }
 
   const notes = storedNotes.toReversed().map((row) => ({
@@ -424,8 +433,8 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   const htmlPath = path.join(outputDir, "report.html")
   const pdfPath = path.join(outputDir, "report.pdf")
 
-  const markdown = renderMarkdown({ meta, findings: normalized, notes, limitations, appendixCaptures })
-  const html = renderHtml({ meta, findings: normalized, notes, limitations, appendixCaptures })
+  const markdown = renderMarkdown({ meta, summary, findings: normalized, notes, limitations, appendixCaptures })
+  const html = renderHtml({ meta, summary, findings: normalized, notes, limitations, appendixCaptures })
 
   yield* Effect.promise(() => Bun.write(markdownPath, markdown))
   yield* Effect.promise(() => Bun.write(htmlPath, html))
@@ -450,14 +459,12 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     pdf: renderedPdf,
     pdf_note: pdfNote,
     assets_dir: assetsDir,
-    findings_count: normalized.length,
-    real_captures_count:
-      normalized.reduce((acc, f) => acc + f.visuals.filter((v) => v.provenance === "real_capture").length, 0) +
-      appendixCaptures.length,
-    rendered_evidence_count: normalized.reduce(
-      (acc, f) => acc + f.visuals.filter((v) => v.provenance === "rendered_evidence").length,
-      0,
-    ),
+    summary,
+    findings_by_status: summary.by_status,
+    evidence_summary: summary.evidence,
+    findings_count: summary.findings,
+    real_captures_count: summary.evidence.real_captures,
+    rendered_evidence_count: summary.evidence.rendered_representations,
     findings: normalized.map((f) => ({
       code: f.code,
       title: f.title,
@@ -510,20 +517,39 @@ function normalizeSeverity(severity: string | undefined, cvss: number | undefine
   return "info"
 }
 
-function buildDefaultSummary(findings: readonly NormalizedFinding[]) {
-  if (findings.length === 0)
-    return "No vulnerability findings were recorded in this engagement. Review the observations and limitations sections for coverage details."
-  const counts = severityCounts(findings)
-  const parts = (["critical", "high", "medium", "low", "info"] as const)
-    .filter((sev) => counts[sev] > 0)
-    .map((sev) => `${counts[sev]} ${sev}`)
-  return `This assessment recorded ${findings.length} finding(s) (${parts.join(", ")}). Each finding below includes its verified impact, reproduction steps, visual proof, and recommended remediation.`
+const statusOrder: readonly FindingStatus[] = ["confirmed", "candidate", "discarded", "imported"]
+const statusLabels: Record<FindingStatus, string> = {
+  confirmed: "Confirmed",
+  candidate: "Candidate",
+  discarded: "Discarded",
+  imported: "Imported",
 }
 
-function severityCounts(findings: readonly NormalizedFinding[]): Record<Severity, number> {
-  const counts: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }
-  for (const finding of findings) counts[finding.severity]++
-  return counts
+function summarize(findings: readonly NormalizedFinding[], appendixCaptures: readonly VisualAsset[]): Summary {
+  const by_status: Record<FindingStatus, number> = { confirmed: 0, candidate: 0, discarded: 0, imported: 0 }
+  const by_severity: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }
+  const evidence = { real_captures: appendixCaptures.length, rendered_representations: 0 }
+  for (const finding of findings) {
+    by_status[finding.status]++
+    by_severity[finding.severity]++
+    for (const visual of finding.visuals) {
+      if (visual.provenance === "real_capture") evidence.real_captures++
+      else evidence.rendered_representations++
+    }
+  }
+  return { findings: findings.length, by_status, by_severity, evidence }
+}
+
+function buildDefaultSummary(summary: Summary) {
+  if (summary.findings === 0)
+    return "No vulnerability findings were recorded in this engagement. Review the observations and limitations sections for coverage details."
+  const parts = (["critical", "high", "medium", "low", "info"] as const)
+    .filter((sev) => summary.by_severity[sev] > 0)
+    .map((sev) => `${summary.by_severity[sev]} ${sev}`)
+  const counts = statusOrder
+    .filter((status) => summary.by_status[status] > 0)
+    .map((status) => `${summary.by_status[status]} ${status}`)
+  return `This assessment recorded ${summary.findings} finding(s) (${parts.join(", ")}; ${counts.join(", ")}). Each finding below includes its recorded status, evidence and recommended remediation; imported findings remain unverified by OpenCyber.`
 }
 
 function slugify(value: string) {
@@ -623,12 +649,13 @@ function renderMarkdown(data: {
     owner: string
     executiveSummary: string
   }
+  summary: Summary
   findings: readonly NormalizedFinding[]
   notes: readonly { seq: number; created: string; text: string }[]
   limitations: readonly string[]
   appendixCaptures: readonly VisualAsset[]
 }) {
-  const counts = severityCounts(data.findings)
+  const counts = data.summary.by_severity
   const lines: string[] = [
     `# ${data.meta.title}`,
     "",
@@ -652,6 +679,19 @@ function renderMarkdown(data: {
     `| Medium | ${counts.medium} |`,
     `| Low | ${counts.low} |`,
     `| Info | ${counts.info} |`,
+    "",
+    "### Findings by Status",
+    "",
+    "| Status | Count |",
+    "| --- | --- |",
+    ...statusOrder.map((status) => `| ${statusLabels[status]} | ${data.summary.by_status[status]} |`),
+    "",
+    "### Evidence Summary",
+    "",
+    "| Evidence type | Count |",
+    "| --- | --- |",
+    `| Real captures | ${data.summary.evidence.real_captures} |`,
+    `| Rendered evidence representations | ${data.summary.evidence.rendered_representations} |`,
     "",
     "## Findings Summary",
     "",
@@ -744,18 +784,24 @@ function renderHtml(data: {
     owner: string
     executiveSummary: string
   }
+  summary: Summary
   findings: readonly NormalizedFinding[]
   notes: readonly { seq: number; created: string; text: string }[]
   limitations: readonly string[]
   appendixCaptures: readonly VisualAsset[]
 }) {
-  const counts = severityCounts(data.findings)
+  const counts = data.summary.by_severity
   const kpiCards = (["critical", "high", "medium", "low", "info"] as const)
     .map((sev) => {
       const c = SEVERITY_COLOR[sev]
       return `<div class="kpi" style="background:${c.bg};border-color:${c.border};color:${c.fg}"><div class="kpi-num">${counts[sev]}</div><div class="kpi-label">${sev.toUpperCase()}</div></div>`
     })
     .join("")
+  const statusRows = statusOrder
+    .map((status) => `<tr><td>${statusLabels[status]}</td><td>${data.summary.by_status[status]}</td></tr>`)
+    .join("")
+  const evidenceRows = `<tr><td>Real captures</td><td>${data.summary.evidence.real_captures}</td></tr>
+    <tr><td>Rendered evidence representations</td><td>${data.summary.evidence.rendered_representations}</td></tr>`
 
   const summaryRows = data.findings
     .map((f) => {
@@ -936,6 +982,10 @@ function renderHtml(data: {
         ? '<p class="muted">No findings recorded.</p>'
         : `<table><thead><tr><th>ID</th><th>Title</th><th>Severity</th><th>Status</th><th>CVSS</th><th>Asset</th></tr></thead><tbody>${summaryRows}</tbody></table>`
     }
+    <h3>Findings by Status</h3>
+    <table><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>${statusRows}</tbody></table>
+    <h3>Evidence Summary</h3>
+    <table><thead><tr><th>Evidence type</th><th>Count</th></tr></thead><tbody>${evidenceRows}</tbody></table>
   </section>
 
   <section>

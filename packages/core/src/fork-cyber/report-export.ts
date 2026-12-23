@@ -25,11 +25,28 @@ function table(header: string[], body: string[][]) {
   ].join("\n")
 }
 
+const statusOrder = ["confirmed", "candidate", "discarded", "imported"] as const
+const statusLabels: Record<(typeof statusOrder)[number], string> = {
+  confirmed: "Confirmed",
+  candidate: "Candidate",
+  discarded: "Discarded",
+  imported: "Imported",
+}
+
 // The report projection already owns counts and limitations. This formatter only changes the shape.
 export function markdown(report: Row) {
   const tasks = rows(report.tasks).map((row) => [text(row.status), String(number(row.count))])
-  const findings = rows(report.findings).map((row) => [text(row.status), String(number(row.count))])
+  const summary = report.summary && typeof report.summary === "object" ? (report.summary as Row) : undefined
+  const summaryStatus =
+    summary?.by_status && typeof summary.by_status === "object" ? (summary.by_status as Record<string, unknown>) : undefined
+  const storedStatus = new Map(rows(report.findings).map((row) => [text(row.status), number(row.count)]))
+  const findings = statusOrder.map((status) => [
+    statusLabels[status],
+    String(summaryStatus ? number(summaryStatus[status]) : (storedStatus.get(status) ?? 0)),
+  ])
   const severity = rows(report.findings_by_severity).map((row) => [text(row.severity), String(number(row.count))])
+  const evidence =
+    summary?.evidence && typeof summary.evidence === "object" ? (summary.evidence as Row) : undefined
   const coverage = report.coverage && typeof report.coverage === "object" ? (report.coverage as Row) : {}
   const coverageItems = rows(coverage.items).map((row) => [
     text(row.asset),
@@ -89,6 +106,20 @@ export function markdown(report: Row) {
     "",
     table(["Severity", "Count"], severity),
     "",
+    ...(evidence
+      ? [
+          "## Evidence by provenance",
+          "",
+          table(
+            ["Evidence type", "Count"],
+            [
+              ["Real captures", String(number(evidence.real_captures))],
+              ["Rendered evidence representations", String(number(evidence.rendered_representations))],
+            ],
+          ),
+          "",
+        ]
+      : []),
     "## Tasks by status",
     "",
     table(["Status", "Count"], tasks),
