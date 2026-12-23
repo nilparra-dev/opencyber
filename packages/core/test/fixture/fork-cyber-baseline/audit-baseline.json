@@ -1,0 +1,678 @@
+{
+  "format": "opencyber-audit-baseline-v1",
+  "recorded_at": "2026-12-23T23:44:38.921Z",
+  "versions": {
+    "opencode": "2.6.5",
+    "core": "2.6.5",
+    "schema": 19,
+    "archive_format": "opencyber-archive-v2"
+  },
+  "schema": {
+    "user_version": 19,
+    "table_count": 40,
+    "column_count": 277,
+    "definition_bytes": 12282,
+    "tables": [
+      {
+        "name": "artifact",
+        "columns": 8,
+        "definition_bytes": 302
+      },
+      {
+        "name": "coverage_unknown",
+        "columns": 10,
+        "definition_bytes": 622
+      },
+      {
+        "name": "cyber_credential_lease",
+        "columns": 9,
+        "definition_bytes": 309
+      },
+      {
+        "name": "cyber_decision",
+        "columns": 11,
+        "definition_bytes": 334
+      },
+      {
+        "name": "cyber_task",
+        "columns": 14,
+        "definition_bytes": 437
+      },
+      {
+        "name": "cyber_task_evidence",
+        "columns": 3,
+        "definition_bytes": 280
+      },
+      {
+        "name": "cyber_task_execution",
+        "columns": 3,
+        "definition_bytes": 279
+      },
+      {
+        "name": "cyber_task_retry",
+        "columns": 7,
+        "definition_bytes": 444
+      },
+      {
+        "name": "engagement",
+        "columns": 3,
+        "definition_bytes": 106
+      },
+      {
+        "name": "engagement_approval",
+        "columns": 6,
+        "definition_bytes": 226
+      },
+      {
+        "name": "engagement_credential",
+        "columns": 8,
+        "definition_bytes": 309
+      },
+      {
+        "name": "execution",
+        "columns": 9,
+        "definition_bytes": 320
+      },
+      {
+        "name": "finding",
+        "columns": 7,
+        "definition_bytes": 280
+      },
+      {
+        "name": "finding_chain",
+        "columns": 5,
+        "definition_bytes": 186
+      },
+      {
+        "name": "finding_chain_link",
+        "columns": 7,
+        "definition_bytes": 492
+      },
+      {
+        "name": "finding_condition",
+        "columns": 4,
+        "definition_bytes": 307
+      },
+      {
+        "name": "finding_evidence",
+        "columns": 3,
+        "definition_bytes": 282
+      },
+      {
+        "name": "finding_metadata",
+        "columns": 10,
+        "definition_bytes": 314
+      },
+      {
+        "name": "finding_retest",
+        "columns": 4,
+        "definition_bytes": 174
+      },
+      {
+        "name": "finding_review",
+        "columns": 10,
+        "definition_bytes": 507
+      },
+      {
+        "name": "finding_validation",
+        "columns": 3,
+        "definition_bytes": 204
+      },
+      {
+        "name": "finding_variant",
+        "columns": 6,
+        "definition_bytes": 370
+      },
+      {
+        "name": "harness_attempt",
+        "columns": 10,
+        "definition_bytes": 314
+      },
+      {
+        "name": "harness_request",
+        "columns": 2,
+        "definition_bytes": 77
+      },
+      {
+        "name": "http_budget",
+        "columns": 2,
+        "definition_bytes": 72
+      },
+      {
+        "name": "interact_callback",
+        "columns": 9,
+        "definition_bytes": 577
+      },
+      {
+        "name": "interact_token",
+        "columns": 5,
+        "definition_bytes": 280
+      },
+      {
+        "name": "legacy_tombstone",
+        "columns": 1,
+        "definition_bytes": 54
+      },
+      {
+        "name": "network_budget",
+        "columns": 2,
+        "definition_bytes": 85
+      },
+      {
+        "name": "note",
+        "columns": 5,
+        "definition_bytes": 188
+      },
+      {
+        "name": "obligation",
+        "columns": 16,
+        "definition_bytes": 623
+      },
+      {
+        "name": "obligation_input",
+        "columns": 3,
+        "definition_bytes": 298
+      },
+      {
+        "name": "rule_pack",
+        "columns": 7,
+        "definition_bytes": 247
+      },
+      {
+        "name": "surface_asset",
+        "columns": 10,
+        "definition_bytes": 350
+      },
+      {
+        "name": "surface_edge",
+        "columns": 6,
+        "definition_bytes": 392
+      },
+      {
+        "name": "surface_gap",
+        "columns": 8,
+        "definition_bytes": 237
+      },
+      {
+        "name": "surface_ingest",
+        "columns": 9,
+        "definition_bytes": 272
+      },
+      {
+        "name": "surface_input",
+        "columns": 16,
+        "definition_bytes": 583
+      },
+      {
+        "name": "validation_approval",
+        "columns": 7,
+        "definition_bytes": 248
+      },
+      {
+        "name": "web_session",
+        "columns": 9,
+        "definition_bytes": 301
+      }
+    ]
+  },
+  "catalog": {
+    "mode": "assessment",
+    "tool_count": 46,
+    "roles": [
+      {
+        "role": "build",
+        "count": 46,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_browser",
+          "cyber_capabilities",
+          "cyber_chain",
+          "cyber_cloud",
+          "cyber_code_review",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_critic",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_host",
+          "cyber_interact",
+          "cyber_local_validation",
+          "cyber_obligations",
+          "cyber_proxy",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_variants",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "finding_retest",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_replay",
+          "http_request",
+          "http_sequence",
+          "kali_environment",
+          "kali_run",
+          "notes",
+          "read",
+          "subagent"
+        ]
+      },
+      {
+        "role": "cyber-code-review",
+        "count": 22,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_binary",
+          "cyber_capabilities",
+          "cyber_code_review",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_directory",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_report",
+          "cyber_supply_chain",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "engagement",
+          "evidence",
+          "execute",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-enum",
+        "count": 32,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_capabilities",
+          "cyber_cloud",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_host",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_request",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-exploit-net",
+        "count": 34,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_capabilities",
+          "cyber_cloud",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_request",
+          "kali_environment",
+          "kali_run",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-exploit-web",
+        "count": 36,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_browser",
+          "cyber_capabilities",
+          "cyber_cloud",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_proxy",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "finding_retest",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_replay",
+          "http_request",
+          "http_sequence",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-free",
+        "count": 46,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_browser",
+          "cyber_capabilities",
+          "cyber_chain",
+          "cyber_cloud",
+          "cyber_code_review",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_critic",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_host",
+          "cyber_interact",
+          "cyber_local_validation",
+          "cyber_obligations",
+          "cyber_proxy",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_variants",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "finding_retest",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_replay",
+          "http_request",
+          "http_sequence",
+          "kali_environment",
+          "kali_run",
+          "notes",
+          "read",
+          "subagent"
+        ]
+      },
+      {
+        "role": "cyber-postex",
+        "count": 0,
+        "tools": []
+      },
+      {
+        "role": "cyber-recon",
+        "count": 31,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_capabilities",
+          "cyber_cloud",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_request",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-report",
+        "count": 18,
+        "tools": [
+          "cyber_capabilities",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_interact",
+          "cyber_obligations",
+          "cyber_report",
+          "cyber_supply_chain",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "engagement",
+          "evidence",
+          "execute",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "notes",
+          "read"
+        ]
+      },
+      {
+        "role": "cyber-validate",
+        "count": 44,
+        "tools": [
+          "cyber_artifacts",
+          "cyber_authz",
+          "cyber_binary",
+          "cyber_browser",
+          "cyber_capabilities",
+          "cyber_chain",
+          "cyber_cloud",
+          "cyber_code_review",
+          "cyber_container",
+          "cyber_coverage",
+          "cyber_credentials",
+          "cyber_database",
+          "cyber_directory",
+          "cyber_discover",
+          "cyber_fuzz",
+          "cyber_host",
+          "cyber_interact",
+          "cyber_local_validation",
+          "cyber_obligations",
+          "cyber_proxy",
+          "cyber_report",
+          "cyber_services",
+          "cyber_supply_chain",
+          "cyber_surface",
+          "cyber_surface_map",
+          "cyber_tasks",
+          "cyber_variants",
+          "cyber_web_test",
+          "engagement",
+          "evidence",
+          "execute",
+          "finding_retest",
+          "findings",
+          "glob",
+          "grep",
+          "http_compare",
+          "http_discover",
+          "http_replay",
+          "http_request",
+          "http_sequence",
+          "kali_environment",
+          "kali_run",
+          "notes",
+          "read"
+        ]
+      }
+    ]
+  },
+  "audits": [
+    {
+      "id": "ses_baseline_audit_a",
+      "counts": {
+        "executions": 2,
+        "artifacts": 4,
+        "notes": 1,
+        "tasks": 1,
+        "findings_by_status": {
+          "confirmed": 1,
+          "candidate": 0,
+          "discarded": 1,
+          "imported": 0
+        },
+        "findings": 2,
+        "validations": 1,
+        "reviews": 1,
+        "evidence_links": 1,
+        "decisions": 0,
+        "approvals": 1,
+        "incomplete_captures": 0
+      }
+    },
+    {
+      "id": "ses_baseline_audit_b",
+      "counts": {
+        "executions": 1,
+        "artifacts": 2,
+        "notes": 1,
+        "tasks": 0,
+        "findings_by_status": {
+          "confirmed": 0,
+          "candidate": 1,
+          "discarded": 0,
+          "imported": 0
+        },
+        "findings": 1,
+        "validations": 0,
+        "reviews": 0,
+        "evidence_links": 0,
+        "decisions": 0,
+        "approvals": 1,
+        "incomplete_captures": 1
+      }
+    }
+  ],
+  "counts": {
+    "executions": 3,
+    "artifacts": 6,
+    "notes": 2,
+    "tasks": 1,
+    "findings_by_status": {
+      "confirmed": 1,
+      "candidate": 1,
+      "discarded": 1,
+      "imported": 0
+    },
+    "findings": 3,
+    "validations": 1,
+    "reviews": 1,
+    "evidence_links": 1,
+    "decisions": 0,
+    "approvals": 2,
+    "incomplete_captures": 1
+  },
+  "duration_ms": 294,
+  "restart": {
+    "reopened": true,
+    "counts_match": true,
+    "archive_format": "opencyber-archive-v2",
+    "archives": [
+      {
+        "owner": "ses_baseline_audit_a",
+        "findings": 2,
+        "artifacts": 4,
+        "notes": 1
+      },
+      {
+        "owner": "ses_baseline_audit_b",
+        "findings": 1,
+        "artifacts": 2,
+        "notes": 1
+      }
+    ],
+    "duration_ms": 12
+  }
+}
