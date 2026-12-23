@@ -139,3 +139,63 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
     ),
   )
 })
+
+test("imported findings stay unverified and preserve the source-declared status as metadata", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const result = yield* ForkCyberWriteup.generate({
+          store,
+          owner: "ses_imported",
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: {
+            output_dir: path.join(tmp.path, "reports", "imported-writeup"),
+            render_pdf: false,
+            extra_findings: [
+              { title: "Only a title from an external report" },
+              {
+                title: "Source calls this confirmed without local evidence",
+                status: "confirmed",
+                rationale: "Copied from an external report.",
+              },
+            ],
+          },
+        })
+
+        expect(result.findings).toHaveLength(2)
+        expect(result.findings[0]).toMatchObject({
+          code: "F-001",
+          title: "Only a title from an external report",
+          severity: "info",
+          status: "imported",
+          imported: true,
+        })
+        expect(result.findings[0]?.source_status).toBeUndefined()
+        expect(result.findings[1]).toMatchObject({
+          code: "F-002",
+          title: "Source calls this confirmed without local evidence",
+          severity: "info",
+          status: "imported",
+          imported: true,
+          source_status: "confirmed",
+        })
+        expect(result.findings[1]?.visuals).toEqual([
+          { file: expect.any(String), provenance: "rendered_evidence" },
+        ])
+        expect(result.findings.some((finding) => finding.status === "confirmed")).toBe(false)
+        const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        const html = yield* Effect.promise(() => Bun.file(result.html).text())
+        expect(md).toContain("- **Status:** imported")
+        expect(md).toContain("source declared confirmed; not independently verified by OpenCyber")
+        expect(md).not.toContain("- **Status:** confirmed")
+        expect(html).toContain("<span class=\"meta-pill\">imported</span>")
+        expect(html).toContain("<span class=\"meta-pill\">source: confirmed</span>")
+      }),
+    ),
+  )
+})

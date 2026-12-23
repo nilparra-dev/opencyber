@@ -84,11 +84,16 @@ type VisualAsset = {
   readonly dataUri: string
 }
 
+type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
+
 type NormalizedFinding = {
   readonly id: string
   readonly code: string
   readonly title: string
-  readonly status: "confirmed" | "candidate" | "discarded"
+  readonly status: FindingStatus
+  /** Imported findings are never confirmed by OpenCyber; the source's declared state stays metadata. */
+  readonly imported: boolean
+  readonly sourceStatus?: "confirmed" | "candidate" | "discarded"
   readonly severity: Severity
   readonly cvssScore?: number
   readonly cvssVector?: string
@@ -291,6 +296,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       code,
       title: item.title,
       status: item.status,
+      imported: false,
       severity,
       cvssScore: item.cvss_score ?? undefined,
       cvssVector: item.cvss ?? undefined,
@@ -353,7 +359,9 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       id: extra.id ?? code,
       code,
       title: extra.title,
-      status: extra.status ?? "confirmed",
+      status: "imported",
+      imported: true,
+      ...(extra.status === undefined ? {} : { sourceStatus: extra.status }),
       severity: normalizeSeverity(extra.severity, extra.cvss_score),
       cvssScore: extra.cvss_score,
       cvssVector: extra.cvss_vector,
@@ -455,6 +463,8 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       title: f.title,
       severity: f.severity,
       status: f.status,
+      imported: f.imported,
+      ...(f.sourceStatus === undefined ? {} : { source_status: f.sourceStatus }),
       visuals: f.visuals.map((v) => ({ file: v.file, provenance: v.provenance })),
     })),
   }
@@ -666,7 +676,9 @@ function renderMarkdown(data: {
     lines.push(
       `- **Severity:** ${f.severity.toUpperCase()}${f.cvssScore !== undefined ? ` (CVSS ${f.cvssScore.toFixed(1)}${f.cvssVector ? ` · \`${f.cvssVector}\`` : ""})` : ""}`,
     )
-    lines.push(`- **Status:** ${f.status}`)
+    lines.push(
+      `- **Status:** ${f.status}${f.sourceStatus ? ` (source declared ${f.sourceStatus}; not independently verified by OpenCyber)` : ""}`,
+    )
     if (f.cwe) lines.push(`- **CWE:** ${f.cwe}`)
     if (f.asset) lines.push(`- **Asset:** \`${f.asset}\``)
     lines.push("")
@@ -795,6 +807,7 @@ function renderHtml(data: {
             ${f.cvssScore !== undefined ? `<span class="meta-pill">CVSS ${f.cvssScore.toFixed(1)}</span>` : ""}
             ${f.cwe ? `<span class="meta-pill">${escapeHtml(f.cwe)}</span>` : ""}
             <span class="meta-pill">${escapeHtml(f.status)}</span>
+            ${f.sourceStatus ? `<span class="meta-pill">source: ${escapeHtml(f.sourceStatus)}</span>` : ""}
           </div>
         </header>
         <div class="finding-meta">
