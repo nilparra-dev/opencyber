@@ -26,6 +26,8 @@ bun script/fork-cyber-profile.ts --free C:/labs/free -- opencyber run --standalo
 connects to a background server that is still running the hardened assessment policy. OpenCyber exposes only
 `assessment` and `free`: retired `--dev`, `--development`, `--review` flags and retired mode values stop startup with
 guidance instead of being converted. Use the official `opencode` binary for ordinary coding-agent behavior.
+Before opening or resuming work the client verifies the server's effective mode and stops with instructions when it
+differs from the requested mode.
 
 ## Return to assessment
 

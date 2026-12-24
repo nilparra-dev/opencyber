@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createMemo, Show } from "solid-js"
 import { useTerminalDimensions } from "../../util/terminal-dimensions"
+import { useTuiApp } from "../../context/runtime" // fork: show the verified server mode (F-044).
 import { FilePath } from "../../ui/file-path"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { usePromptMove } from "../../component/prompt/move"
@@ -76,6 +77,7 @@ export function SidebarOnboarding(props: { context: Plugin.Context; sessionID: s
 
 function SidebarFooter(props: { context: Plugin.Context; sessionID: string }) {
   const session = createMemo(() => props.context.data.session.get(props.sessionID))
+  const app = useTuiApp() // fork: display the verified server mode while resuming a session (F-044).
   const move = usePromptMove({
     projectID: () => session()?.projectID,
     sessionID: () => props.sessionID,
@@ -93,6 +95,11 @@ function SidebarFooter(props: { context: Plugin.Context; sessionID: string }) {
   return (
     <box gap={1}>
       <SidebarOnboarding context={props.context} sessionID={props.sessionID} />
+      <Show when={app.cyberMode}>
+        <box id="sidebar.footer.cyber-mode">
+          <text fg={props.context.theme.text.muted}>OpenCyber mode: {app.cyberMode}</text>
+        </box>
+      </Show>
       <Show when={directory()}>
         {(value) => (
           <box

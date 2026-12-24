@@ -9,6 +9,8 @@ export type TuiApp = Readonly<{
   name: string
   version: string
   channel: string
+  /** The verified OpenCyber server mode, absent on ordinary OpenCode channels. */
+  cyberMode?: string // fork: display the active mode on home and session screens (F-044).
   /** The current release's highlights, embedded only in stable release builds. */
   highlights?: ReadonlyArray<TuiHighlight>
 }>

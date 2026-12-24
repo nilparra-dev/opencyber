@@ -2,6 +2,7 @@ import { hostname } from "node:os"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
+import { ForkCyberPolicy } from "@opencode/core/fork-cyber/policy"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { ForbiddenError, UnauthorizedError } from "@opencode/protocol/errors"
 import { Api } from "../api"
@@ -24,7 +25,7 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
       .handle("server.info", () =>
         Effect.gen(function* () {
           const info = yield* ServerInfo.Service
-          return {
+          const body = {
             version: info.app.version ?? "unknown",
             pid: process.pid ?? 0,
             hostname: hostname() || undefined,
@@ -32,6 +33,10 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
             paths: info.paths,
             capabilities: { persistentPty: PersistentPty.available },
           }
+          // fork: report the effective OpenCyber mode header so clients can verify it before acting (F-044).
+          return HttpServerResponse.jsonUnsafe(body, {
+            headers: { "x-opencyber-mode": ForkCyberPolicy.selected() },
+          })
         }),
       )
       .handle("server.pair", () => allowed.pipe(Effect.andThen(pairing.issue())))

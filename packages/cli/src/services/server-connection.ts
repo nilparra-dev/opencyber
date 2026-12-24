@@ -7,6 +7,8 @@ import { Env } from "../env"
 import { ServiceConfig } from "./service-config"
 import { start } from "./standalone"
 import { errorMessage } from "../util/error"
+// fork: verify the server's effective OpenCyber mode before acting on an audit (F-044).
+import { ForkCyberConnection } from "../fork-cyber-connection"
 
 export type Args = {
   readonly server?: string
@@ -22,6 +24,9 @@ export type Resolved = {
   readonly service?: ReturnType<typeof managedService>
   /** A private server started for this command alone. */
   readonly standalone?: boolean
+  /** Verified server OpenCyber mode when the process requested one. */
+  // fork: expose the verified mode to the TUI header/footer (F-044).
+  readonly cyberMode?: string
 }
 
 export const resolve = Effect.fn("cli.server-connection.resolve")(function* (args: Args = {}) {
@@ -46,33 +51,44 @@ export const resolve = Effect.fn("cli.server-connection.resolve")(function* (arg
       process.stderr.write(
         `Warning: Server at ${endpoint.url} has version ${health.version}; this client is ${OPENCODE_VERSION}. Continuing anyway.\n`,
       )
-    return { endpoint } satisfies Resolved
+    return yield* verifyMode({ endpoint, service: undefined })
   }
   if (standalone || (yield* ServiceConfig.read()).disabled === true) {
-    return { endpoint: yield* start(), standalone: true } satisfies Resolved
+    return yield* verifyMode({ endpoint: yield* start(), standalone: true, service: undefined })
   }
 
   const mismatch = args.mismatch ?? "ignore"
   const options = yield* ServiceConfig.options({ checkVersion: mismatch !== "ignore" })
   if (args.autostart === false) {
     const endpoint = yield* Service.discover({ ...options, version: undefined })
-    if (!endpoint) return { endpoint: yield* start(), standalone: true } satisfies Resolved
-    return { endpoint, service: managedService(options) } satisfies Resolved
+    if (!endpoint)
+      return yield* verifyMode({ endpoint: yield* start(), standalone: true, service: undefined })
+    return yield* verifyMode({ endpoint, service: managedService(options) })
   }
-  return {
+  return yield* verifyMode({
     endpoint: yield* resolveManaged({ ...options, onStart: args.onStart }, mismatch),
     service: managedService(options),
-  } satisfies Resolved
+  })
 })
+
+// fork: every path that reaches a server verifies its effective mode before returning an endpoint (F-044).
+function verifyMode<A extends Resolved>(resolved: A) {
+  return ForkCyberConnection.verify(resolved.endpoint).pipe(
+    Effect.map((cyberMode) => ({ ...resolved, cyberMode } satisfies Resolved & { cyberMode: string | undefined })),
+  )
+}
 
 function managedService(options: EnsureOptions) {
   const reconnectOptions = { ...options, version: undefined }
   return {
-    reconnect: () => Service.ensure(reconnectOptions),
+    reconnect: () =>
+      Service.ensure(reconnectOptions).pipe(
+        Effect.tap((endpoint) => ForkCyberConnection.verify(endpoint)),
+      ),
     restart: () =>
       Effect.gen(function* () {
         yield* Service.stop({ file: options.file, pty: "handoff" })
-        yield* Service.ensure(reconnectOptions)
+        yield* ForkCyberConnection.verify(yield* Service.ensure(reconnectOptions))
       }),
   }
 }
