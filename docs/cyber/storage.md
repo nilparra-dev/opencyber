@@ -6,6 +6,23 @@ The built-in cyber plugin stores its archive at `~/.local/share/opencyber/opency
 
 An engagement archive belongs to a top-level Session ID. Descendants share it; unrelated sessions cannot retrieve or reference its artifacts through the cyber tools. This is tool-level separation within a local application, not an OS sandbox: an agent with unrestricted shell or file access can access the same user's files. The default install is already independent of the official `opencode` state; the optional launcher below adds a separate on-disk profile for engagements.
 
+## Audit workspaces
+
+Every top-level Session owns a stable editable workspace at
+`<data>/opencyber/workspaces/<session-id>/` (inside a profile:
+`<profile>/data/opencode/opencyber/workspaces/<session-id>/`), with prepared `notes/`, `research/`, `reports/` and
+`tmp/` directories. Child sessions share their primary session's workspace across restarts; custom session IDs are
+escaped before becoming directory names. The paths appear in the initial context, after compaction, and in
+`cyber_capabilities.workspace`.
+
+In assessment mode, authorized agents can use the existing `write`, `edit` and `patch` tools inside their own audit
+workspace without external-directory approval, and `cyber_report` format `writeup` defaults to
+`reports/writeup-<timestamp>` inside that workspace. Read-only phase roles remain denied by their role permissions;
+the primary build agent is authorized by default. Another audit's workspace, the evidence database and unrelated
+paths remain outside the hardened scope. Raw evidence originals stay in `evidence.sqlite` outside the editable
+directories and are read through `evidence`; the workspace is for drafts, notes, research and report exports, not
+for canonical evidence. Free mode remains unrestricted and can write elsewhere under the operator's permissions.
+
 ## Records and guarantees
 
 - Engagement manifests use revisions and conditional updates. Concurrent patches cannot silently overwrite each other; a conflict requires a fresh read. Project JSONC stays live until an explicit session override is written.

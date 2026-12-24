@@ -237,7 +237,10 @@ export const Plugin = {
       if (miss.requested.environment.id !== environment.id) return []
       if (FSUtil.contains(root, miss.requested.absolute) || !FSUtil.contains(dirname(root), miss.requested.absolute))
         return []
-      const target = yield* access.resolve({ path: join(root, relative(dirname(root), miss.requested.absolute)) })
+      const target = yield* access.resolve({
+        path: join(root, relative(dirname(root), miss.requested.absolute)),
+        sessionID: miss.context.sessionID,
+      })
       if (!(yield* Environment.exists(target.environment.files, target.absolute))) return []
       const readable = yield* permission.allows({
         action: "read",

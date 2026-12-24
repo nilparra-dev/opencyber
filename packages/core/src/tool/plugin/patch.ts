@@ -10,6 +10,7 @@ import { toolFailure } from "../runtime.js"
 import { Environment } from "../../environment/index.js"
 import { Formatter } from "../../formatter.js"
 import { FileMutation } from "../../file-mutation.js"
+// fork: pass the session's audit workspace identity when resolving patch targets (F-045).
 import { FileAccess } from "../../file-access.js"
 import { Patch } from "@opencode/util/patch"
 import { Permission } from "../../permission.js"
@@ -101,7 +102,7 @@ export const Plugin = {
               const prepared: Prepared[] = []
               const updates = new Map<string, { target: FileAccess.Target; content: string | null }>()
               const resolveTarget = Effect.fnUntraced(function* (value: string) {
-                const target = yield* access.resolve({ path: value, kind: "file" })
+                const target = yield* access.resolve({ path: value, kind: "file", sessionID: context.sessionID })
                 if (!target.externalDirectory) return target
                 yield* access.authorizeExternal([target], context, {
                   filepath: target.absolute,

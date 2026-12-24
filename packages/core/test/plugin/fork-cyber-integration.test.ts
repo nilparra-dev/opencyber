@@ -1,6 +1,7 @@
 import { expect, setDefaultTimeout } from "bun:test"
 import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import http from "node:http"
+import { stat } from "node:fs/promises"
 import path from "path"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
@@ -17,6 +18,7 @@ import { ForkCyberCoordination } from "@opencode/core/fork-cyber/coordination"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import { ForkCyberWorkspace } from "@opencode/core/fork-cyber/workspace"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { Permission } from "@opencode/core/permission"
@@ -168,6 +170,83 @@ it.live("stores the chosen delegation mode and applies it to context, compaction
       yield* sessions.command({ sessionID: env.root.id, command: "subagents", text: "manual" })
       expect(yield* context(env.root.id)).toContain("Delegation is on demand")
       expect((yield* sessions.get(env.root.id)).metadata?.operator).toBe("fixture")
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("assessment assigns each audit a stable editable workspace and keeps originals in evidence.sqlite", () =>
+  Effect.gen(function* () {
+    const previous = process.env.OPENCYBER_MODE
+    process.env.OPENCYBER_MODE = "assessment"
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (previous === undefined) delete process.env.OPENCYBER_MODE
+        else process.env.OPENCYBER_MODE = previous
+      }),
+    )
+    const env = yield* project
+    const global = yield* Global.Service
+    const sessions = yield* Session.Service
+    const other = yield* sessions.create({ location: { directory: AbsolutePath.make(env.directory) } })
+    const workspace = ForkCyberWorkspace.paths(global.data, env.root.id)
+    const otherWorkspace = ForkCyberWorkspace.paths(global.data, other.id)
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      for (const kind of ["context", "compaction"] as const) {
+        const instructions = yield* context(env.root.id, kind)
+        expect(instructions).toContain("Audit workspace")
+        expect(instructions).toContain(workspace.root)
+      }
+      expect(yield* context(env.child.id)).toContain(workspace.root)
+      for (const directory of [
+        workspace.root,
+        workspace.notes,
+        workspace.research,
+        workspace.reports,
+        workspace.tmp,
+      ]) {
+        expect((yield* Effect.promise(() => stat(directory))).isDirectory()).toBe(true)
+      }
+      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      expect(capabilities.workspace).toEqual(workspace)
+
+      const draft = path.join(workspace.notes, "draft.md")
+      expect(yield* call(env.root.id, "write", { path: draft, content: "# Draft\n" })).toContain(
+        draft.replaceAll("\\", "/"),
+      )
+      expect(yield* Effect.promise(() => Bun.file(draft).text())).toBe("# Draft\n")
+      expect(yield* call(env.root.id, "edit", { path: draft, oldString: "Draft", newString: "Updated" })).toContain(
+        "Edited",
+      )
+      expect(yield* Effect.promise(() => Bun.file(draft).text())).toBe("# Updated\n")
+      expect(yield* call(env.root.id, "read", { path: draft })).toContain("Updated")
+
+      const childNote = path.join(workspace.research, "child.txt")
+      yield* call(env.child.id, "write", { path: childNote, content: "child note\n" })
+      expect(yield* Effect.promise(() => Bun.file(childNote).text())).toBe("child note\n")
+      const permission = yield* Permission.Service
+      expect(yield* permission.forSession(env.root.id)).toEqual([])
+
+      const escapePath = path.join(otherWorkspace.notes, "escape.md")
+      const escape = yield* call(env.root.id, "write", { path: escapePath, content: "no" }).pipe(Effect.exit)
+      expect(Exit.isFailure(escape)).toBe(true)
+      expect(yield* Effect.promise(() => Bun.file(escapePath).exists())).toBe(false)
+
+      const evidenceFile = path.join(global.data, "opencyber", "evidence.sqlite")
+      expect(ForkCyberWorkspace.contains(workspace.root, evidenceFile)).toBe(false)
+      const tamper = yield* call(env.root.id, "write", { path: evidenceFile, content: "no" }).pipe(Effect.exit)
+      expect(Exit.isFailure(tamper)).toBe(true)
+
+      const report = JSON.parse(
+        yield* call(env.root.id, "cyber_report", {
+          format: "writeup",
+          writeup: { title: "Workspace fixture", render_pdf: false },
+        }),
+      )
+      expect(report.output_dir).toStartWith(path.join(workspace.reports, "writeup-"))
+      expect(ForkCyberWorkspace.contains(workspace.reports, report.output_dir)).toBe(true)
+      expect(yield* Effect.promise(() => Bun.file(report.markdown).exists())).toBe(true)
     }).pipe(env.provide)
   }),
 )

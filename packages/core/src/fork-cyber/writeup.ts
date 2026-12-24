@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url"
 import { ForkCyberFindings } from "./findings.js"
 import { ForkCyberRedaction } from "./redaction.js"
 import type { ForkCyberStore } from "./store.js"
+import { ForkCyberWorkspace } from "./workspace.js"
 
 const decodeStringArray = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
 const decodeValidation = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.Validation))
@@ -143,13 +144,14 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   store: Store
   owner: string
   directory: string
+  workspace?: string
   configDir: string
   cyberMode: string
   report: Record<string, unknown>
   input: Input
 }) {
-  const { store, owner, directory, configDir, cyberMode, report, input } = params
-  const outputDir = resolveOutputDir(directory, input.output_dir, cyberMode)
+  const { store, owner, directory, workspace, configDir, cyberMode, report, input } = params
+  const outputDir = resolveOutputDir(directory, input.output_dir, cyberMode, workspace)
   const assetsDir = path.join(outputDir, "assets")
   yield* Effect.promise(() => mkdir(assetsDir, { recursive: true }))
 
@@ -197,7 +199,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       }
     }
     if (ref.path) {
-      const resolved = resolveLocalPath(directory, ref.path, cyberMode)
+      const resolved = resolveLocalPath(directory, ref.path, cyberMode, workspace)
       if (!resolved || !existsSync(resolved)) return undefined
       const bytes = new Uint8Array(yield* Effect.promise(() => Bun.file(resolved).arrayBuffer()))
       if (bytes.byteLength === 0 || bytes.byteLength > 12 * 1024 * 1024) return undefined
@@ -477,26 +479,32 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   }
 })
 
-function resolveOutputDir(directory: string, requested: string | undefined, cyberMode: string) {
+function resolveOutputDir(directory: string, requested: string | undefined, cyberMode: string, workspace?: string) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-  const fallback = path.join(directory, "reports", `writeup-${stamp}`)
+  const scope = workspace === undefined ? undefined : path.resolve(workspace)
+  const fallback = path.join(scope ?? path.resolve(directory), "reports", `writeup-${stamp}`)
   if (!requested?.trim()) return fallback
-  const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(directory, requested)
+  const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(scope ?? directory, requested)
   if (cyberMode !== "free") {
-    const allowed = path.resolve(directory, "reports")
-    const relative = path.relative(allowed, resolved)
-    if (relative.startsWith("..") || path.isAbsolute(relative)) return fallback
+    const allowed = scope ?? path.resolve(directory, "reports")
+    if (!inside(allowed, resolved)) return fallback
   }
   return resolved
 }
 
-function resolveLocalPath(directory: string, requested: string, cyberMode: string) {
-  const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(directory, requested)
+function resolveLocalPath(directory: string, requested: string, cyberMode: string, workspace?: string) {
+  const resolved = path.isAbsolute(requested)
+    ? path.resolve(requested)
+    : path.resolve(workspace ?? directory, requested)
   if (cyberMode !== "free") {
-    const relative = path.relative(path.resolve(directory), resolved)
-    if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined
+    const allowed = [path.resolve(directory), ...(workspace === undefined ? [] : [path.resolve(workspace)])]
+    if (!allowed.some((root) => inside(root, resolved))) return undefined
   }
   return resolved
+}
+
+function inside(root: string, candidate: string) {
+  return ForkCyberWorkspace.contains(root, candidate)
 }
 
 function normalizeSeverity(severity: string | undefined, cvss: number | undefined): Severity {
