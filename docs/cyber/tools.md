@@ -19,7 +19,7 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `notes`              | R0   | Reads or appends durable engagement notes. The model context only gets a short recent summary.          | [storage](storage.md)                       |
 | `cyber_tasks`        | R0   | Shared tasks and hypotheses with exclusive claims. Interrupted work is never replayed automatically.    | [coordination](coordination.md)             |
 | `cyber_coverage`     | R0   | Planned coverage with task state and execution counts. It lists recorded tasks, not the whole target.   | [coordination](coordination.md)             |
-| `cyber_capabilities` | R0   | Diagnoses operator configuration and what each role can call, without touching targets.                 | [harness](harness.md#operator-workflow)     |
+| `cyber_capabilities` | R0   | Diagnoses operator configuration and what each role can call, without touching targets. Includes the shared workspace permission summary, allowed destinations, approval actions and denial sources. | [harness](harness.md#operator-workflow)     |
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
 | `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Optional severity, CWE, CVSS, confidence, dedupe key and remediation. Confirmation needs a validation task. | [storage](storage.md)                       |
@@ -86,4 +86,4 @@ The toolbox image is installed and verified by the operator with `opencyber runt
 
 ## Errors
 
-Every cyber tool reports failures with one of seven categories: `not_configured`, `invalid_input`, `outside_scope`, `target_unreachable`, `budget_exceeded`, `tool_failure` and `refused_by_policy`. Each category has a recovery step in `packages/core/src/fork-cyber/diagnostics.ts`. The specific cause is in `kind`.
+Every cyber tool reports failures with one of seven categories: `not_configured`, `invalid_input`, `outside_scope`, `target_unreachable`, `budget_exceeded`, `tool_failure` and `refused_by_policy`. Each category has a recovery step in `packages/core/src/fork-cyber/diagnostics.ts`. The specific cause is in `kind`. Policy, scope, role and approval refusals are OpenCyber denials; operating-system permission failures (`EACCES`, `EPERM`, `EROFS`) are not policy denials and are reported as operating-system failures (export results carry `denied_by: "operating_system"` with `os_permission_denied` or `os_write_failed`).

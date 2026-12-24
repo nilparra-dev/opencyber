@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout } from "bun:test"
+import { expect, setDefaultTimeout, test } from "bun:test"
 import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import http from "node:http"
 import { mkdir, stat, symlink } from "node:fs/promises"
@@ -16,6 +16,7 @@ import { ForkCyberPlugin } from "@opencode/core/plugin/fork-cyber"
 import { ForkCyberAsg } from "@opencode/core/fork-cyber/asg"
 import { ForkCyberCoordination } from "@opencode/core/fork-cyber/coordination"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberExport } from "@opencode/core/fork-cyber/export"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { ForkCyberWorkspace } from "@opencode/core/fork-cyber/workspace"
@@ -319,6 +320,7 @@ it.live("assessment validates export destinations and requires approval for each
         requested: external,
         resolved: external,
         reason: "approval_declined",
+        denied_by: "opencyber",
         retry_same_request: false,
         allowed: [workspace.root],
       })
@@ -374,6 +376,7 @@ it.live("assessment validates export destinations and requires approval for each
           requested: requestedLink,
           resolved: resolvedLink,
           reason: "approval_declined",
+          denied_by: "opencyber",
           retry_same_request: false,
         })
         expect(rejected.alternative).toStartWith(path.join(workspace.reports, "writeup-"))
@@ -390,6 +393,7 @@ it.live("assessment validates export destinations and requires approval for each
           requested: linkedDestination,
           resolved: path.join(otherWorkspace.root, "escape-report"),
           reason: "other_audit_workspace",
+          denied_by: "opencyber",
           retry_same_request: false,
         })
         expect(yield* permission.forSession(env.root.id)).toEqual([])
@@ -441,6 +445,109 @@ it.live("assessment validates export destinations and requires approval for each
     }).pipe(env.provide)
   }),
 )
+
+it.live("assessment context, compaction and capabilities share the workspace permission summary", () =>
+  Effect.gen(function* () {
+    const previous = process.env.OPENCYBER_MODE
+    process.env.OPENCYBER_MODE = "assessment"
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (previous === undefined) delete process.env.OPENCYBER_MODE
+        else process.env.OPENCYBER_MODE = previous
+      }),
+    )
+    const env = yield* project
+    const global = yield* Global.Service
+    const workspace = ForkCyberWorkspace.paths(global.data, env.root.id)
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const expected = ForkCyberExport.describe(ForkCyberExport.summary({ mode: "assessment", workspace }))
+      for (const kind of ["context", "compaction"] as const) {
+        const instructions = yield* context(env.root.id, kind)
+        expect(instructions).toContain(expected)
+        expect(instructions).toContain("Workspace permissions (effective server rules):")
+        expect(instructions).toContain("Mode: assessment")
+        expect(instructions).toContain(`Active folder: ${workspace.root}`)
+        expect(instructions).toContain(`Allowed destinations without approval: ${workspace.root}`)
+        expect(instructions).toContain(`Report export default: ${path.join(workspace.reports, "writeup-<timestamp>")}`)
+        expect(instructions).toContain("cyber_export:")
+        expect(instructions).toContain("cyber_validation:")
+        expect(instructions).toContain("OpenCyber denial:")
+        expect(instructions).toContain("Operating-system failure:")
+        expect(instructions).toContain("not OpenCyber policy denials")
+      }
+      const childCompaction = yield* context(env.child.id, "compaction")
+      expect(childCompaction).toContain(expected)
+
+      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      expect(capabilities.mode).toBe("assessment")
+      expect(capabilities.workspace).toEqual(workspace)
+      expect(capabilities.workspace_permissions).toMatchObject({
+        mode: "assessment",
+        active_folder: workspace.root,
+        allowed_destinations: [workspace.root],
+        folders: {
+          notes: workspace.notes,
+          research: workspace.research,
+          reports: workspace.reports,
+          tmp: workspace.tmp,
+        },
+        report_export_default: path.join(workspace.reports, "writeup-<timestamp>"),
+      })
+      expect(
+        capabilities.workspace_permissions.requires_approval.map((item: { action: string }) => item.action),
+      ).toEqual(["cyber_export", "cyber_validation"])
+      expect(capabilities.workspace_permissions.denial_sources.opencyber).toContain("denied_by opencyber")
+      expect(capabilities.workspace_permissions.denial_sources.operating_system).toContain("os_permission_denied")
+
+      const blocker = path.join(workspace.notes, "blocker")
+      yield* Effect.promise(() => Bun.write(blocker, "not a directory"))
+      const failed = yield* call(env.root.id, "cyber_report", {
+        format: "writeup",
+        writeup: { output_dir: path.join(blocker, "report"), render_pdf: false },
+      }).pipe(Effect.exit)
+      if (!Exit.isSuccess(failed)) return yield* Effect.die(new Error(Cause.pretty(failed.cause)))
+      const rejected = JSON.parse(failed.value)
+      expect(rejected).toMatchObject({
+        status: "rejected",
+        requested: path.join(blocker, "report"),
+        reason: "os_write_failed",
+        denied_by: "operating_system",
+        retry_same_request: false,
+      })
+      expect(rejected.message).toContain("not an OpenCyber policy denial")
+      expect(rejected.alternative).toStartWith(path.join(workspace.reports, "writeup-"))
+    }).pipe(env.provide)
+  }),
+)
+
+test("export surfaces distinguish operating-system permission failures from OpenCyber denials", () => {
+  const failure = ForkCyberExport.osRejection(
+    {
+      status: "allowed",
+      output_dir: "C:/outside/report",
+      resolved: "C:/outside/report",
+      requested: "C:/outside/report",
+      alternative: "C:/workspace/reports/writeup-fixture",
+      scope: "approved_external",
+      allowed: ["C:/workspace"],
+      approval_required: true,
+    },
+    "C:/outside/report/report.md",
+    Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }),
+  )
+  expect(failure).toMatchObject({
+    status: "rejected",
+    requested: "C:/outside/report",
+    alternative: "C:/workspace/reports/writeup-fixture",
+    reason: "os_permission_denied",
+    denied_by: "operating_system",
+    retry_same_request: false,
+  })
+  expect(failure.message).toContain("operating-system permission failure")
+  expect(failure.message).toContain("not an OpenCyber policy denial")
+})
 
 it.live("writeup command compiles from archived evidence or external reports without granting extra scope", () =>
   Effect.gen(function* () {

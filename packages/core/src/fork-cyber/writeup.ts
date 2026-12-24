@@ -169,7 +169,15 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   if (destination.status === "rejected") return yield* Effect.fail(new ForkCyberExport.RejectedError(destination))
   const outputDir = destination.output_dir
   const assetsDir = path.join(outputDir, "assets")
-  yield* Effect.promise(() => mkdir(assetsDir, { recursive: true }))
+  const write = (file: string, data: string | Uint8Array) =>
+    Effect.tryPromise({
+      try: () => Bun.write(file, data),
+      catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, file, error)),
+    })
+  yield* Effect.tryPromise({
+    try: () => mkdir(assetsDir, { recursive: true }),
+    catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, assetsDir, error)),
+  })
 
   const storedFindings: Array<typeof StoredFindingRow.Type> = []
   for (let offset = 0; ; offset += 25) {
@@ -204,7 +212,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       usedArtifacts.add(ref.artifact_id)
       const ext = imageExt(loaded.value.media_type)
       const file = `${prefix}-${index}.${ext}`
-      yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), loaded.value.bytes))
+      yield* write(path.join(assetsDir, file), loaded.value.bytes)
       return {
         file: `assets/${file}`,
         mime: loaded.value.media_type,
@@ -228,7 +236,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       const mime = mimeFromPath(resolved)
       const ext = imageExt(mime)
       const file = `${prefix}-${index}.${ext}`
-      yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), bytes))
+      yield* write(path.join(assetsDir, file), bytes)
       const sha256 = sha256Hex(bytes)
       return {
         file: `assets/${file}`,
@@ -267,7 +275,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         usedArtifacts.add(artifactID)
         const ext = imageExt(loaded.value.media_type)
         const file = `${slug}-${visualIdx}.${ext}`
-        yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), loaded.value.bytes))
+        yield* write(path.join(assetsDir, file), loaded.value.bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: loaded.value.media_type,
@@ -312,7 +320,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         })
         const bytes = Buffer.from(card, "utf8")
         const file = `${slug}-evidence.svg`
-        yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), bytes))
+        yield* write(path.join(assetsDir, file), bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: "image/svg+xml",
@@ -377,7 +385,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         })
         const bytes = Buffer.from(card, "utf8")
         const file = `${slug}-evidence.svg`
-        yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), bytes))
+        yield* write(path.join(assetsDir, file), bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: "image/svg+xml",
@@ -421,7 +429,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     if (loaded._tag === "None" || !loaded.value.media_type.startsWith("image/")) continue
     const ext = imageExt(loaded.value.media_type)
     const file = `appendix-capture-${appendixIdx}.${ext}`
-    yield* Effect.promise(() => Bun.write(path.join(assetsDir, file), loaded.value.bytes))
+    yield* write(path.join(assetsDir, file), loaded.value.bytes)
     appendixCaptures.push({
       file: `assets/${file}`,
       mime: loaded.value.media_type,
@@ -460,8 +468,8 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   const markdown = renderMarkdown({ meta, summary, findings: normalized, notes, limitations, appendixCaptures })
   const html = renderHtml({ meta, summary, findings: normalized, notes, limitations, appendixCaptures })
 
-  yield* Effect.promise(() => Bun.write(markdownPath, markdown))
-  yield* Effect.promise(() => Bun.write(htmlPath, html))
+  yield* write(markdownPath, markdown)
+  yield* write(htmlPath, html)
 
   let renderedPdf: string | null = null
   let pdfNote: string | null = null

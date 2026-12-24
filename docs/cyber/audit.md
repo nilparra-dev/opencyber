@@ -26,6 +26,8 @@ Each top-level assessment session has a stable workspace under the profile's dat
 
 Automatic delegation in every mode is capped at four concurrent children and sixteen per delegating session. An approved engagement may lower either value; it cannot raise it.
 
+The initial context, post-compaction context and `cyber_capabilities.workspace_permissions` share one summary derived from the server's policy and export rules: effective mode, active folder, allowed destinations, report-export default and the actions that require approval (`cyber_export` for an external writeup destination and `cyber_validation` for each declared R2 action and target). They also state the denial sources: OpenCyber policy/scope/approval denials (`outside_scope`/`refused_by_policy`, or `denied_by: "opencyber"`) are distinct from operating-system permission failures (`EACCES`/`EPERM`/`EROFS`, reported as `denied_by: "operating_system"` with `os_permission_denied` or `os_write_failed`).
+
 Launch a dedicated profile before importing application modules. From the repository root on Windows:
 
 ```powershell
