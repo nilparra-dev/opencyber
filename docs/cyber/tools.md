@@ -23,7 +23,7 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
 | `findings`           | R0   | Lists findings or writes a candidate, confirmed or discarded one. Optional severity, CWE, CVSS, confidence, dedupe key and remediation. Confirmation needs a validation task. | [storage](storage.md)                       |
-| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. `format: "markdown"` returns a readable summary; `format: "writeup"` exports the report bundle into the audit workspace by default. | [coordination](coordination.md), [coverage](coverage.md), [storage](storage.md) |
+| `cyber_report`       | R0   | Report projection with exact counts, blocked work, the compiled unknown register and its integrity gate. `format: "markdown"` returns a readable summary; `format: "writeup"` exports the report bundle into the audit workspace by default. Assessment exports outside the workspace require approval for the concrete destination; decline returns `requested`, `alternative` and `reason` without writing. | [coordination](coordination.md), [coverage](coverage.md), [storage](storage.md) |
 
 ## Coverage
 

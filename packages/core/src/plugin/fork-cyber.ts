@@ -13,6 +13,7 @@ import { ForkCyberBrowser } from "../fork-cyber/browser.js"
 import { ForkCyberCommands } from "../fork-cyber/commands.js"
 import { ForkCyberDecision } from "../fork-cyber/decision.js"
 import { ForkCyberDelegation } from "../fork-cyber/delegation.js"
+import { ForkCyberExport } from "../fork-cyber/export.js"
 import { ForkCyberLanguage } from "../fork-cyber/language.js"
 import { ForkCyberPolicy } from "../fork-cyber/policy.js"
 import { ForkCyberRoles } from "../fork-cyber/roles.js"
@@ -50,6 +51,12 @@ export const Plugin = define({
       Effect.sync(() => {
         if (cyberMode === "free") event.effect = "allow"
         else if (event.action === ForkCyberRoles.validationPermission && event.effect !== "deny") event.effect = "ask"
+        else if (
+          cyberMode === "assessment" &&
+          event.action === ForkCyberExport.Action &&
+          event.effect !== "deny"
+        )
+          event.effect = "ask"
       }),
     )
     const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite")).pipe(Effect.orDie)

@@ -17,11 +17,17 @@ escaped before becoming directory names. The paths appear in the initial context
 
 In assessment mode, authorized agents can use the existing `write`, `edit` and `patch` tools inside their own audit
 workspace without external-directory approval, and `cyber_report` format `writeup` defaults to
-`reports/writeup-<timestamp>` inside that workspace. Read-only phase roles remain denied by their role permissions;
-the primary build agent is authorized by default. Another audit's workspace, the evidence database and unrelated
-paths remain outside the hardened scope. Raw evidence originals stay in `evidence.sqlite` outside the editable
-directories and are read through `evidence`; the workspace is for drafts, notes, research and report exports, not
-for canonical evidence. Free mode remains unrestricted and can write elsewhere under the operator's permissions.
+`reports/writeup-<timestamp>` inside that workspace. An explicit `output_dir` is validated before any file is written.
+A destination outside the audit workspace triggers a `cyber_export` approval request for that concrete resolved
+path; if the operator declines, nothing is written and the tool returns `status: "rejected"` with `requested`,
+`alternative`, `reason` and `retry_same_request: false` rather than silently redirecting elsewhere or repeating the
+same request. Symlinks along export destinations and local screenshot paths are resolved before access checks, so a
+link into another audit's workspace cannot read or write that audit's files. Read-only phase roles remain denied by
+their role permissions; the primary build agent is authorized by default. Another audit's workspace, the evidence
+database and unrelated paths remain outside the hardened scope. Raw evidence originals stay in `evidence.sqlite`
+outside the editable directories and are read through `evidence`; the workspace is for drafts, notes, research and
+report exports, not for canonical evidence. Free mode remains unrestricted and can write elsewhere under the
+operator's permissions.
 
 ## Records and guarantees
 

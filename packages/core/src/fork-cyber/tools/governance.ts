@@ -11,6 +11,7 @@ import { ForkCyberDecision } from "../decision.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberEngagement } from "../engagement.js"
 import { ForkCyberEnvironment } from "../environment.js"
+import { ForkCyberExport } from "../export.js"
 import { ForkCyberFindingRetest } from "../finding-retest.js"
 import { ForkCyberFindings } from "../findings.js"
 import { ForkCyberLanguage } from "../language.js"
@@ -197,7 +198,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         render_pdf: Schema.optional(Schema.Boolean),
         writeup: Schema.optional(ForkCyberWriteup.Input),
       }),
-      description: `Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. ${cyberMode === "free" ? "Write the report in the operator's language unless they ask for another language." : "Write the resulting assessment report in English."} The writeup object accepts title, target, author, executive_summary, output_dir, finding_screenshots, extra_findings and render_pdf. Do not claim that directory listing is disabled because a path returned 403; state which paths returned 403. An empty CAA record is an observation, not a finding. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.`,
+      description: `Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. ${cyberMode === "free" ? "Write the report in the operator's language unless they ask for another language." : "Write the resulting assessment report in English."} The writeup object accepts title, target, author, executive_summary, output_dir, finding_screenshots, extra_findings and render_pdf. ${cyberMode === "free" ? "" : "In assessment mode, output_dir outside the audit workspace asks the operator for approval for that concrete destination. If declined, the result is {\"status\":\"rejected\",\"requested\":...,\"alternative\":...,\"reason\":...}, nothing is written, and the same destination must not be retried unchanged. "}Do not claim that directory listing is disabled because a path returned 403; state which paths returned 403. An empty CAA record is an observation, not a finding. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.`,
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
@@ -219,8 +220,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               owner,
               directory: ctx.location.directory,
               workspace: auditWorkspace.root,
+              data: global.data,
               configDir: global.config,
               cyberMode,
+              permission,
+              context,
               report: output as Record<string, unknown>,
               input:
                 input.writeup === undefined
@@ -231,7 +235,13 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                       ...input.writeup,
                       ...(input.render_pdf === undefined ? {} : { render_pdf: input.render_pdf }),
                     },
-            })
+            }).pipe(
+              Effect.catch((error) =>
+                error instanceof ForkCyberExport.RejectedError
+                  ? Effect.succeed(error.rejection)
+                  : Effect.fail(error),
+              ),
+            )
             return { content: JSON.stringify(bundle) }
           }
           return {

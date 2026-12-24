@@ -281,14 +281,7 @@ const layer = Layer.effect(
       // fork: its own audit workspace is editable without external-directory approval; another audit's is not (F-045).
       const workspaceTarget =
         located.place.environment.id === environment.id && input.sessionID
-          ? yield* ForkCyberWorkspace.owns(
-              global.data,
-              input.sessionID,
-              located.place.absolute,
-              rules,
-              sessions,
-              (file) => fs.resolve(file).pipe(Effect.mapError((cause) => new Environment.Failed({ path: file, cause }))),
-            )
+          ? yield* ForkCyberWorkspace.owns(global.data, input.sessionID, located.place.absolute, rules, sessions)
           : false
       if (!ForkCyberPolicy.unrestricted(cyberMode) && !workspaceTarget && !(yield* withinSourceRoots(located.place, worktree)))
         return yield* Effect.fail(

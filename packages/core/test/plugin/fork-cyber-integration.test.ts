@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout } from "bun:test"
 import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import http from "node:http"
-import { stat } from "node:fs/promises"
+import { mkdir, stat, symlink } from "node:fs/promises"
 import path from "path"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
@@ -247,6 +247,197 @@ it.live("assessment assigns each audit a stable editable workspace and keeps ori
       expect(report.output_dir).toStartWith(path.join(workspace.reports, "writeup-"))
       expect(ForkCyberWorkspace.contains(workspace.reports, report.output_dir)).toBe(true)
       expect(yield* Effect.promise(() => Bun.file(report.markdown).exists())).toBe(true)
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("assessment validates export destinations and requires approval for each external destination", () =>
+  Effect.gen(function* () {
+    const previous = process.env.OPENCYBER_MODE
+    process.env.OPENCYBER_MODE = "assessment"
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (previous === undefined) delete process.env.OPENCYBER_MODE
+        else process.env.OPENCYBER_MODE = previous
+      }),
+    )
+    const env = yield* project
+    const global = yield* Global.Service
+    const sessions = yield* Session.Service
+    const other = yield* sessions.create({ location: { directory: AbsolutePath.make(env.directory) } })
+    const workspace = ForkCyberWorkspace.paths(global.data, env.root.id)
+    const otherWorkspace = yield* ForkCyberWorkspace.ensure(global.data, other.id)
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const permission = yield* Permission.Service
+      const answer = Effect.fn(function* (reply: "once" | "reject") {
+        for (let tries = 0; tries < 500; tries++) {
+          const [request] = yield* permission.forSession(env.root.id)
+          if (request) {
+            expect(request.action).toBe("cyber_export")
+            yield* permission.reply({ requestID: request.id, reply })
+            return request
+          }
+          yield* Effect.sleep("10 millis")
+        }
+        return yield* Effect.die(new Error("No approval was requested"))
+      })
+      const attempt = (input: unknown) =>
+        call(env.root.id, "cyber_report", {
+          format: "writeup",
+          writeup: input,
+        })
+          .pipe(Effect.exit, Effect.forkChild)
+
+      const relative = JSON.parse(
+        yield* call(env.root.id, "cyber_report", {
+          format: "writeup",
+          writeup: { output_dir: "reports/relative-export", render_pdf: false },
+        }),
+      )
+      expect(relative.output_dir).toBe(path.join(workspace.reports, "relative-export"))
+      expect(yield* Effect.promise(() => Bun.file(relative.markdown).exists())).toBe(true)
+      expect(yield* permission.forSession(env.root.id)).toEqual([])
+
+      const external = path.resolve(path.join(env.directory, "external-export"))
+      const declined = yield* attempt({ output_dir: external, render_pdf: false })
+      const declinedRequest = yield* answer("reject")
+      expect(declinedRequest.resources).toEqual([external])
+      expect(declinedRequest.metadata).toMatchObject({
+        required: true,
+        requested: external,
+        resolved: external,
+        alternative: expect.stringContaining(path.join(workspace.reports, "writeup-")),
+      })
+      const declinedExit = yield* Fiber.join(declined)
+      if (!Exit.isSuccess(declinedExit))
+        return yield* Effect.die(new Error(Cause.pretty(declinedExit.cause)))
+      const rejected = JSON.parse(declinedExit.value)
+      expect(rejected).toMatchObject({
+        status: "rejected",
+        requested: external,
+        resolved: external,
+        reason: "approval_declined",
+        retry_same_request: false,
+        allowed: [workspace.root],
+      })
+      expect(rejected.alternative).toStartWith(path.join(workspace.reports, "writeup-"))
+      expect(rejected.alternative).not.toBe(external)
+      expect(rejected.message).toContain("declined")
+      expect(yield* Effect.promise(() => stat(external).then(() => true, () => false))).toBe(false)
+      expect(yield* permission.forSession(env.root.id)).toEqual([])
+
+      const approved = yield* attempt({ output_dir: external, render_pdf: false })
+      const approvedRequest = yield* answer("once")
+      expect(approvedRequest.resources).toEqual([external])
+      expect(approvedRequest.metadata).toMatchObject({ required: true, requested: external, resolved: external })
+      const approvedExit = yield* Fiber.join(approved)
+      if (!Exit.isSuccess(approvedExit)) return yield* Effect.die(new Error(Cause.pretty(approvedExit.cause)))
+      const bundle = JSON.parse(approvedExit.value)
+      expect(bundle.output_dir).toBe(external)
+      expect(yield* Effect.promise(() => Bun.file(bundle.markdown).exists())).toBe(true)
+      expect((yield* Effect.promise(() => stat(path.join(external, "report.html")))).isFile()).toBe(true)
+
+      const link = path.join(workspace.reports, "other-audit")
+      const linked = yield* Effect.promise(() =>
+        symlink(otherWorkspace.root, link, process.platform === "win32" ? "junction" : "dir").then(
+          () => true,
+          () => false,
+        ),
+      )
+      expect(linked).toBe(true)
+      const linkedExternal = path.join(env.directory, "external-linked")
+      yield* Effect.promise(() => mkdir(linkedExternal, { recursive: true }))
+      const outsideLink = path.join(workspace.notes, "outside-link")
+      const externalLink = yield* Effect.promise(() =>
+        symlink(linkedExternal, outsideLink, process.platform === "win32" ? "junction" : "dir").then(
+          () => true,
+          () => false,
+        ),
+      )
+      expect(externalLink).toBe(true)
+      {
+        const requestedLink = path.join(outsideLink, "report")
+        const resolvedLink = yield* Effect.promise(() =>
+          ForkCyberWorkspace.canonical(path.join(linkedExternal, "report")),
+        )
+        const pending = yield* attempt({ output_dir: requestedLink, render_pdf: false })
+        const request = yield* answer("reject")
+        expect(request.resources).toEqual([resolvedLink])
+        expect(request.metadata).toMatchObject({ requested: requestedLink, resolved: resolvedLink })
+        const exit = yield* Fiber.join(pending)
+        if (!Exit.isSuccess(exit)) return yield* Effect.die(new Error(Cause.pretty(exit.cause)))
+        const rejected = JSON.parse(exit.value)
+        expect(rejected).toMatchObject({
+          status: "rejected",
+          requested: requestedLink,
+          resolved: resolvedLink,
+          reason: "approval_declined",
+          retry_same_request: false,
+        })
+        expect(rejected.alternative).toStartWith(path.join(workspace.reports, "writeup-"))
+        expect(yield* Effect.promise(() => stat(path.join(linkedExternal, "report")).then(() => true, () => false))).toBe(
+          false,
+        )
+      }
+      if (linked) {
+        const linkedDestination = path.join(link, "escape-report")
+        const linkedExit = yield* Fiber.join(yield* attempt({ output_dir: linkedDestination, render_pdf: false }))
+        if (!Exit.isSuccess(linkedExit)) return yield* Effect.die(new Error(Cause.pretty(linkedExit.cause)))
+        expect(JSON.parse(linkedExit.value)).toMatchObject({
+          status: "rejected",
+          requested: linkedDestination,
+          resolved: path.join(otherWorkspace.root, "escape-report"),
+          reason: "other_audit_workspace",
+          retry_same_request: false,
+        })
+        expect(yield* permission.forSession(env.root.id)).toEqual([])
+        expect(
+          yield* Effect.promise(() => stat(path.join(otherWorkspace.root, "escape-report")).then(() => true, () => false)),
+        ).toBe(false)
+
+        const writeExit = yield* call(env.root.id, "write", {
+          path: path.join(link, "nested", "escape.txt"),
+          content: "no",
+        }).pipe(Effect.exit)
+        expect(Exit.isFailure(writeExit)).toBe(true)
+        expect(
+          yield* Effect.promise(() => stat(path.join(otherWorkspace.root, "nested")).then(() => true, () => false)),
+        ).toBe(false)
+
+        const secret = path.join(otherWorkspace.notes, "secret.png")
+        yield* Effect.promise(() =>
+          Bun.write(
+            secret,
+            Buffer.from(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+              "base64",
+            ),
+          ),
+        )
+        const screenshotExit = yield* Fiber.join(
+          yield* attempt({
+            output_dir: path.join(workspace.reports, "screenshot-check"),
+            render_pdf: false,
+            extra_findings: [
+              {
+                title: "Link check",
+                rationale: "Only local rationale is exported.",
+                screenshots: [{ path: path.join(link, "notes", "secret.png") }],
+              },
+            ],
+          }),
+        )
+        if (!Exit.isSuccess(screenshotExit))
+          return yield* Effect.die(new Error(Cause.pretty(screenshotExit.cause)))
+        const screenshotReport = JSON.parse(screenshotExit.value)
+        expect(
+          screenshotReport.findings[0].visuals.some(
+            (visual: { provenance: string }) => visual.provenance === "real_capture",
+          ),
+        ).toBe(false)
+      }
     }).pipe(env.provide)
   }),
 )
