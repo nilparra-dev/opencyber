@@ -23,6 +23,7 @@ import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberRuntimeConfig } from "../runtime-config.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
+import { ForkCyberWorkspace } from "../workspace.js"
 
 // The only policy free mode adds. Everything else is the tool catalog and the operator's own request.
 export const FREE = [
@@ -186,6 +187,16 @@ export function create(options: Options) {
       if (!session?.parentID) return current
       current = session.parentID
     }
+  })
+
+  const workspaceCache = new Map<Session.ID, ForkCyberWorkspace.Paths>()
+  const workspace = Effect.fnUntraced(function* (sessionID: Session.ID) {
+    const ownerID = yield* topLevel(sessionID)
+    const existing = workspaceCache.get(ownerID)
+    if (existing) return existing
+    const value = yield* ForkCyberWorkspace.ensure(options.global.data, ownerID)
+    workspaceCache.set(ownerID, value)
+    return value
   })
 
   // Free mode returns an unrestricted record for every session. A stored or project manifest is kept for reporting
@@ -396,6 +407,7 @@ export function create(options: Options) {
     adaptersFile,
     writes,
     topLevel,
+    workspace,
     engagement,
     loadNotes,
     httpAssessment,

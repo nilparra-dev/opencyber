@@ -34,6 +34,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const permission = runtime.permission
   const store = runtime.store
   const topLevel = runtime.topLevel
+  const workspace = runtime.workspace
   const writes = runtime.writes
 
   yield* runtime.context.tool.transform((editor) => {
@@ -50,6 +51,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         Effect.gen(function* () {
           const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)
+          const auditWorkspace = yield* workspace(context.sessionID)
           const inventory = yield* ctx.tool.list()
           const agents = yield* ctx.agent.list()
           const session = yield* ctx.session.get({ sessionID: context.sessionID })
@@ -126,6 +128,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             content: JSON.stringify({
               mode: cyberMode,
               profile: global.config,
+              workspace: auditWorkspace,
               runtime: {
                 backend: environment.kali.backend,
                 network,
@@ -210,10 +213,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             }),
           }
           if (input.format === "writeup") {
+            const auditWorkspace = yield* workspace(context.sessionID)
             const bundle = yield* ForkCyberWriteup.generate({
               store,
               owner,
               directory: ctx.location.directory,
+              workspace: auditWorkspace.root,
               configDir: global.config,
               cyberMode,
               report: output as Record<string, unknown>,

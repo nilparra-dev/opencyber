@@ -69,6 +69,9 @@ describe("fork-cyber mode tools", () => {
       "read",
       "glob",
       "grep",
+      "write",
+      "edit",
+      "patch",
       "engagement",
       "notes",
       "evidence",
@@ -114,6 +117,9 @@ describe("fork-cyber mode tools", () => {
     expect(new Set(tools).size).toBe(tools.length)
     expect(tools).toContain("cyber_directory")
     expect(tools).toContain("cyber_local_validation")
+    expect(ForkCyberPolicy.allowed("assessment", "build", "write")).toBe(true)
+    expect(ForkCyberPolicy.allowed("assessment", "cyber-report", "write")).toBe(false)
+    expect(ForkCyberPolicy.allowed("assessment", "cyber-recon", "edit")).toBe(false)
   })
 })
 

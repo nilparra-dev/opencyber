@@ -14,10 +14,14 @@ import { Permission } from "./permission.js"
 import { Project } from "./project.js"
 import { AbsolutePath } from "./schema.js"
 import type { SessionErrors } from "./session/error.js"
+import { Session } from "@opencode/schema/session"
+import { SessionStore } from "./session/store.js"
 import type { Tool } from "./tool.js"
 // fork: hardened assessment reads stay inside canonical source roots (F-019).
 import { ForkCyberPolicy } from "./fork-cyber/policy.js"
 import { ForkCyberDiagnostics } from "./fork-cyber/diagnostics.js"
+// fork: each audit owns a stable editable workspace inside the profile (F-045).
+import { ForkCyberWorkspace } from "./fork-cyber/workspace.js"
 
 export const Kind = Schema.Literals(["file", "directory"])
 export type Kind = typeof Kind.Type
@@ -28,6 +32,8 @@ export const ResolveInput = Schema.Struct({
   kind: Kind.pipe(Schema.optional),
   /** The directory and machine the text was written in, for a path derived from an existing target. */
   base: Environment.Place.pipe(Schema.optional),
+  /** Session whose audit workspace is checked for internal workspace paths. */
+  sessionID: Session.ID.pipe(Schema.optional),
 })
 export type ResolveInput = typeof ResolveInput.Type
 
@@ -152,6 +158,8 @@ const layer = Layer.effect(
     const cyberMode = yield* ForkCyberPolicy.Service
     const flags = yield* Flag.Service
     const environments = yield* Environments.Service
+    const global = yield* Global.Service
+    const sessions = yield* SessionStore.Service
     // Checks `id === Environment.localID` rather than `environment.local` so bare server Locations on runtimes without
     // a host OS (such as workerd) can still address remote workspaces and paired machines, while sandboxed workspace
     // Locations (`wrk_...`) stay confined to their own environment.
@@ -270,7 +278,19 @@ const layer = Layer.effect(
       const rules = environment.path
       const format = (value: string) => (rules === path.win32 ? slash(value) : value)
       const worktree = rules.resolve(location.project.directory)
-      if (!ForkCyberPolicy.unrestricted(cyberMode) && !(yield* withinSourceRoots(located.place, worktree)))
+      // fork: its own audit workspace is editable without external-directory approval; another audit's is not (F-045).
+      const workspaceTarget =
+        located.place.environment.id === environment.id && input.sessionID
+          ? yield* ForkCyberWorkspace.owns(
+              global.data,
+              input.sessionID,
+              located.place.absolute,
+              rules,
+              sessions,
+              (file) => fs.resolve(file).pipe(Effect.mapError((cause) => new Environment.Failed({ path: file, cause }))),
+            )
+          : false
+      if (!ForkCyberPolicy.unrestricted(cyberMode) && !workspaceTarget && !(yield* withinSourceRoots(located.place, worktree)))
         return yield* Effect.fail(
           ForkCyberDiagnostics.toolError(
             new ForkCyberDiagnostics.Failure({
@@ -293,6 +313,7 @@ const layer = Layer.effect(
         return yield* machineTarget(located, input.kind, inside)
       }
       const absolute = located.place.absolute
+      if (workspaceTarget) return { absolute, resource: format(absolute), environment } satisfies Target
       // A path that is textually under a cwd on another machine is still this server's own.
       const internal =
         (located.place.environment.id === workingDirectory.environment.id &&
@@ -462,7 +483,7 @@ const layer = Layer.effect(
         options === undefined || options.siblingOf.environment.id === environment.id
           ? undefined
           : parent(options.siblingOf)
-      const target = yield* resolve({ path: file, base, kind: options ? "file" : undefined })
+      const target = yield* resolve({ path: file, base, kind: options ? "file" : undefined, sessionID: context.sessionID })
       const sibling =
         options !== undefined &&
         target.environment.id === options.siblingOf.environment.id &&
@@ -487,5 +508,15 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Environment.node, Environments.node, Flag.node, FSUtil.node, Location.node, Permission.node, ForkCyberPolicy.node],
+  deps: [
+    Environment.node,
+    Environments.node,
+    Flag.node,
+    FSUtil.node,
+    Location.node,
+    Permission.node,
+    ForkCyberPolicy.node,
+    Global.node,
+    SessionStore.node,
+  ],
 })

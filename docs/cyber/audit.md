@@ -22,6 +22,8 @@ OpenCyber exposes two modes. `assessment` requires a recorded engagement and per
 
 The published `opencyber` build starts in `free` mode. Set `OPENCYBER_MODE=assessment` for the hardened policy. `--assessment` and `--free` select explicitly and run a private server, so a shared background service started in another mode cannot decide the session policy; retired `--dev`, `--development`, `--review` flags and values stop startup with guidance instead of upgrading a session or profile. Before opening or resuming work, the client checks the effective mode reported by `/api/info`, shows it in the CLI notice and TUI home/session footer, and stops with recovery instructions if the running server uses another mode or does not report one.
 
+Each top-level assessment session has a stable workspace under the profile's data directory with `notes/`, `research/`, `reports/` and `tmp/`. Authorized agents can save drafts, notes and report exports there using `write`, `edit` and `patch` without external-directory prompts; `cyber_report` writeups default to `reports/writeup-<timestamp>` inside it. Raw evidence remains in `evidence.sqlite` outside the editable folders and is queried through `evidence`. See [storage](storage.md).
+
 Automatic delegation in every mode is capped at four concurrent children and sixteen per delegating session. An approved engagement may lower either value; it cannot raise it.
 
 Launch a dedicated profile before importing application modules. From the repository root on Windows:

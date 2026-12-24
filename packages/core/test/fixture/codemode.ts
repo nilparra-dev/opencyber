@@ -11,8 +11,11 @@ import { Location } from "@opencode/core/location"
 import { Machines } from "@opencode/core/machine/machines"
 import { Permission } from "@opencode/core/permission"
 import { AbsolutePath } from "@opencode/core/schema"
+import { SessionStore } from "@opencode/core/session/store"
+import { Global } from "@opencode/util/global"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Effect, Layer } from "effect"
+import path from "node:path"
 import { permissionLayer } from "../lib/permission"
 import { type EnvironmentFilesTransform, hostEnvironmentLayer, transformEnvironmentFiles } from "./environment"
 import { location } from "./location"
@@ -79,6 +82,23 @@ export const codeModeServices = (
               }),
             ),
             Permission.node.replace(permissionLayer(permission)),
+            // fork: these synchronous test services provide the audit workspace context without async global state (F-045).
+            Global.node.replace(
+              Layer.succeed(
+                Global.Service,
+                Global.make({
+                  data: path.join(directory, ".opencyber-data"),
+                  cache: path.join(directory, ".opencyber-cache"),
+                  config: path.join(directory, ".opencyber-config"),
+                  state: path.join(directory, ".opencyber-state"),
+                  tmp: path.join(directory, ".opencyber-tmp"),
+                  bin: path.join(directory, ".opencyber-bin"),
+                  log: path.join(directory, ".opencyber-log"),
+                  repos: path.join(directory, ".opencyber-repos"),
+                }),
+              ),
+            ),
+            SessionStore.node.replace(Layer.mock(SessionStore.Service, { get: () => Effect.succeed(undefined) })),
           ],
         ),
       ),

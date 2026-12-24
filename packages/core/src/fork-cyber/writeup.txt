@@ -23,7 +23,7 @@ $ENGAGEMENT_STATUS
 3. Compile and export the final report bundle
    - Call `cyber_report` with `format: "writeup"` and a `writeup` object containing:
      - `title`, `target`, `author` (optional), `executive_summary` (concise, high-signal overview of risk posture, key findings and scope/limits)
-     - `output_dir` (optional; defaults to `reports/writeup-<timestamp>` inside the workspace)
+     - `output_dir` (optional; defaults to `reports/writeup-<timestamp>` inside the audit workspace shown in context and `cyber_capabilities.workspace`)
      - `extra_findings` for any findings imported from an external report/audit not already stored in `evidence.sqlite`, with their reproduction steps, raw evidence snippets and any captured `screenshots` (artifact IDs or local image paths). Imported findings stay `imported` (unverified by OpenCyber); if the source declared a status, it is preserved only as metadata, never promoted to an OpenCyber `confirmed` finding
      - `finding_screenshots` to map existing engagement finding IDs to newly captured screenshot artifact IDs or local image paths with captions
    - The exporter produces a complete bundle:

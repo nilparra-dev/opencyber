@@ -9,6 +9,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { Environment } from "../environment/index.js"
 import { EnvironmentPath } from "../environment/path.js"
+// fork: pass the session's audit workspace identity into Code Mode file resolution (F-045).
 import { FileAccess } from "../file-access.js"
 import { FileMutation } from "../file-mutation.js"
 import { FileWrite } from "../file-write.js"
@@ -394,6 +395,7 @@ const glob = (host: Host, given: string, cwd: string, dot: boolean) =>
       ? yield* host.access.resolve({
           path: EnvironmentPath.format(parsed.environment, patternAnchor(parsed.path)),
           kind: "directory",
+          sessionID: host.context.sessionID,
         })
       : undefined
     const prefixed =
@@ -402,7 +404,9 @@ const glob = (host: Host, given: string, cwd: string, dot: boolean) =>
       anchor.environment.id === parsed.environment &&
       (anchor.machine === parsed.environment ||
         !anchor.environment.path.basename(anchor.absolute).startsWith(`${parsed.environment}:`))
-    const origin = prefixed ? anchor : yield* host.access.resolve({ path: cwd, kind: "directory" })
+    const origin = prefixed
+      ? anchor
+      : yield* host.access.resolve({ path: cwd, kind: "directory", sessionID: host.context.sessionID })
     // The rules of the environment the pattern targets, so Windows drives and backslashes are read there, not here.
     const rules = origin.environment.path
     const raw = prefixed ? stripHome(rules, parsed.path) : given
@@ -425,6 +429,7 @@ const glob = (host: Host, given: string, cwd: string, dot: boolean) =>
       path: !explicit && rules.sep === "\\" ? rules.normalize(listing) : listing,
       ...(explicit ? { base: { absolute: origin.absolute, environment: { id: origin.environment.id } } } : {}),
       kind: "directory",
+      sessionID: host.context.sessionID,
     })
     yield* host.access.authorizeExternal([target], host.context)
     yield* host.permission.assert({
