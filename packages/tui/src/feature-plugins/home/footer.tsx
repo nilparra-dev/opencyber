@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createMemo, Match, Show, Switch } from "solid-js"
 import { useTerminalDimensions } from "../../util/terminal-dimensions"
+import { useTuiApp } from "../../context/runtime" // fork: show the verified server mode (F-044).
 import { usePlugin } from "../../plugin/context"
 import { Slot } from "../../plugin/render"
 
@@ -76,6 +77,7 @@ function Plugins(props: { context: Plugin.Context }) {
 
 function View(props: { context: Plugin.Context }) {
   const dimensions = useTerminalDimensions()
+  const app = useTuiApp() // fork: display the verified server mode (F-044).
   const visibility = createMemo(() => homeFooterVisibility(dimensions().width))
 
   return (
@@ -93,6 +95,13 @@ function View(props: { context: Plugin.Context }) {
         <Mcp context={props.context} />
         <Plugins context={props.context} />
         <Slot path="home.footer.status" />
+        <Show when={app.cyberMode}>
+          <box flexShrink={0}>
+            <text id="home.footer.cyber-mode" fg={props.context.theme.text.muted}>
+              OpenCyber mode: {app.cyberMode}
+            </text>
+          </box>
+        </Show>
         <box flexGrow={1} />
         <Show when={visibility().version}>
           <box flexShrink={0}>

@@ -1,9 +1,21 @@
 export type Mode = "development" | "assessment" | "free"
+export type PublicMode = "assessment" | "free"
 
 const retired = new Set(["--dev", "--development", "--review"])
 
 function guidance(value: string) {
   return `OpenCyber supports only assessment and free modes; "${value}" is retired. Choose --assessment for a scoped audit or --free for unrestricted work (or set OPENCYBER_MODE=assessment|free). For ordinary coding, use the official opencode build.`
+}
+
+// Requested mode of a connecting CLI process. OpenCyber's channel always has one; foreign channels verify only
+// when the operator explicitly selected an OpenCyber mode through the environment.
+export function requested(channel: string, env: NodeJS.ProcessEnv): PublicMode | undefined {
+  if (channel === "cyber") {
+    const mode = env.OPENCYBER_MODE ?? "free"
+    if (mode === "assessment" || mode === "free") return mode
+    throw new Error(guidance(mode))
+  }
+  return env.OPENCYBER_MODE === "assessment" || env.OPENCYBER_MODE === "free" ? env.OPENCYBER_MODE : undefined
 }
 
 // fork: OpenCyber exposes only assessment and free. Upstream channels keep ordinary OpenCode behavior.

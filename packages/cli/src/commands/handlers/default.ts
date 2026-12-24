@@ -118,6 +118,8 @@ export default Runtime.handler(Commands, (input) =>
         name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
         version: OPENCODE_DISPLAY_VERSION, // fork: display version (F-005)
         channel,
+        // fork: show the verified server mode while the TUI is open or resuming a session (F-044).
+        cyberMode: server.cyberMode,
         highlights: OPENCODE_HIGHLIGHTS,
       },
       server: {
