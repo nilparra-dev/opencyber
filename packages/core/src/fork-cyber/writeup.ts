@@ -6,10 +6,12 @@ import { existsSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { ForkCyberExport } from "./export.js"
 import { ForkCyberFindings } from "./findings.js"
+import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberRedaction } from "./redaction.js"
+import type { Permission } from "../permission.js"
 import type { ForkCyberStore } from "./store.js"
-import { ForkCyberWorkspace } from "./workspace.js"
 
 const decodeStringArray = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
 const decodeValidation = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.Validation))
@@ -145,13 +147,27 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   owner: string
   directory: string
   workspace?: string
+  data?: string
   configDir: string
-  cyberMode: string
+  cyberMode: ForkCyberPolicy.Mode
   report: Record<string, unknown>
   input: Input
+  permission?: Permission.Interface
+  context?: ForkCyberExport.Invocation
 }) {
-  const { store, owner, directory, workspace, configDir, cyberMode, report, input } = params
-  const outputDir = resolveOutputDir(directory, input.output_dir, cyberMode, workspace)
+  const { store, owner, directory, workspace, data, configDir, cyberMode, report, input, permission, context } =
+    params
+  const destination = yield* ForkCyberExport.resolve({
+    directory,
+    workspace,
+    data,
+    cyberMode,
+    requested: input.output_dir,
+    permission,
+    context,
+  })
+  if (destination.status === "rejected") return yield* Effect.fail(new ForkCyberExport.RejectedError(destination))
+  const outputDir = destination.output_dir
   const assetsDir = path.join(outputDir, "assets")
   yield* Effect.promise(() => mkdir(assetsDir, { recursive: true }))
 
@@ -199,7 +215,13 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       }
     }
     if (ref.path) {
-      const resolved = resolveLocalPath(directory, ref.path, cyberMode, workspace)
+      const resolved = yield* ForkCyberExport.local({
+        directory,
+        workspace,
+        data,
+        cyberMode,
+        path: ref.path,
+      })
       if (!resolved || !existsSync(resolved)) return undefined
       const bytes = new Uint8Array(yield* Effect.promise(() => Bun.file(resolved).arrayBuffer()))
       if (bytes.byteLength === 0 || bytes.byteLength > 12 * 1024 * 1024) return undefined
@@ -478,34 +500,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     })),
   }
 })
-
-function resolveOutputDir(directory: string, requested: string | undefined, cyberMode: string, workspace?: string) {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-  const scope = workspace === undefined ? undefined : path.resolve(workspace)
-  const fallback = path.join(scope ?? path.resolve(directory), "reports", `writeup-${stamp}`)
-  if (!requested?.trim()) return fallback
-  const resolved = path.isAbsolute(requested) ? path.resolve(requested) : path.resolve(scope ?? directory, requested)
-  if (cyberMode !== "free") {
-    const allowed = scope ?? path.resolve(directory, "reports")
-    if (!inside(allowed, resolved)) return fallback
-  }
-  return resolved
-}
-
-function resolveLocalPath(directory: string, requested: string, cyberMode: string, workspace?: string) {
-  const resolved = path.isAbsolute(requested)
-    ? path.resolve(requested)
-    : path.resolve(workspace ?? directory, requested)
-  if (cyberMode !== "free") {
-    const allowed = [path.resolve(directory), ...(workspace === undefined ? [] : [path.resolve(workspace)])]
-    if (!allowed.some((root) => inside(root, resolved))) return undefined
-  }
-  return resolved
-}
-
-function inside(root: string, candidate: string) {
-  return ForkCyberWorkspace.contains(root, candidate)
-}
 
 function normalizeSeverity(severity: string | undefined, cvss: number | undefined): Severity {
   if (
