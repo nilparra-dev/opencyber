@@ -81,7 +81,7 @@ Output (`opencyber-cloud-live-v1`): the identity label and kind, the summary, th
 - Each response is read whole and rejected above 2 MiB once received.
 - Only the lease buffer is zeroed on release. Strings made while a request is built are not.
 - Analyzer-backed audits (prowler, ScoutSuite, kubescape, kube-bench) are not adopted. The checks above are the ones implemented, which is an owner decision (toolset D5).
-- Review mode offers no `cyber_cloud` action, so R0 offline actions also need an assessment or development run.
+- Role and policy checks run before any request: a reporting agent is denied `cyber_cloud` even for R0 actions, while `build` can use offline actions in assessment and free mode.
 
 ### Live laboratory
 

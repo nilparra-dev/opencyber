@@ -18,16 +18,16 @@ This delivery implements the reproduced defects from the September 30 harness au
 
 ## Controlled modes
 
-`development` retains ordinary OpenCode access and project discovery. `review` permits source/evidence inspection and code review. `assessment` also permits scoped HTTP, browser, Kali and surface tools, plus delegation under the same policy. Role restrictions and ordinary permissions remain additional constraints.
+OpenCyber exposes two modes. `assessment` requires a recorded engagement and permits scoped HTTP, browser, Kali and surface tools, plus delegation under the same policy. `free` leaves the exposed catalog unrestricted and is the published default. Role restrictions and ordinary permissions remain additional constraints in `assessment`. The internal `development` mode keeps ordinary OpenCode access and project discovery for foreign OpenCode channels and source builds; it is not accepted on OpenCyber's CLI, profiles or service environment.
 
-The published `opencyber` build starts in `free` mode. Set `OPENCYBER_MODE=assessment` for the hardened policy. `opencyber --dev` (or `OPENCYBER_MODE=development`) keeps ordinary OpenCode behavior and runs a private server, so a shared background service started in another mode cannot decide the session policy. Source builds and the official `opencode` channel keep `development`.
+The published `opencyber` build starts in `free` mode. Set `OPENCYBER_MODE=assessment` for the hardened policy. `--assessment` and `--free` select explicitly and run a private server, so a shared background service started in another mode cannot decide the session policy; retired `--dev`, `--development`, `--review` flags and values stop startup with guidance instead of upgrading a session or profile.
 
 Automatic delegation in every mode is capped at four concurrent children and sixteen per delegating session. An approved engagement may lower either value; it cannot raise it.
 
 Launch a dedicated profile before importing application modules. From the repository root on Windows:
 
 ```powershell
-bun script/fork-cyber-profile.ts --review C:\review-profile -- C:\path\opencyber.exe --standalone C:\target
+bun script/fork-cyber-profile.ts --free C:\free-profile -- C:\path\opencyber.exe --standalone C:\target
 bun script/fork-cyber-profile.ts --assessment C:\assessment-profile -- C:\path\opencyber.exe --standalone C:\target
 ```
 

@@ -222,7 +222,7 @@ const call = (
       owner,
       session: "session",
       agent: options.agent ?? "build",
-      mode: options.mode ?? "assessment",
+      mode: "assessment",
       manifest: options.manifest,
     },
     ask: () => Effect.void,
@@ -232,7 +232,6 @@ const call = (
 
 type Options = {
   manifest: ForkCyberScope.Manifest
-  mode?: "assessment" | "review"
   endpoints: ForkCyberCloudLive.Endpoints
   agent?: string
 }
@@ -303,21 +302,21 @@ test("the action discriminator selects one typed variant and refuses write verbs
   }
 })
 
-test("risk classes are declared per action, and a review run is denied before any request", () => {
-  const decide = (mode: "assessment" | "review", agent: string, action: string) =>
-    ForkCyberDecision.decide({ mode, agent, tool: "cyber_cloud", input: { action } })
-  expect(decide("assessment", "build", "inventory")).toMatchObject({ decision: "allow", risk: "R1" })
-  expect(decide("assessment", "build", "k8s_rbac")).toMatchObject({ decision: "allow", risk: "R1" })
-  expect(decide("review", "build", "config_audit")).toMatchObject({ decision: "deny" })
-  expect(ForkCyberDecision.permits("review", "build", "R1")).toBe(false)
+test("risk classes are declared per action, and a report agent is denied before any request", () => {
+  const decide = (agent: string, action: string) =>
+    ForkCyberDecision.decide({ mode: "assessment", agent, tool: "cyber_cloud", input: { action } })
+  expect(decide("build", "inventory")).toMatchObject({ decision: "allow", risk: "R1" })
+  expect(decide("build", "k8s_rbac")).toMatchObject({ decision: "allow", risk: "R1" })
+  expect(decide("cyber-report", "config_audit")).toMatchObject({
+    decision: "deny",
+    reason: "outside_role_or_mode",
+  })
   expect(ForkCyberDecision.permits("assessment", "build", "R1")).toBe(true)
-  // Review mode offers the code-review role's tools only, so cyber_cloud is unavailable there even for R0 actions.
-  expect(decide("review", "build", "iam_analyze")).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
-  expect(decide("assessment", "build", "iam_analyze")).toMatchObject({ decision: "allow", risk: "R0" })
-  expect(decide("assessment", "cyber-report", "inventory")).toMatchObject({ decision: "deny" })
+  expect(decide("build", "iam_analyze")).toMatchObject({ decision: "allow", risk: "R0" })
+  expect(decide("cyber-report", "inventory")).toMatchObject({ decision: "deny" })
 })
 
-test("a denied run sends no request, in review mode or for a report agent", async () => {
+test("a denied run for a report agent sends no request", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -326,12 +325,6 @@ test("a denied run sends no request, in review mode or for a report agent", asyn
         yield* register(env, "aws-audit", awsValue)
         const manifest = manifestWith()
         yield* approve(env, manifest)
-        const review = yield* call(env, { action: "inventory", label: "aws-audit", target: account }, {
-          manifest,
-          mode: "review",
-          endpoints: laboratory(fixture.origin),
-        }).pipe(Effect.flip)
-        expect(categoryOf(review)).toBe("refused_by_policy")
         const report = yield* call(env, { action: "config_audit", label: "aws-audit", target: publicBucket }, {
           manifest,
           agent: "cyber-report",

@@ -251,7 +251,7 @@ test("the tool schema and decision table keep the model to a profile id", () => 
       input: { action: "profile", profile: "api-readonly", target: "http://127.0.0.1:8080" },
     }),
   ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-  expect(ForkCyberDecision.available("review", "cyber-code-review", "cyber_fuzz")).toBe(false)
+  expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_fuzz")).toBe(false)
   expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_fuzz")).toBe(true)
 })
 

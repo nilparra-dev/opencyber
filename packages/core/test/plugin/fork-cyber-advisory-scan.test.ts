@@ -410,13 +410,13 @@ test("the advisory-backed actions are declared R0 and a read-only role is denied
   expect(ForkCyberDecision.actionID("cyber_code_review", sca)).toBe("cyber_code_review.sca")
   expect(ForkCyberDecision.actionID("cyber_container", image)).toBe("cyber_container.image_scan")
   expect(
-    ForkCyberDecision.decide({ mode: "review", agent: "cyber-code-review", tool: "cyber_code_review", input: sca }),
+    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input: sca }),
   ).toMatchObject({ decision: "allow", risk: "R0" })
   expect(
     ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_container", input: image }),
   ).toMatchObject({ decision: "allow", risk: "R0" })
   expect(
-    ForkCyberDecision.decide({ mode: "review", agent: "cyber-report", tool: "cyber_code_review", input: sca }),
+    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-report", tool: "cyber_code_review", input: sca }),
   ).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
 })
 

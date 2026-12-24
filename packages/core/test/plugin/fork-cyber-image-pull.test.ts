@@ -73,8 +73,15 @@ describe("pull decisions", () => {
     expect(
       ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool: "cyber_container", input: pull }),
     ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-    // Review mode offers only the code-review tool set, which does not include containers.
-    expect(ForkCyberDecision.decide({ mode: "review", agent: "build", tool: "cyber_container", input: pull })).toEqual({
+    // The code-review phase lacks cyber_container, so assessment denies the action by role.
+    expect(
+      ForkCyberDecision.decide({
+        mode: "assessment",
+        agent: "cyber-code-review",
+        tool: "cyber_container",
+        input: pull,
+      }),
+    ).toEqual({
       decision: "deny",
       reason: "outside_role_or_mode",
     })

@@ -25,7 +25,7 @@ const firmwareCapture = (result: Run) => {
 
 const decode = Schema.decodeUnknownOption(ForkCyberBinary.Action)
 const verdict = (agent: string, input: unknown) =>
-  ForkCyberDecision.decide({ mode: "review", agent, tool: "cyber_binary", input })
+  ForkCyberDecision.decide({ mode: "assessment", agent, tool: "cyber_binary", input })
 const offline = Schema.decodeUnknownSync(ForkCyberKali.Config)({
   image: `sha256:${"0".repeat(64)}`,
   network: { kind: "none" },

@@ -110,7 +110,7 @@ test("the matrix is R1 for every permission-checking phase", () => {
       input: { action: "matrix", url: "https://lab.test/items/1" },
     }),
   ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-  expect(ForkCyberDecision.available("review", "cyber-code-review", "cyber_authz")).toBe(false)
+  expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_authz")).toBe(false)
   expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_authz")).toBe(true)
   expect(ForkCyberDecision.approvalTarget({ url: "https://lab.test/items/1?token=SECRET" })).toBe(
     "https://lab.test/items/1",

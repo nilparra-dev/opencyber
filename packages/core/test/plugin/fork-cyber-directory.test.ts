@@ -585,7 +585,7 @@ test("the risk declarations place each directory action in the expected class an
   const action = (
     name: string,
     input: Record<string, unknown>,
-    mode: "development" | "review" | "assessment",
+    mode: "development" | "assessment",
     agent: string,
   ) => ForkCyberDecision.decide({ mode, agent, tool: "cyber_directory", input: { action: name, ...input } })
   expect(ForkCyberDecision.actionID("cyber_directory", { action: "ldap_enum" })).toBe("cyber_directory.ldap_enum")
@@ -593,15 +593,15 @@ test("the risk declarations place each directory action in the expected class an
     decision: "allow",
     risk: "R1",
   })
-  expect(action("ldap_enum", { host: "dc.lab.example.test" }, "review", "cyber-code-review")).toMatchObject({
+  expect(action("ldap_enum", { host: "dc.lab.example.test" }, "assessment", "cyber-code-review")).toMatchObject({
     decision: "deny",
     reason: "above_ceiling",
   })
-  expect(action("kerberos_config", { artifact: "a" }, "review", "cyber-code-review")).toMatchObject({
+  expect(action("kerberos_config", { artifact: "a" }, "assessment", "cyber-code-review")).toMatchObject({
     decision: "allow",
     risk: "R0",
   })
-  expect(action("adcs_templates", { artifact: "a" }, "review", "cyber-code-review")).toMatchObject({
+  expect(action("adcs_templates", { artifact: "a" }, "assessment", "cyber-code-review")).toMatchObject({
     decision: "allow",
     risk: "R0",
   })

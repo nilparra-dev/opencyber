@@ -7,7 +7,7 @@
 - Action `matrix`, risk **R1**.
 - Only `GET`, `HEAD` and `OPTIONS` without a body are accepted by the schema. In A2 the marker oracle requires a response body, so the executor refuses `HEAD` and `OPTIONS` before sending anything. State-changing authorization needs the R2 matrix and is **not implemented**.
 - The target and the healthy control must share one origin. Every URL is checked with `ForkCyberHttp.authorize` before the tool writes an execution or artifact. The normal HTTP path repeats the check with resolved addresses.
-- The agent needs `cyber_authz` in its role. Recon, enumeration, web/network exploitation, validation and the assessment-mode full role receive it through `observe`; review mode does not. A delegated worker must hold a `cyber-validate` task claim.
+- The agent needs `cyber_authz` in its role. Recon, enumeration, web/network exploitation, validation and the assessment-mode full role receive it through `observe`. A delegated worker must hold a `cyber-validate` task claim.
 
 ## Input
 

@@ -23,7 +23,9 @@ bun script/fork-cyber-profile.ts --free C:/labs/free -- opencyber run --standalo
 ```
 
 `OPENCYBER_MODE=free` selects the same mode without the flag. `--free` also forces `--standalone`, so a client never
-connects to a background server that is still running the hardened assessment policy.
+connects to a background server that is still running the hardened assessment policy. OpenCyber exposes only
+`assessment` and `free`: retired `--dev`, `--development`, `--review` flags and retired mode values stop startup with
+guidance instead of being converted. Use the official `opencode` binary for ordinary coding-agent behavior.
 
 ## Return to assessment
 

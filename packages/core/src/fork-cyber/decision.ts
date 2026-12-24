@@ -96,7 +96,6 @@ const declared: Readonly<Record<string, Declaration>> = {
 
 const ceilings: Record<ForkCyberPolicy.Mode, readonly Risk[]> = {
   development: ["R0", "R1"],
-  review: ["R0"],
   assessment: ["R0", "R1", "R2"],
   free: ["R0", "R1", "R2", "R3"],
 }

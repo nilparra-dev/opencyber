@@ -137,7 +137,9 @@ test("phase and mode rules keep host audits in enumeration and validation only",
   expect(
     ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-report", tool: "cyber_host", input: audit }).decision,
   ).toBe("deny")
-  expect(ForkCyberDecision.decide({ mode: "review", agent: "cyber-enum", tool: "cyber_host", input: audit })).toEqual({
+  expect(
+    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_host", input: audit }),
+  ).toEqual({
     decision: "deny",
     reason: "outside_role_or_mode",
   })
@@ -303,11 +305,10 @@ const run = (
   env: Env,
   value: ForkCyberScope.Manifest,
   input: ForkCyberHost.Probe,
-  mode: "assessment" | "review" = "assessment",
 ) =>
   ForkCyberHost.run(
     env.store,
-    { owner, session, agent, mode, manifest: value, keyFile: env.keyFile, execution },
+    { owner, session, agent, mode: "assessment", manifest: value, keyFile: env.keyFile, execution },
     input,
   ).pipe(Effect.result)
 
@@ -369,31 +370,6 @@ test("a request for a label the engagement does not declare for this action make
         expect(decisions(env.file)).toContainEqual(
           expect.objectContaining({ decision: "deny", reason: "not_declared" }),
         )
-      }),
-    ),
-  )
-})
-
-test("a request above the mode ceiling makes no SSH connection even when declared and in scope", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const env = yield* environment
-        const listener = yield* listen
-        yield* register(env, "lab-audit", "not-a-real-key")
-        const value = manifest(listener.port, [declared("lab-audit", "cyber_host.audit")])
-        yield* env.store.approveManifest(owner, value, 0)
-        const result = yield* run(
-          env,
-          value,
-          { action: "audit", host: "127.0.0.1", port: listener.port, label: "lab-audit" },
-          "review",
-        )
-        expect(result._tag).toBe("Failure")
-        expect(result._tag === "Failure" && result.failure).toMatchObject({
-          diagnostic: { category: "refused_by_policy" },
-        })
-        expect(listener.seen.connections).toBe(0)
       }),
     ),
   )

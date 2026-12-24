@@ -5,12 +5,14 @@ import path from "node:path"
 export function cyberProfile(
   root: string,
   inherited: NodeJS.ProcessEnv,
-  mode?: "development" | "review" | "assessment" | "free",
+  mode?: "assessment" | "free",
 ) {
   if (!path.isAbsolute(root)) throw new Error("The cyber profile directory must be absolute")
   const selectedMode = mode ?? inherited.OPENCYBER_MODE ?? "free"
-  if (!["development", "review", "assessment", "free"].includes(selectedMode))
-    throw new Error("Invalid cyber process mode")
+  if (selectedMode !== "assessment" && selectedMode !== "free")
+    throw new Error(
+      `Unsupported OpenCyber profile mode "${selectedMode}". Use --assessment or --free; retired profiles are not upgraded automatically.`,
+    )
   const env = { ...inherited }
   delete env.OPENCODE_CONFIG
   delete env.OPENCODE_CONFIG_CONTENT
