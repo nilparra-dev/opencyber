@@ -62,12 +62,12 @@ These rules apply to every tool. They should be in place (W0) before new domain 
 
 | Class                    | Definition                                                                             | Allowed in                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| R0, passive or local     | No traffic to targets: file analysis, offline review, declared public OSINT            | `review`, `assessment`                                                           |
-| R1, bounded active       | Traffic inside scope with rate limits and no destructive effects: reads, benign probes | `assessment`                                                                     |
+| R0, passive or local     | No traffic to targets: file analysis, offline review, declared public OSINT            | `assessment`, `free`                                                             |
+| R1, bounded active       | Traffic inside scope with rate limits and no destructive effects: reads, benign probes | `assessment`, `free`                                                             |
 | R2, intrusive validation | Test payloads, credential testing, exploitability confirmation                         | Only with an engagement flag and per-action approval. Laboratory only by default |
 | R3, impact               | Denial of service, writes, persistence, lateral movement, access to real data          | Not implemented in the harness                                                   |
 
-R2 actions are denied in development and review modes. In assessment mode an R2 action is denied unless the engagement declares it under `rules_of_engagement.validation`, and a declared action needs an operator approval for each action and target (OC-401). See [approval.md](approval.md).
+R2 actions are denied in the internal `development` mode. In assessment mode an R2 action is denied unless the engagement declares it under `rules_of_engagement.validation`, and a declared action needs an operator approval for each action and target (OC-401). Free mode bypasses the ceiling. `review` is retired; OpenCyber exposes only `assessment` and `free`. See [approval.md](approval.md).
 
 **R-3. One decision point.** A single function evaluates (action, target type, risk class, phase, engagement flags) and returns `allow`, `ask` or `deny` before `execute()`. Every decision is written to the audit log, including denials. This replaces the repeated checks in `plugin/fork-cyber.ts` (around lines 180, 239–251 and 531), which currently combine `ForkCyberPolicy.allowed` with `ForkCyberRoles.allowed`.
 

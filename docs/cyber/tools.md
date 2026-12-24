@@ -9,7 +9,7 @@ Risk classes:
 - **R2** is intrusive validation. It runs only in `assessment` mode, only when the engagement declares the action, and only after the operator approves it for ten minutes. See the [approval guide](approval.md).
 - **R3** (impact) is never declared, so no tool can run it.
 
-Each mode has a ceiling: `development` allows R0 and R1, `review` allows R0, `assessment` allows R0 to R2. Each phase agent has its own ceiling on top of that, listed in [architecture](architecture.md#roles-and-ceilings). A call has to pass both.
+Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` allows R0 to R2, and `free` allows R0 to R3. OpenCyber exposes only `assessment` and `free`. Each phase agent has its own ceiling on top of that, listed in [architecture](architecture.md#roles-and-ceilings). A call has to pass both.
 
 ## Engagement and governance
 

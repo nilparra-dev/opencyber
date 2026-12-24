@@ -42,7 +42,7 @@ Without a configured advisory snapshot, `image_scan` returns `not_configured` an
 
 - **Digest only.** The reference needs an explicit registry host (a dot, a port or `localhost`) and a `@sha256:` digest. A tag, a tag with a digest, and an implicit Docker Hub name are refused as `invalid_input` before Docker runs.
 - **Scope.** The engagement declares the registry as a `container_image` target. The target is recorded as a service entry for that host and port (443 when no port is written). A pull to another host or port is refused as `outside_scope`. The host-wide rules of domain entries also apply, as they do for every network target.
-- **Roles and claims.** The reconnaissance, enumeration and exploitation phases may pull. The code-review phase may not. Workers need their task claim. Review mode does not offer the container tool.
+- **Roles and claims.** The reconnaissance, enumeration and exploitation phases may pull. The code-review phase may not. Workers need their task claim. The `cyber-code-review` role does not include `cyber_container`.
 - **Result.** The daemon pulls the reference. The host then inspects the image and requires that its repository digests include the requested digest. The output records the reference, registry, repository, digest, image ID, repository digests and the pull status, with a completion evidence artifact.
 
 Refusals happen before any Docker command, and the test suite checks this with a recording double: a refused pull makes zero Docker calls.
@@ -72,5 +72,5 @@ Without that variable the registry case is skipped, and the decision, reference,
 
 - No inventory producer is included. Operators supply `opencyber-package-inventory-v1` documents.
 - Operating-system packages and other ecosystems are not matched.
-- The `cyber-code-review` worker role does not include `cyber_container` in `packages/core/src/fork-cyber/roles.ts`, so a review-mode worker cannot run any container action. The R-4 phase table lists containers for that phase. Changing the role is a decision for the integrator.
+- The `cyber-code-review` worker role does not include `cyber_container` in `packages/core/src/fork-cyber/roles.ts`, so a code-review worker cannot run any container action even in assessment mode. The R-4 phase table lists containers for that phase. Changing the role is a decision for the integrator.
 - A decision on which registries an engagement may name in practice, and whether pulls should run through a Kali workload.

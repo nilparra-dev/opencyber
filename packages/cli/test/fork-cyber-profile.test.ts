@@ -39,32 +39,37 @@ test("isolates runtime paths before application imports and overrides inherited 
   expect(() => cyberProfile("relative", {})).toThrow("absolute")
 })
 
-test("selects the hardened policy before the child imports application code", async () => {
-  const root = path.join(os.tmpdir(), "opencyber-review-test", crypto.randomUUID())
+test("selects the assessment policy before the child imports application code", async () => {
+  const root = path.join(os.tmpdir(), "opencyber-profile-test", crypto.randomUUID())
   const env = cyberProfile(
     root,
     { OPENCODE_CONFIG: "target-config", OPENCODE_CONFIG_CONTENT: "target-content" },
-    "review",
+    "assessment",
   )
-  expect(env.OPENCYBER_MODE).toBe("review")
+  expect(env.OPENCYBER_MODE).toBe("assessment")
   expect("OPENCODE_CONFIG" in env).toBe(false)
   const child = Bun.spawn([process.execPath, "-e", "console.log(process.env.OPENCYBER_MODE)"], {
     env,
     stdout: "pipe",
     stderr: "pipe",
   })
-  expect((await new Response(child.stdout).text()).trim()).toBe("review")
+  expect((await new Response(child.stdout).text()).trim()).toBe("assessment")
   expect(await child.exited).toBe(0)
 })
 
-test("the launcher overrides target configuration before child startup and preserves inherited mode", async () => {
+test("the launcher overrides target configuration before child startup and preserves a valid inherited mode", async () => {
   await using temporary = await tmpdir()
   expect(cyberProfile(temporary.path, {}).OPENCYBER_MODE).toBe("free")
   expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "assessment" }).OPENCYBER_MODE).toBe("assessment")
-  expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "development" }).OPENCYBER_MODE).toBe("development")
   expect(cyberProfile(temporary.path, { OPENCYBER_MODE: "free" }).OPENCYBER_MODE).toBe("free")
   expect(cyberProfile(temporary.path, {}, "free").OPENCYBER_MODE).toBe("free")
-  expect(() => cyberProfile(temporary.path, { OPENCYBER_MODE: "unknown" })).toThrow("Invalid")
+  for (const retired of ["review", "development"]) {
+    expect(() => cyberProfile(temporary.path, { OPENCYBER_MODE: retired })).toThrow(
+      "retired profiles are not upgraded automatically",
+    )
+    expect(() => cyberProfile(temporary.path, {}, retired as "free")).toThrow("--assessment or --free")
+  }
+  expect(() => cyberProfile(temporary.path, { OPENCYBER_MODE: "unknown" })).toThrow("Use --assessment or --free")
   const child = Bun.spawn(
     [
       process.execPath,
@@ -106,6 +111,50 @@ test("the profile root is user-only and a loose existing mode is tightened on PO
   await chmod(root, 0o755)
   await createProfile(root)
   expect((await lstat(root)).mode & 0o777).toBe(0o700)
+})
+
+test("the launcher script rejects retired modes and inherited values with guidance", async () => {
+  await using temporary = await tmpdir()
+  const root = path.join(temporary.path, "profile")
+  const launcher = path.join(import.meta.dir, "../../../script/fork-cyber-profile.ts")
+  for (const flag of ["--dev", "--development", "--review"]) {
+    const child = Bun.spawn([process.execPath, launcher, flag, root, "--", process.execPath, "-e", "0"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const [code, output, error] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    expect(code).toBe(1)
+    expect(output).toBe("")
+    expect(error).toContain(`Unsupported OpenCyber profile flag "${flag}"`)
+    expect(error).toContain("--assessment or --free")
+  }
+  const inherited = Bun.spawn(
+    [process.execPath, launcher, root, "--", process.execPath, "-e", "console.log(process.env.OPENCYBER_MODE)"],
+    {
+      env: { ...process.env, OPENCYBER_MODE: "review" },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  )
+  const [code, output, error] = await Promise.all([
+    inherited.exited,
+    new Response(inherited.stdout).text(),
+    new Response(inherited.stderr).text(),
+  ])
+  expect(code).toBe(1)
+  expect(output).toBe("")
+  expect(error).toContain('Unsupported OpenCyber profile mode "review"')
+  expect(error).toContain("not upgraded automatically")
+  const free = Bun.spawn(
+    [process.execPath, launcher, "--free", root, "--", process.execPath, "-e", "console.log(process.env.OPENCYBER_MODE)"],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+  expect((await new Response(free.stdout).text()).trim()).toBe("free")
+  expect(await free.exited).toBe(0)
 })
 
 test("the launcher's umask keeps new profile data and files user-only on POSIX", async () => {

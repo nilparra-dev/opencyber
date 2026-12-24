@@ -10,7 +10,7 @@ const classes = [...granted].flatMap((tool) => {
   return typeof governed === "string" ? [governed] : Object.values(governed)
 })
 const verdict = (
-  mode: "development" | "review" | "assessment" | "free",
+  mode: "development" | "assessment" | "free",
   agent: string,
   tool: string,
   input: unknown = {},
@@ -19,16 +19,15 @@ const verdict = (
 describe("risk ceilings", () => {
   test.each([
     ["development", ["R0", "R1"]],
-    ["review", ["R0"]],
     ["assessment", ["R0", "R1", "R2"]],
     ["free", ["R0", "R1", "R2", "R3"]],
   ] as const)("%s allows %j", (mode, allowed) => {
     expect(ForkCyberDecision.ceiling(mode)).toEqual([...allowed])
   })
 
-  test.each(["development", "review"] as const)("%s allows no R2 or R3 action", (mode) => {
-    expect(ForkCyberDecision.ceiling(mode)).not.toContain("R2")
-    expect(ForkCyberDecision.ceiling(mode)).not.toContain("R3")
+  test("development allows no R2 or R3 action", () => {
+    expect(ForkCyberDecision.ceiling("development")).not.toContain("R2")
+    expect(ForkCyberDecision.ceiling("development")).not.toContain("R3")
   })
 
   test("only free mode reaches R3", () => {
@@ -86,10 +85,6 @@ describe("decisions", () => {
       reason: "above_ceiling",
       risk: "R2",
     })
-  })
-
-  test("review mode refuses the validation phase outright", () => {
-    expect(verdict("review", "cyber-validate", "cyber_local_validation").decision).toBe("deny")
   })
 
   test("R2 local validation is denied in assessment until the engagement declares it", () => {
@@ -271,11 +266,11 @@ describe("decisions", () => {
     })
   })
 
-  test("R0 review tools stay available in review mode, including offline HTTP comparison", () => {
-    expect(verdict("review", "cyber-code-review", "cyber_code_review").decision).toBe("allow")
-    expect(verdict("review", "cyber-code-review", "cyber_artifacts").decision).toBe("allow")
-    expect(verdict("review", "cyber-code-review", "http_compare").decision).toBe("allow")
-    expect(verdict("review", "cyber-code-review", "http_request")).toEqual({
+  test("R0 code-review tools stay available in development mode, including offline HTTP comparison", () => {
+    expect(verdict("development", "cyber-code-review", "cyber_code_review").decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "cyber_artifacts").decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "http_compare").decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "http_request")).toEqual({
       decision: "deny",
       reason: "outside_role_or_mode",
     })
@@ -313,7 +308,6 @@ describe("decision targets", () => {
 describe("catalog availability", () => {
   test("a tool whose only action is above the mode ceiling is withheld from the catalog", () => {
     expect(ForkCyberDecision.available("development", "cyber-validate", "cyber_local_validation")).toBe(false)
-    expect(ForkCyberDecision.available("review", "cyber-validate", "cyber_local_validation")).toBe(false)
   })
 
   test("an R2 tool is offered in assessment, and each declared action is still decided separately", () => {

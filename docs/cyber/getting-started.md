@@ -27,7 +27,7 @@ The script installs `opencyber` into `~/.opencyber/bin` and adds it to `PATH`. S
 
 ## Pick a profile and a mode
 
-By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration, `cyber` TUI state and its own data/cache/state/temporary roots. It starts in `free` mode: every tool the installation exposes is available, while project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are still not loaded. Run `opencyber --dev`, or set `OPENCYBER_MODE=development`, for ordinary coding-agent behavior. Set `OPENCYBER_MODE=assessment` for the hardened scoped policy. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
+By default `opencyber` is independent of the official `opencode` install: it keeps its own `opencode-cyber.db` database, `~/.config/opencyber` configuration, `cyber` TUI state and its own data/cache/state/temporary roots. OpenCyber exposes only two modes: `free` (the published default, where every exposed tool is available but project configuration, plugins, MCP servers and `AGENTS.md` from the working directory are not loaded) and `assessment` (the hardened scoped policy). Set `OPENCYBER_MODE=assessment` or pass `--assessment` for the hardened policy. Retired flags such as `--dev`, `--development` and `--review`, and retired mode values, stop startup with guidance instead of being converted; use the official `opencode` binary for ordinary coding-agent behavior. For anything with client data, start an isolated profile in `assessment` mode. From the repository root:
 
 ```powershell
 bun script/fork-cyber-profile.ts --assessment C:/labs/acme -- opencyber
@@ -39,12 +39,10 @@ bun script/fork-cyber-profile.ts --assessment /srv/labs/acme -- opencyber
 
 The profile directory must be absolute. The launcher gives the process its own data, configuration, cache, state, database and temporary paths, and sets `OPENCYBER_MODE` before anything loads. Use the same command prefix for every later command against that profile (`opencyber service stop`, `opencyber session export ...`) so it finds the right background service.
 
-| Mode          | What it allows                                                                                              |
-| ------------- | ----------------------------------------------------------------------------------------------------------- |
-| `development` | Ordinary OpenCode access plus the cyber tools up to R1. The model can write scope                           |
-| `review`      | Source and evidence inspection and code review (R0). Target extensions and instructions are data            |
-| `assessment`  | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
-| `free`        | Default. Every exposed tool and permission, including R2 and MCP servers. No scope, role or approval gate |
+| Mode         | What it allows                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| `assessment` | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
+| `free`       | Default. Every exposed tool and permission, including R2 and MCP servers. No scope, role or approval gate   |
 
 A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI, or `opencyber auth login opencode` from the CLI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
 

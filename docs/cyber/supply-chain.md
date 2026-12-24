@@ -163,7 +163,7 @@ The module and tool file are implemented, but the shared registration files are 
 
 1. `packages/core/src/plugin/fork-cyber.ts`: import `ForkCyberSupplyChainTools` beside `ForkCyberAnalysisTools` and call `yield* ForkCyberSupplyChainTools.register(runtime)` after the analysis tools.
 2. `packages/core/src/fork-cyber/roles.ts`: add `"cyber_supply_chain"` to the `observe` list. Add it to the `cyber-code-review` list if that phase may run supply-chain review.
-3. `packages/core/src/fork-cyber/policy.ts`: add `"cyber_supply_chain"` to `reviewTools` and `assessmentTools`. Development is unrestricted.
+3. `packages/core/src/fork-cyber/policy.ts`: add `"cyber_supply_chain"` to `assessmentTools`. The internal `development` mode and `free` are unrestricted.
 4. `packages/core/src/fork-cyber/decision.ts`: declare `cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" }`.
 5. `docs/cyber/tools.md`: change the tool count from 35 to 36 and add the tool row. `docs/cyber/README.md`: add this guide to the reference or snapshot section.
 6. The existing `cyber_code_review.sca` and `cyber_container.image_scan` actions can later delegate their matching to `ForkCyberSupplyChain.load`, `match` and `identity`. Until then they keep using `ForkCyberAdvisory` and the older `opencyber-advisory-snapshot-v1` format. See [advisory.md](advisory.md).

@@ -32,7 +32,7 @@ test("sast is an R0 code-review action named by its discriminator", () => {
   const input = { action: "sast", files: ["src/accounts.py"] }
   expect(ForkCyberDecision.actionID("cyber_code_review", input)).toBe("cyber_code_review.sast")
   expect(
-    ForkCyberDecision.decide({ mode: "review", agent: "cyber-code-review", tool: "cyber_code_review", input }),
+    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input }),
   ).toEqual({ decision: "allow", reason: "allowed", risk: "R0" })
 })
 

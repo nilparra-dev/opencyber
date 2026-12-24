@@ -28,7 +28,7 @@ A normal OpenCode session goes prompt, server, `Session.prompt`, inbox, runner. 
 
 A cyber session adds this on top:
 
-- The mode (`development`, `review`, `assessment` or `free`; the published build defaults to `free`) is chosen before the process starts. Free mode is documented in [free-mode.md](free-mode.md).
+- The mode (`assessment` or `free`; the published build defaults to `free`; the internal `development` mode serves foreign channels and source builds) is chosen before the process starts. Free mode is documented in [free-mode.md](free-mode.md).
 - The engagement, its scope and its rules of engagement go into the context.
 - The tool catalog is filtered by role and risk ceiling.
 - Each call passes the `execute.before` gate, gets a decision, asks for R2 approval if needed, and is captured.
@@ -99,7 +99,7 @@ sequenceDiagram
 
 The gate checks, in order:
 
-1. Mode: `development`, `review`, `assessment` or `free`.
+1. Mode: `assessment` or `free` on OpenCyber (internal `development` on foreign channels and source builds).
 2. Role: can this agent call this tool?
 3. Action: is the variant declared with a risk class?
 4. Ceiling: do the mode and the phase allow that risk?
@@ -118,7 +118,7 @@ Each decision, allowed or denied, is written to `cyber_decision` before anything
 
 ### Modes
 
-`development` keeps ordinary OpenCode access and project discovery. `review` allows source and evidence inspection and code review. `assessment` adds scoped HTTP, browser, Kali and surface tools, and delegation under the same policy. Review, assessment and free mode also disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions; free mode leaves the exposed global catalog unrestricted. `free` is the published default. The [audit corrections](audit.md#controlled-modes) explain the details.
+`assessment` and `free` both disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions. `assessment` scopes HTTP, browser, Kali and surface tools and enforces roles, ceilings, declarations and approvals; `free` leaves the exposed global catalog unrestricted and is the published default. The internal `development` mode keeps ordinary OpenCode access and project discovery for foreign channels and source builds; it is not an OpenCyber mode. Retired `review` and `development` values stop OpenCyber startup with guidance, and profiles are never upgraded automatically. The [audit corrections](audit.md#controlled-modes) explain the details.
 
 Modes are policy, not a process sandbox. Approved operator plugins keep the service's OS permissions.
 
@@ -167,6 +167,6 @@ There are two databases with different owners and lifecycles.
 | Configuration          | `~/.config/opencyber`                                        | `<profile>/config/opencode`                         |
 | TUI state              | `~/.local/state/opencyber`, `cyber` channel                  | `<profile>/state/opencode`, own channel             |
 | Engagement credentials | Sealed in `evidence.sqlite`, key in `~/.local/state/opencyber/opencyber` | Key and database inside the profile    |
-| Recommended for        | Assessments; `--dev` for labs and everyday coding             | Assessments with client data and isolated state     |
+| Recommended for        | Assessments; `--assessment` for scoped work or `--free` for unrestricted work; official `opencode` for ordinary coding | Assessments with client data and isolated state     |
 
 Engagement credentials are encrypted with AES-256-GCM, with the owner, label and kind as associated data. The key is kept in the state directory, apart from the database. On POSIX the file mode is forced to 0600. On Windows the profile ACL protects it. The isolated profile launcher sets a `077` umask on POSIX and keeps its root at `0700`, so the database, evidence and artifacts it creates stay user-only as well.

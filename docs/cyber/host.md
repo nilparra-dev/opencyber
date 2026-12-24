@@ -19,7 +19,7 @@ Example call: `{"action":"audit","host":"127.0.0.1","port":2201,"label":"lab-aud
 ### Gates, in order
 
 1. Role and mode: `ForkCyberRoles` and `ForkCyberPolicy` allow the tool for the phase. Recon, exploitation and reporting phases do not receive it.
-2. Risk: `ForkCyberDecision` declares both actions R1. `review` mode permits R0 only, so it refuses both.
+2. Risk: `ForkCyberDecision` declares both actions R1. `assessment` and the internal `development` mode permit R1, and `free` bypasses ceilings; the role check still limits which phases receive the tool.
 3. Engagement: the approved revision must be valid and not derived.
 4. Scope: `ForkCyberScope.authorize` checks the host and the port. A host entry authorizes every port; a `services` entry authorizes one port.
 5. Lease: `ForkCyberCredentialLease` checks that the approved revision declares the label for `cyber_host.<action>` and this host, that the label is registered, unexpired and unrevoked, and that the key opens. Every outcome is recorded.

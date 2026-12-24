@@ -51,38 +51,14 @@ describe("fork-cyber mode tools", () => {
     expect(ForkCyberPolicy.allowed("free", "cyber-recon", "kali_run")).toBe(true)
   })
 
-  test("review lists an explicit deduplicated catalog", () => {
-    const tools = ForkCyberPolicy.modeTools("review")!
-    expect(tools).toEqual([
-      "execute",
-      "read",
-      "glob",
-      "grep",
-      "engagement",
-      "notes",
-      "evidence",
-      "findings",
-      "http_compare",
-      "cyber_tasks",
-      "cyber_coverage",
-      "cyber_capabilities",
-      "cyber_credentials",
-      "cyber_report",
-      "cyber_code_review",
-      "cyber_artifacts",
-      "cyber_binary",
-      "cyber_directory",
-      "cyber_surface_map",
-      "cyber_obligations",
-      "cyber_critic",
-      "cyber_variants",
-      "cyber_chain",
-      "cyber_interact",
-      "cyber_supply_chain",
-    ])
-    expect(new Set(tools).size).toBe(tools.length)
-    expect(tools).not.toContain("http_request")
-    expect(tools).not.toContain("kali_run")
+  test("retired modes are rejected and only public modes are selectable", () => {
+    for (const retired of ["review", "development", "unknown"]) {
+      expect(() => ForkCyberPolicy.parse(retired)).toThrow('OpenCyber supports only assessment and free')
+      expect(() => ForkCyberPolicy.parse(retired)).toThrow(retired)
+    }
+    expect(ForkCyberPolicy.parse(undefined)).toBe("development")
+    expect(ForkCyberPolicy.parse("assessment")).toBe("assessment")
+    expect(ForkCyberPolicy.parse("free")).toBe("free")
   })
 
   test("assessment keeps directory and local validation independent of the cyber-validate role", () => {
@@ -152,7 +128,9 @@ const instances = Layer.effect(
               ? "assessment"
               : path.basename(ref.directory) === "free"
                 ? "free"
-                : "review",
+                : path.basename(ref.directory) === "development"
+                  ? "development"
+                  : "assessment",
           replacements: bindings,
         }),
       { idleTimeToLive: Duration.infinity },
@@ -201,10 +179,10 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
   return result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 })
 
-it.live("review ignores target plugins, MCP, agents and nested instructions while loading operator plugins", () =>
+it.live("assessment ignores target plugins, MCP, agents and nested instructions while loading operator plugins", () =>
   Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
-    const target = path.join(tmp.path, "review")
+    const target = path.join(tmp.path, "assessment")
     const marker = path.join(tmp.path, "target-plugin.txt")
     const mcpMarker = path.join(tmp.path, "target-mcp.txt")
     const global = yield* Global.Service
@@ -318,7 +296,7 @@ it.live("Browse registers as a full local MCP server only in free mode", () =>
     const sessions = yield* Session.Service
     const locations = yield* LocationServiceMap.Service
 
-    for (const mode of ["free", "assessment", "review"]) {
+    for (const mode of ["free", "assessment", "development"]) {
       const directory = path.join(tmp.path, mode)
       yield* Effect.promise(() => Bun.write(path.join(directory, "fixture.txt"), "local"))
       const session = yield* sessions.create({ location: { directory: AbsolutePath.make(directory) } })
@@ -336,7 +314,7 @@ it.live("Browse registers as a full local MCP server only in free mode", () =>
   }),
 )
 
-it.live("review rejects source reads from a session working directory in another environment", () =>
+it.live("assessment rejects source reads from a session working directory in another environment", () =>
   Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
     const sessions = yield* Session.Service

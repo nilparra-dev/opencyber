@@ -133,9 +133,6 @@ test("auth_test and crack are R2 and need a declaration and an approval in asses
   expect(
     ForkCyberDecision.decide({ mode: "development", agent, tool: "cyber_directory", input: authInput, declared }),
   ).toEqual({ decision: "deny", reason: "above_ceiling", risk: "R2" })
-  expect(
-    ForkCyberDecision.decide({ mode: "review", agent, tool: "cyber_directory", input: authInput, declared }).decision,
-  ).toBe("deny")
 })
 
 test("each crack approval covers only its exact input, and an auth_test approval covers its host", () => {
