@@ -48,11 +48,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         role: Schema.optional(Schema.String),
       }),
       description:
-        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check. Returns one compact tool catalog for the current role, a role matrix, the runtime network mode and the browser state. Set role to inspect another role before delegating. MCP namespaces unrelated to cyber (nightmail, rea) are summarized by count instead of repeated. The browse MCP is external: call browse.status inside execute for its live state.",
+        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check. Returns one compact tool catalog for the current role, a role matrix, the runtime network mode, the browser state and workspace_permissions: the active folder, permitted destinations, actions requiring approval and the distinction between OpenCyber denials and operating-system permission failures. Set role to inspect another role before delegating. MCP namespaces unrelated to cyber (nightmail, rea) are summarized by count instead of repeated. The browse MCP is external: call browse.status inside execute for its live state.",
       execute: (input, context) =>
         Effect.gen(function* () {
           const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)
           const auditWorkspace = yield* workspace(context.sessionID)
+          const workspacePermissions = ForkCyberExport.summary({ mode: cyberMode, workspace: auditWorkspace })
           const inventory = yield* ctx.tool.list()
           const agents = yield* ctx.agent.list()
           const session = yield* ctx.session.get({ sessionID: context.sessionID })
@@ -130,6 +131,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               mode: cyberMode,
               profile: global.config,
               workspace: auditWorkspace,
+              workspace_permissions: workspacePermissions,
               runtime: {
                 backend: environment.kali.backend,
                 network,

@@ -6,6 +6,7 @@ import { stat } from "node:fs/promises"
 import path from "node:path"
 import { Permission } from "../permission.js"
 import { ForkCyberPolicy } from "./policy.js"
+import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberWorkspace } from "./workspace.js"
 
 // Exporting outside an audit workspace always asks for approval of that concrete destination in assessment mode.
@@ -26,6 +27,8 @@ export type Allowed = {
   readonly status: "allowed"
   readonly output_dir: string
   readonly resolved: string
+  readonly requested: string
+  readonly alternative: string
   readonly scope: "workspace" | "approved_external" | "free"
   readonly allowed: readonly string[]
   readonly approval_required: boolean
@@ -39,6 +42,7 @@ export type Rejected = {
   readonly reason: string
   readonly message: string
   readonly allowed: readonly string[]
+  readonly denied_by: "opencyber" | "operating_system"
   readonly retry_same_request: false
 }
 
@@ -51,23 +55,80 @@ export class RejectedError extends Error {
   }
 }
 
-type Probe = { readonly kind: "missing" | "directory" | "other" | "unavailable"; readonly message?: string }
+type Probe = {
+  readonly kind: "missing" | "directory" | "other" | "unavailable"
+  readonly code?: string
+  readonly message?: string
+}
+
+const osPermissionCodes = new Set(["EACCES", "EPERM", "EROFS"])
+
+export function errorCode(error: unknown): string | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 4 && current !== undefined; depth++) {
+    if (typeof current === "object" && current !== null) {
+      if ("code" in current && typeof current.code === "string") return current.code
+      if ("errno" in current && typeof current.errno === "number") {
+        if (current.errno === -13 || current.errno === -1) return "EACCES"
+      }
+      current = "cause" in current ? current.cause : undefined
+    } else return undefined
+  }
+  return undefined
+}
+
+function osPermissionFailure(error: unknown) {
+  const code = errorCode(error)
+  if (code !== undefined && osPermissionCodes.has(code)) return { code }
+  const message = error instanceof Error ? error.message : String(error)
+  if (/\b(EACCES|EPERM|EROFS)\b/.test(message)) return { code: message.match(/\b(EACCES|EPERM|EROFS)\b/)![1]! }
+  return undefined
+}
 
 async function probe(file: string): Promise<Probe> {
   try {
     return (await stat(file)).isDirectory() ? { kind: "directory" } : { kind: "other" }
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? error.code : undefined
+    const code = errorCode(error)
     if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" }
     return {
       kind: "unavailable",
+      code,
       message: error instanceof Error ? error.message : String(error),
     }
   }
 }
 
-function rejected(input: Omit<Rejected, "status" | "retry_same_request">): Rejected {
-  return { status: "rejected", ...input, retry_same_request: false }
+function rejected(
+  input: Omit<Rejected, "status" | "retry_same_request" | "denied_by"> & { readonly denied_by?: Rejected["denied_by"] },
+): Rejected {
+  return {
+    status: "rejected",
+    ...input,
+    denied_by: input.denied_by ?? "opencyber",
+    retry_same_request: false,
+  }
+}
+
+export function osRejection(
+  destination: Allowed,
+  file: string,
+  error: unknown,
+): Rejected {
+  const permission = osPermissionFailure(error)
+  const detail = error instanceof Error ? error.message : String(error)
+  return rejected({
+    requested: destination.requested,
+    resolved: destination.resolved,
+    alternative: destination.alternative,
+    reason: permission === undefined ? "os_write_failed" : "os_permission_denied",
+    message:
+      permission === undefined
+        ? `The operating system could not write ${file}: ${detail}. This is an operating-system failure, not an OpenCyber policy denial.`
+        : `The operating system denied access to ${file} (${permission.code}). This is an operating-system permission failure, not an OpenCyber policy denial; fix the filesystem permissions/ACL or choose another destination.`,
+    allowed: destination.allowed,
+    denied_by: "operating_system",
+  })
 }
 
 function inside(root: string, candidate: string) {
@@ -119,6 +180,8 @@ export const resolve = Effect.fnUntraced(function* (input: ResolveInput) {
       status: "allowed",
       output_dir: requestedAbsolute,
       resolved: requestedAbsolute,
+      requested: requestedAbsolute,
+      alternative: defaultDir,
       scope: "free",
       allowed: [scope],
       approval_required: false,
@@ -157,18 +220,30 @@ export const resolve = Effect.fnUntraced(function* (input: ResolveInput) {
     })
 
   const destinationType = yield* Effect.promise(() => probe(destination))
-  if (destinationType.kind === "other" || destinationType.kind === "unavailable")
+  if (destinationType.kind === "other")
     return rejected({
       requested: requestedAbsolute,
       resolved: destination,
       alternative,
-      reason: destinationType.kind === "other" ? "destination_not_directory" : "destination_unavailable",
-      message:
-        destinationType.kind === "other"
-          ? "The export destination exists and is not a directory."
-          : `The export destination is unavailable: ${destinationType.message}`,
+      reason: "destination_not_directory",
+      message: "The export destination exists and is not a directory.",
       allowed: [allowedRoot],
     })
+  if (destinationType.kind === "unavailable") {
+    const permission = osPermissionFailure({ code: destinationType.code, message: destinationType.message })
+    return rejected({
+      requested: requestedAbsolute,
+      resolved: destination,
+      alternative,
+      reason: permission === undefined ? "destination_unavailable" : "os_permission_denied",
+      message:
+        permission === undefined
+          ? `The export destination is unavailable: ${destinationType.message}. This is an operating-system/filesystem failure, not an OpenCyber policy denial.`
+          : `The operating system denied access to ${destination} (${permission.code}). This is an operating-system permission failure, not an OpenCyber policy denial; fix the filesystem permissions/ACL or choose another destination.`,
+      allowed: [allowedRoot],
+      denied_by: "operating_system",
+    })
+  }
 
   if (inside(allowedRootReal, destination)) {
     const outputDir = inside(allowedRoot, requestedAbsolute) ? requestedAbsolute : destination
@@ -176,6 +251,8 @@ export const resolve = Effect.fnUntraced(function* (input: ResolveInput) {
       status: "allowed",
       output_dir: outputDir,
       resolved: destination,
+      requested: requestedAbsolute,
+      alternative,
       scope: "workspace",
       allowed: [allowedRoot],
       approval_required: false,
@@ -213,6 +290,8 @@ export const resolve = Effect.fnUntraced(function* (input: ResolveInput) {
       status: "allowed",
       output_dir: destination,
       resolved: destination,
+      requested: requestedAbsolute,
+      alternative,
       scope: "approved_external",
       allowed: [allowedRoot],
       approval_required: true,
@@ -279,3 +358,80 @@ export const local = Effect.fnUntraced(function* (input: {
   )
   return allowed.some((root) => inside(root, destination)) ? destination : undefined
 })
+
+export type WorkspacePermissions = {
+  readonly mode: ForkCyberPolicy.Mode
+  readonly active_folder: string
+  readonly allowed_destinations: readonly string[]
+  readonly folders: {
+    readonly notes: string
+    readonly research: string
+    readonly reports: string
+    readonly tmp: string
+  }
+  readonly report_export_default: string
+  readonly requires_approval: readonly { readonly action: string; readonly when: string }[]
+  readonly denial_sources: {
+    readonly opencyber: string
+    readonly operating_system: string
+  }
+}
+
+/** The permission summary shown in context and capabilities, derived from the same policy, workspace and export rules. */
+export function summary(input: {
+  readonly mode: ForkCyberPolicy.Mode
+  readonly workspace: ForkCyberWorkspace.Paths
+}): WorkspacePermissions {
+  const unrestricted = ForkCyberPolicy.unrestricted(input.mode)
+  const requiresApproval =
+    input.mode === "assessment"
+      ? [
+          {
+            action: Action,
+            when: "Exporting a cyber_report writeup outside the active audit folder; approval applies to the concrete resolved destination.",
+          },
+          {
+            action: ForkCyberRoles.validationPermission,
+            when: "Running any R2 validation action declared by the engagement; approval applies to one action and target and expires.",
+          },
+        ]
+      : []
+  return {
+    mode: input.mode,
+    active_folder: input.workspace.root,
+    allowed_destinations: unrestricted ? ["*"] : [input.workspace.root],
+    folders: {
+      notes: input.workspace.notes,
+      research: input.workspace.research,
+      reports: input.workspace.reports,
+      tmp: input.workspace.tmp,
+    },
+    report_export_default: path.join(input.workspace.reports, "writeup-<timestamp>"),
+    requires_approval: requiresApproval,
+    denial_sources: {
+      opencyber:
+        "Policy, scope, role, approval and another-audit denials are OpenCyber denials (outside_scope/refused_by_policy diagnostics, or rejected results with denied_by opencyber).",
+      operating_system:
+        "Filesystem ACL/permission failures (EACCES, EPERM, EROFS) are operating-system failures (rejected results with denied_by operating_system and reason os_permission_denied or os_write_failed), not OpenCyber policy denials.",
+    },
+  }
+}
+
+export function describe(value: WorkspacePermissions) {
+  const lines = [
+    "Workspace permissions (effective server rules):",
+    `- Mode: ${value.mode}`,
+    `- Active folder: ${value.active_folder}`,
+    `- Allowed destinations without approval: ${value.allowed_destinations.join(", ")}`,
+    `- Prepared folders: notes/ (${value.folders.notes}), research/ (${value.folders.research}), reports/ (${value.folders.reports}), tmp/ (${value.folders.tmp})`,
+    `- Report export default: ${value.report_export_default}`,
+  ]
+  if (value.requires_approval.length === 0) lines.push("- Actions requiring operator approval: none in this mode")
+  else {
+    lines.push("- Actions requiring operator approval:")
+    for (const item of value.requires_approval) lines.push(`  - ${item.action}: ${item.when}`)
+  }
+  lines.push(`- OpenCyber denial: ${value.denial_sources.opencyber}`)
+  lines.push(`- Operating-system failure: ${value.denial_sources.operating_system}`)
+  return lines.join("\n")
+}

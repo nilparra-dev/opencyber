@@ -13,7 +13,10 @@ Every top-level Session owns a stable editable workspace at
 `<profile>/data/opencode/opencyber/workspaces/<session-id>/`), with prepared `notes/`, `research/`, `reports/` and
 `tmp/` directories. Child sessions share their primary session's workspace across restarts; custom session IDs are
 escaped before becoming directory names. The paths appear in the initial context, after compaction, and in
-`cyber_capabilities.workspace`.
+`cyber_capabilities.workspace`. The same contexts and `cyber_capabilities.workspace_permissions` summarize the
+effective mode, active folder, allowed destinations, report-export default, actions requiring approval and the
+difference between OpenCyber policy denials (`denied_by: "opencyber"`) and operating-system permission failures
+(`denied_by: "operating_system"`, `os_permission_denied` or `os_write_failed`).
 
 In assessment mode, authorized agents can use the existing `write`, `edit` and `patch` tools inside their own audit
 workspace without external-directory approval, and `cyber_report` format `writeup` defaults to

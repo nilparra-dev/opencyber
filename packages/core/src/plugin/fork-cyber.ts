@@ -88,6 +88,7 @@ export const Plugin = define({
         if (cyberMode === "free") {
           event.system.push(SystemPart.make(ForkCyberToolRuntime.FREE))
           event.system.push(SystemPart.make(ForkCyberWorkspace.guidance(workspace)))
+          event.system.push(SystemPart.make(ForkCyberExport.describe(ForkCyberExport.summary({ mode: cyberMode, workspace }))))
           return
         }
         const session = yield* ctx.session.get({ sessionID: event.sessionID })
@@ -111,6 +112,7 @@ export const Plugin = define({
                 ),
               ]),
           SystemPart.make(ForkCyberWorkspace.guidance(workspace)),
+          SystemPart.make(ForkCyberExport.describe(ForkCyberExport.summary({ mode: cyberMode, workspace }))),
           SystemPart.make(
             manifest.status === "ready"
               ? ForkCyberScope.render(manifest.value)
