@@ -117,7 +117,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
             target_started: false,
             effects: "not_started",
             recovery:
-              "Read the named cyber_tasks task and its asset, phase and outcome. Retain the candidate until validation supports its hypothesis.",
+              "Retain the candidate until a supported findings validation with impact confirms its hypothesis.",
             details: {
               task: validation.task,
               asset: validation.asset,

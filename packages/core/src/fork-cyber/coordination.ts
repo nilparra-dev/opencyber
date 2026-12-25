@@ -122,24 +122,15 @@ export function make(sql: SqlClient.SqlClient) {
       WHERE owner = ${actor.owner} AND session = ${actor.session} AND agent = ${actor.agent} AND status = 'active'`
     return tasks[0]?.phase ?? actor.agent
   })
+  // Task claims are historical. Current tools no longer require a claimed task before execution; when an active
+  // legacy task exists, attach records its link for historical traversal.
   const requireClaim = Effect.fn(function* (actor: Actor) {
     const tasks = yield* active(actor)
-    if (!tasks[0])
-      return yield* Effect.fail(
-        new ForkCyberDiagnostics.Failure({
-          category: "claim",
-          operation: "execution",
-          message: "Claim a cyber_tasks task for this session and phase before executing work",
-          target_started: false,
-          effects: "not_started",
-          recovery: "Read cyber_tasks.get and claim its current revision in this session and role.",
-        }),
-      )
-    return tasks[0].key
+    return tasks[0]?.key
   })
   // Called inside execution.start's write transaction, so task completion cannot race attachment.
   const attach = Effect.fn(function* (actor: Actor, execution: string) {
-    const task = ForkCyberRoles.worker(actor.agent) ? yield* requireClaim(actor) : (yield* active(actor))[0]?.key
+    const task = (yield* active(actor))[0]?.key
     if (task) yield* sql`INSERT INTO cyber_task_execution VALUES (${actor.owner}, ${task}, ${execution})`
   })
   type CreateInput = {
@@ -188,7 +179,7 @@ export function make(sql: SqlClient.SqlClient) {
           target_started: false,
           effects: "not_started",
           recovery:
-            "Use cyber_obligations to compile, claim, complete or block an obligation. cyber_tasks only reads them.",
+            "Use cyber_obligations to compile, claim, complete or block an obligation; model-created tasks cannot use the reserved key.",
           details: { task: input.key },
         }),
       )
@@ -260,7 +251,7 @@ export function make(sql: SqlClient.SqlClient) {
             target_started: false,
             effects: "not_started",
             recovery:
-              "Read cyber_tasks.get; claim the current pending revision using its assigned phase. Do not replay terminal work.",
+              "Read the current task revision and claim the pending record using its assigned phase. Do not replay terminal work.",
           }),
         )
       return yield* get(actor.owner, input.key)
@@ -286,7 +277,7 @@ export function make(sql: SqlClient.SqlClient) {
                 target_started: false,
                 effects: "not_started",
                 recovery:
-                  "Read cyber_tasks.get and retain the blocked predecessor; create a successor only from its current revision.",
+                  "Inspect the current task and retain the blocked predecessor; create a successor only from its current revision.",
               }),
             )
           if (input.successor === input.key) return yield* Effect.fail(new Error("Retry requires a new successor key"))
@@ -374,7 +365,7 @@ export function make(sql: SqlClient.SqlClient) {
               target_started: false,
               effects: "not_started",
               recovery:
-                "Read cyber_tasks.get and apply the action to the current revision from its owning session and role.",
+                "Read the current task record and apply the action to the current revision from its owning session and role.",
             }),
           )
         if (input.action === "block") {

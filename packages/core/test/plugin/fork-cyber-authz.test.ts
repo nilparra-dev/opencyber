@@ -491,7 +491,7 @@ test("scope, role, body and schema refusals send no target traffic", async () =>
   )
 }, 30000)
 
-test("a worker needs an obligation claim before the matrix runs", async () => {
+test("a worker runs the matrix with an obligation claim and links evidence", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -508,10 +508,6 @@ test("a worker needs an obligation claim before the matrix runs", async () => {
           ],
           '"owner":"alice"',
         )
-        const denied = yield* ForkCyberAuthzTools.run(store, resolve("cyber-validate", "validator"), input).pipe(
-          Effect.flip,
-        )
-        expect(String(denied)).toContain("Claim a cyber_tasks task")
         expect(hits).toHaveLength(0)
         yield* store.asg.ingest({
           owner,

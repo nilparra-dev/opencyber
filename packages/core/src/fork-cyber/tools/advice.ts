@@ -1,10 +1,8 @@
 export * as ForkCyberAdviceTools from "./advice.js"
 
 import { Effect, Schema } from "effect"
-import { ForkCyberAdvice } from "../advice.js"
 import { ForkCyberChains } from "../chains.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
-import { ForkCyberFindings } from "../findings.js"
 import { ForkCyberLanguage } from "../language.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberStore } from "../store.js"
@@ -14,20 +12,6 @@ const identifier = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength
 const text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000), Schema.isPattern(/\S/)).annotate({
   description: ForkCyberLanguage.prose,
 })
-const revision = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))
-
-export const Review = Schema.Struct({
-  action: Schema.Literal("review"),
-  finding: identifier,
-  revision,
-  validation: ForkCyberFindings.Validation,
-  evidence: Schema.Array(identifier).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
-  verdict: ForkCyberAdvice.Verdict,
-  reasons: text,
-  control: Schema.optional(text),
-  control_evidence: Schema.optional(Schema.Array(identifier).check(Schema.isMaxLength(32))),
-})
-export type Review = typeof Review.Type
 
 export const Siblings = Schema.Struct({ action: Schema.Literal("siblings"), finding: identifier })
 export type Siblings = typeof Siblings.Type
@@ -71,20 +55,6 @@ function refuse(tool: string, agent: string) {
   })
 }
 
-export const review = Effect.fn("ForkCyberAdviceTools.review")(function* (
-  store: Store,
-  assessment: Assessment,
-  input: Review,
-) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_critic"))
-    return yield* Effect.fail(refuse("cyber_critic", assessment.agent))
-  return yield* store.advice.review(
-    assessment.owner,
-    { session: assessment.session, agent: assessment.agent },
-    input,
-  )
-})
-
 export const variants = Effect.fn("ForkCyberAdviceTools.variants")(function* (
   store: Store,
   assessment: Assessment,
@@ -116,31 +86,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const topLevel = runtime.topLevel
 
   yield* context.tool.transform((editor) => {
-    editor.add({
-      name: "cyber_critic",
-      options: { codemode: false },
-      input: Review,
-      description:
-        'Record an independent critic review before a finding can be confirmed. New reviews use findings review; this legacy tool accepts explicit validation and evidence ids and binds a support, refute or inconclusive verdict to the exact finding revision, validation record and evidence ids; the store computes the subject, so a later confirmation with different content is refused. A support verdict requires control text describing the healthy behavior checked; control_evidence optionally names completed outputs from this engagement and cannot be invented. The reviewer session must differ from the validation author session. This tool never sends traffic, never confirms a finding and never changes severity or scope. Example: {"action":"review","finding":"finding-id","revision":1,"validation":{"task":"obligation:abc","asset":"https://app.test/items/{id}","method":"dynamic","identity":"peer account","expected":"denied","observed":"owner marker returned","impact":"peer reads another account object","controls":"owner route allowed; anonymous denied","reproduction":"repeat the recorded read as the peer","remediation":"check object ownership"},"evidence":["output-artifact-id"],"verdict":"support","reasons":"Reproduced from the stored output and the control denied the peer","control":"The owner request succeeded and the anonymous request was denied"}.',
-      execute: (input, tool) =>
-        Effect.gen(function* () {
-          const owner = yield* topLevel(tool.sessionID)
-          yield* permission.assert({
-            action: "cyber_critic",
-            resources: [owner],
-            save: [owner],
-            sessionID: tool.sessionID,
-            agent: tool.agent,
-            source: { type: "tool", messageID: tool.messageID, id: tool.id },
-          })
-          return {
-            content: JSON.stringify(
-              yield* review(store, { owner, session: tool.sessionID, agent: tool.agent }, input),
-            ),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_critic"))),
-    })
-
     editor.add({
       name: "cyber_variants",
       options: { codemode: false },

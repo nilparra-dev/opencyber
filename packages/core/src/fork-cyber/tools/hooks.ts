@@ -6,7 +6,6 @@ import { ForkCyberDecision } from "../decision.js"
 import { ForkCyberDelegation } from "../delegation.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberRedaction } from "../redaction.js"
-import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
 const administrative = new Set([
@@ -21,8 +20,6 @@ const administrative = new Set([
   "kali_environment",
   "cyber_browser",
   "cyber_proxy",
-  "cyber_tasks",
-  "cyber_coverage",
   "cyber_code_review",
   "cyber_services",
   "cyber_surface",
@@ -34,7 +31,6 @@ const administrative = new Set([
   "cyber_credentials",
   "cyber_local_validation",
   "cyber_obligations",
-  "cyber_critic",
   "cyber_variants",
   "cyber_chain",
   "cyber_authz",
@@ -115,25 +111,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           target: ForkCyberDecision.target(event.input),
         })
         if (outcome.decision === "deny") return yield* Effect.fail(ForkCyberToolRuntime.refusal(event, outcome.reason))
-        if (
-          ForkCyberRoles.worker(event.agent) &&
-          [
-            "http_request",
-            "http_discover",
-            "http_replay",
-            "cyber_authz",
-            "cyber_fuzz",
-            "cyber_browser",
-            "cyber_proxy",
-            "kali_run",
-            "kali_environment",
-          ].includes(event.tool)
-        )
-          yield* store.coordination.requireClaim({
-            owner,
-            session: event.sessionID,
-            agent: event.agent,
-          })
       } else {
         yield* store.decision({
           owner,

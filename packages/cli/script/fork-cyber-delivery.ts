@@ -18,18 +18,9 @@ const project = path.join(root, "project")
 await mkdir(project, { recursive: true })
 const model = "fixture/fixture"
 const surfaces = process.argv.includes("--surfaces")
-const inventorySteps = [
-  "engagement",
-  "cyber_tasks",
-  "cyber_tasks",
-  "cyber_services",
-  "findings",
-  "cyber_tasks",
-  "cyber_coverage",
-]
 const steps = surfaces
-  ? [...inventorySteps.slice(0, 5), "cyber_surface", "cyber_surface", "findings", ...inventorySteps.slice(5)]
-  : inventorySteps
+  ? ["engagement", "cyber_services", "cyber_surface", "cyber_surface", "findings"]
+  : ["engagement", "cyber_services", "findings"]
 let step = 0
 const Scan = Schema.Struct({ execution: Schema.String })
 
@@ -68,13 +59,35 @@ await Effect.runPromise(
           using archive = new Database(path.join(root, "data", "opencode", "opencyber", "evidence.sqlite"), {
             readonly: true,
           })
-          if (
-            step >= 4 &&
-            !archive.query("SELECT id FROM execution WHERE tool = 'cyber_services' AND status = 'completed'").get()
-          )
+          const index = step
+          const tool = steps[index]
+          if (tool === undefined) {
+            step++
+            const chunks = [
+              {
+                id: `fixture_${step}`,
+                choices: [
+                  {
+                    index: 0,
+                    delta: { role: "assistant", content: "Delivery workflow completed with recorded evidence." },
+                    finish_reason: "stop",
+                  },
+                ],
+              },
+              { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+              { choices: [], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } },
+            ]
+            if (!body.messages.length || step > steps.length + 1)
+              throw new Error("CLI protocol fixture exceeded its bounded sequence")
+            return new Response(
+              chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+              { headers: { "content-type": "text/event-stream" } },
+            )
+          }
+          if (index >= 2 && !archive.query("SELECT id FROM execution WHERE tool = 'cyber_services' AND status = 'completed'").get())
             throw new Error(`TCP inventory did not complete: ${JSON.stringify(body.messages.at(-1))}`)
           const output =
-            step >= 4
+            index >= 2
               ? Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, data: Schema.String }))(
                   archive
                     .query(
@@ -90,7 +103,7 @@ await Effect.runPromise(
               }
             : undefined
           const tls =
-            surfaces && step >= 7
+            surfaces && index >= 4
               ? Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String, data: Schema.String })))(
                   archive
                     .query(
@@ -99,7 +112,7 @@ await Effect.runPromise(
                     .all(),
                 )
               : []
-          if (surfaces && step >= 7) {
+          if (surfaces && index >= 4) {
             const reports = tls.map(
               (item) =>
                 Schema.decodeUnknownSync(
@@ -119,77 +132,42 @@ await Effect.runPromise(
               throw new Error("CLI TLS validation or healthy control failed")
           }
           const evidence = [...(scan ? [scan.evidence] : []), ...tls.map((item) => item.id)]
-          const inventoryInputs = [
-            {},
-            {
-              action: "create",
-              key: "delivery",
-              asset: surfaces ? "target:8444,8443,8001" : "target:8000,8001",
-              procedure: surfaces ? "TCP inventory and TLS controls" : "TCP inventory",
-              phase: surfaces ? "cyber-validate" : "cyber-enum",
-              hypothesis: surfaces
-                ? "TLSv1 succeeds on 8444; the healthy 8443 control requires modern TLS"
-                : "Only 8000 listens",
-            },
-            { action: "claim", key: "delivery", revision: 1 },
-            { action: "scan", host: "target", ports: surfaces ? [8444, 8001] : [8000, 8001] },
-            {
-              write: {
-                id: "reachable-service",
-                revision: 0,
-                title: "Fixture TCP listener",
-                status: "candidate",
-                rationale: "Reachable listener; protocol impact remains pending",
-                evidence,
-              },
-            },
-            {
-              action: "complete",
-              key: "delivery",
-              revision: 2,
-              outcome: "supported",
-              rationale: "Open and closed controls reproduced",
-              evidence,
-            },
-            {},
-          ]
-          const inputs = surfaces
-            ? [
-                ...inventoryInputs.slice(0, 5),
-                { module: "tls", action: "probe", host: "target", port: 8444 },
-                { module: "tls", action: "probe", host: "target", port: 8443 },
-                {
-                  write: {
-                    id: "reachable-service",
-                    revision: 1,
-                    title: "Fixture legacy TLS",
-                    status: "candidate",
-                    rationale:
-                      "TLSv1 handshake succeeds and healthy control negotiates TLSv1.2; independent validation review remains pending",
-                    evidence,
-                  },
-                },
-                ...inventoryInputs.slice(5),
-              ]
-            : inventoryInputs
-          const tool = steps[step]
+          const input =
+            index === 0
+              ? {}
+              : index === 1
+                ? { action: "scan", host: "target", ports: surfaces ? [8444, 8001] : [8000, 8001] }
+                : surfaces && index === 2
+                  ? { module: "tls", action: "probe", host: "target", port: 8444 }
+                  : surfaces && index === 3
+                    ? { module: "tls", action: "probe", host: "target", port: 8443 }
+                    : {
+                        write: {
+                          id: "reachable-service",
+                          revision: 0,
+                          title: surfaces ? "Fixture legacy TLS" : "Fixture TCP listener",
+                          status: "candidate",
+                          rationale: surfaces
+                            ? "TLSv1 handshake succeeds and healthy control negotiates TLSv1.2; independent validation review remains pending"
+                            : "Reachable listener; protocol impact remains pending",
+                          evidence,
+                        },
+                      }
           step++
-          const delta = tool
-            ? {
-                role: "assistant",
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: `call_${step}`,
-                    type: "function",
-                    function: { name: tool, arguments: JSON.stringify(inputs[step - 1]) },
-                  },
-                ],
-              }
-            : { role: "assistant", content: "Delivery workflow completed with recorded evidence." }
+          const delta = {
+            role: "assistant",
+            tool_calls: [
+              {
+                index: 0,
+                id: `call_${step}`,
+                type: "function",
+                function: { name: tool, arguments: JSON.stringify(input) },
+              },
+            ],
+          }
           const chunks = [
             { id: `fixture_${step}`, choices: [{ index: 0, delta, finish_reason: null }] },
-            { choices: [{ index: 0, delta: {}, finish_reason: tool ? "tool_calls" : "stop" }] },
+            { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
             { choices: [], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } },
           ]
           if (!body.messages.length || step > steps.length + 1)
@@ -275,20 +253,24 @@ await Effect.runPromise(
       using archive = new Database(path.join(root, "data", "opencode", "opencyber", "evidence.sqlite"), {
         readonly: true,
       })
-      const task = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }))(
-        archive.query("SELECT status FROM cyber_task WHERE key = 'delivery'").get(),
-      )
       const execution = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }))(
         archive.query("SELECT status FROM execution WHERE tool = 'cyber_services'").get(),
       )
       const finding = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String, revision: Schema.Number }))(
         archive.query("SELECT status, revision FROM finding WHERE id = 'reachable-service'").get(),
       )
+      const tlsCount = surfaces
+        ? Schema.decodeUnknownSync(Schema.Struct({ count: Schema.Number }))(
+            archive
+              .query("SELECT COUNT(*) AS count FROM execution WHERE tool = 'cyber_surface' AND status = 'completed'")
+              .get(),
+          ).count
+        : 2
       if (
-        task.status !== "completed" ||
         execution.status !== "completed" ||
         finding.status !== "candidate" ||
-        finding.revision !== (surfaces ? 2 : 1) ||
+        finding.revision !== 1 ||
+        tlsCount !== 2 ||
         step !== steps.length + 1
       )
         throw new Error(`Delivery acceptance failed; inspect ${root}`)

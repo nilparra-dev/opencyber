@@ -77,8 +77,6 @@ describe("fork-cyber mode tools", () => {
       "evidence",
       "findings",
       "http_compare",
-      "cyber_tasks",
-      "cyber_coverage",
       "cyber_capabilities",
       "cyber_credentials",
       "cyber_report",
@@ -108,7 +106,6 @@ describe("fork-cyber mode tools", () => {
       "cyber_surface",
       "cyber_surface_map",
       "cyber_obligations",
-      "cyber_critic",
       "cyber_variants",
       "cyber_chain",
       "cyber_host",
@@ -433,14 +430,6 @@ it.live("assessment applies exclusions to primary and generic children and treat
         expect(yield* call(session.id, "http_request", { url: server.url.href }).pipe(Effect.isFailure)).toBe(true)
       }
       // fork: the safe Code Mode envelope retains per-child policy enforcement (F-020).
-      yield* call(root.id, "cyber_tasks", {
-        action: "create",
-        key: "local-read",
-        asset: "fixture.txt",
-        procedure: "Read local fixture",
-        phase: "cyber-enum",
-      })
-      yield* call(child.id, "cyber_tasks", { action: "claim", key: "local-read", revision: 1 }, "cyber-enum")
       const tools = yield* Tool.Service
       // Exercise a trusted operator's Code Mode registration of the real reader.
       yield* tools.transform((editor) =>

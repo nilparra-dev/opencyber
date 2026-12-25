@@ -29,8 +29,6 @@ const read = [
   "evidence",
   "findings",
   "http_compare",
-  "cyber_tasks",
-  "cyber_coverage",
   "cyber_capabilities",
   "cyber_credentials",
   "cyber_report",
@@ -79,8 +77,8 @@ const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directo
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return [...assess, "cyber_local_validation"]
-  // The critic reads the engagement and records verdicts. It never confirms findings or touches a target.
-  if (agent === "cyber-critic") return [...read, "cyber_critic"]
+  // The critic reads the engagement and records verdicts with findings review. It never confirms findings or touches a target.
+  if (agent === "cyber-critic") return read
   if (agent === "cyber-report") return read
   if (agent === "cyber-code-review")
     return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_directory", "cyber_supply_chain"]

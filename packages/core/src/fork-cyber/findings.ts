@@ -60,7 +60,7 @@ export const ValidationRecord = Schema.Struct({
 export type ValidationRecord = typeof ValidationRecord.Type
 
 export const Validation = Schema.Struct({
-  // Legacy validation-task binding. New records reference executions directly instead of a cyber_tasks task.
+  // Legacy validation-task binding. New records reference executions directly instead of a stored task.
   task: Schema.optional(text),
   executions: Schema.optional(
     Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))).check(

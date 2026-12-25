@@ -1,6 +1,6 @@
 # Phase 6: tasks, hypotheses and coverage
 
-`cyber_tasks` and `cyber_coverage` are native tools backed by the fork-owned evidence database. Parent and child sessions share the top-level engagement's task list. An unrelated engagement cannot claim a task or use its evidence.
+The legacy `cyber_tasks` and `cyber_coverage` tools are retired. Their rows remain in the fork-owned evidence database and are projected through `cyber_report` (historical `coverage`, `validation_coverage`, `tasks` and `unattached_executions`), while new recording uses `findings` validation and independent `findings` review. The design record below remains for historical data compatibility; no current tool creates, claims or completes tasks.
 
 ## Work contract
 

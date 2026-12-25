@@ -519,8 +519,6 @@ describe("LocationServiceMap", () => {
               "kali_environment",
               "cyber_browser",
               "cyber_proxy",
-              "cyber_tasks",
-              "cyber_coverage",
               "cyber_code_review",
               "cyber_services",
               "cyber_database",
@@ -542,8 +540,6 @@ describe("LocationServiceMap", () => {
               "cyber_obligations",
               "cyber_authz",
               "cyber_fuzz",
-              // fork: the A4 critic, variant and chain tools are native cyber tools in every Location (F-014).
-              "cyber_critic",
               "cyber_variants",
               "cyber_chain",
               "cyber_interact",

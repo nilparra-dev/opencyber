@@ -62,7 +62,7 @@ const decodeValidation = Schema.decodeUnknownOption(Schema.fromJsonString(Stored
 function evidenceFailure(message: string, recovery: string, details?: typeof Schema.Json.Type) {
   return new ForkCyberDiagnostics.Failure({
     category: "evidence",
-    operation: "cyber_critic.review",
+    operation: "findings.review",
     message,
     target_started: false,
     effects: "not_started",
@@ -186,7 +186,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
       return yield* Effect.fail(
         evidenceFailure(
           "Reviewer session is not independent from the validation",
-          "Delegate cyber_critic to a different session. The session that ran validation cannot support its own finding.",
+          "Record review with findings.review from a different session. The session that ran validation cannot support its own finding.",
           {
             finding: input.finding,
             validation_task: input.validation.task ?? null,
@@ -368,7 +368,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
         target_started: false,
         effects: "not_started",
         recovery:
-          "Delegate cyber_critic.review to a session other than the validation author. Review the current revision, validation and evidence unchanged, then retry the confirmation. A refute or inconclusive verdict does not confirm.",
+          "Record review with findings.review from a session other than the validation author. Review the current revision, validation and evidence unchanged, then retry the confirmation. A refute or inconclusive verdict does not confirm.",
         details: {
           finding: input.finding,
           revision: input.revision,

@@ -86,7 +86,7 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 1,
+  version: 2,
   tools: [
     "cyber_artifacts",
     "cyber_authz",
@@ -97,9 +97,7 @@ const contract = {
     "cyber_cloud",
     "cyber_code_review",
     "cyber_container",
-    "cyber_coverage",
     "cyber_credentials",
-    "cyber_critic",
     "cyber_database",
     "cyber_directory",
     "cyber_discover",
@@ -114,7 +112,6 @@ const contract = {
     "cyber_supply_chain",
     "cyber_surface",
     "cyber_surface_map",
-    "cyber_tasks",
     "cyber_variants",
     "cyber_web_test",
     "engagement",
@@ -154,9 +151,7 @@ const contract = {
     cyber_capabilities: "R0",
     cyber_chain: "R0",
     cyber_code_review: "R0",
-    cyber_coverage: "R0",
     cyber_credentials: "R0",
-    cyber_critic: "R0",
     cyber_discover: { passive_dns: "R0", certificates: "R0", host_sweep: "R1", fingerprint: "R1" },
     cyber_host: { procedures: "R0", audit: "R1", privesc_config: "R1" },
     cyber_directory: {
@@ -188,7 +183,6 @@ const contract = {
       "binary.execute": "R2",
       "ot.modbus": "R1",
     },
-    cyber_tasks: "R0",
     cyber_variants: "R0",
     cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
     cyber_database: { unauth_check: "R1", config_review: "R0", auth_test: "R2" },
@@ -211,14 +205,12 @@ const contract = {
 const nativeSet: ReadonlySet<string> = new Set(contract.tools)
 const readNative = [
   "cyber_capabilities",
-  "cyber_coverage",
   "cyber_credentials",
   "cyber_interact",
   "cyber_obligations",
   "cyber_report",
   "cyber_supply_chain",
   "cyber_surface_map",
-  "cyber_tasks",
   "engagement",
   "evidence",
   "findings",
@@ -242,7 +234,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(1)
+      expect(contract.version).toBe(2)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -316,13 +308,11 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       }
       expect(risks).not.toContain("R3")
 
-      expect(ForkToolInputRepair.normalize("cyber_tasks", {})).toEqual({ action: "list" })
-      expect(ForkToolInputRepair.normalize("cyber_tasks", { offset: 2 })).toEqual({ action: "list", offset: 2 })
       expect(ForkToolInputRepair.normalize("kali_environment", {})).toEqual({ action: "status" })
       expect(ForkToolInputRepair.normalize("cyber_surface_map", {})).toEqual({})
-      expect(JSON.parse(yield* call(env.root.id, "cyber_tasks", { offset: "0" })).items).toEqual([])
-      const rejected = yield* call(env.root.id, "cyber_tasks", { offset: "not-a-number" }).pipe(Effect.flip)
-      expect(String(rejected)).toContain("offset")
+      expect(JSON.parse(yield* call(env.root.id, "notes", { before: "2" })).items).toEqual([])
+      const rejected = yield* call(env.root.id, "notes", { before: "not-a-number" }).pipe(Effect.flip)
+      expect(String(rejected)).toContain("before")
     }).pipe(env.provide)
   }),
 )
@@ -363,7 +353,7 @@ it.live("native tools use direct Code Mode routes and keep filtered tools after 
         contract.tools.filter((name) => name !== "cyber_local_validation").sort(),
       )
       expect(yield* compact("cyber-report")).toEqual(readNative)
-      expect(yield* compact("cyber-critic")).toEqual([...readNative, "cyber_critic"].sort())
+      expect(yield* compact("cyber-critic")).toEqual(readNative)
       expect(yield* compact("cyber-postex")).toEqual([])
     }).pipe(env.provide)
   }),
@@ -427,7 +417,6 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
         .map((tool) => tool.id)
         .sort()
       expect(activeNative).toEqual([...keep].sort())
-      expect(Exit.isFailure(yield* call(env.root.id, "cyber_tasks", { action: "list" }).pipe(Effect.exit))).toBe(true)
 
       expect(yield* call(env.root.id, "engagement", {})).toContain("contract-audit")
       expect(yield* call(env.root.id, "notes", {})).toContain("Baseline observed; resume validation.")
@@ -538,7 +527,7 @@ it.live("a plugin tool collision with a native name is rejected with a clear dia
       const plugins = yield* Plugin.Service
       yield* plugins.awaitActivation
       const tools = yield* Tool.Service
-      const original = (yield* tools.list()).find((tool) => tool.id === "cyber_tasks")
+      const original = (yield* tools.list()).find((tool) => tool.id === "findings")
       expect(original).toBeDefined()
       const logs: unknown[] = []
       const logger = Logger.map(Logger.formatStructured, (entry) => {
@@ -548,7 +537,7 @@ it.live("a plugin tool collision with a native name is rejected with a clear dia
         Effect.gen(function* () {
           yield* tools.transform((editor) => {
             editor.add({
-              name: "cyber_tasks",
+              name: "findings",
               description: "Plugin shadow tool",
               options: { codemode: false },
               input: Schema.Struct({}),
@@ -557,13 +546,13 @@ it.live("a plugin tool collision with a native name is rejected with a clear dia
           })
         }).pipe(Effect.provide(Logger.layer([logger]))),
       )
-      const after = (yield* tools.list()).find((tool) => tool.id === "cyber_tasks")
+      const after = (yield* tools.list()).find((tool) => tool.id === "findings")
       expect(after?.description).toBe(original?.description)
       const diagnostic = JSON.stringify(logs)
       expect(diagnostic).toContain("Tool name collision")
-      expect(diagnostic).toContain("cyber_tasks")
+      expect(diagnostic).toContain("findings")
       expect(diagnostic).toContain("reserved for the native OpenCyber tool")
-      expect(yield* call(env.root.id, "cyber_tasks", { action: "list" })).toContain('"items":[]')
+      expect(yield* call(env.root.id, "findings", {})).toContain('"items":[]')
     }).pipe(env.provide)
   }),
 )

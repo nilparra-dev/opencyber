@@ -29,12 +29,12 @@ The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the prompts in
 | primary | By mode | Delegate, confirm findings, run variants and chains | Needs an independent critic support review before confirmation |
 | `cyber-critic` | R0 | Try to falsify a supported finding; record a verdict with `findings` `review` | Read-only and observe-only; different session from validation; never confirms findings |
 
-`findings` review requires the `findings_review` permission, separate from the permission used to write findings, and `cyber-critic` is granted that permission by its role permissions. It cannot claim or complete tasks, send requests, confirm findings or change scope. The store independence check is the real gate; the role only narrows the catalog. The legacy `cyber_critic` tool remains available during the transition, but new reviews use `findings` so the reviewer names only the finding, revision, verdict, reasons and optional control instead of copying validation or evidence.
+`findings` review requires the `findings_review` permission, separate from the permission used to write findings, and `cyber-critic` is granted that permission by its role permissions. It never sends requests, confirms findings or changes scope. The store independence check is the real gate; the role only narrows the catalog. The legacy `cyber_critic` tool is retired; reviews use `findings` so the reviewer names only the finding, revision, verdict, reasons and optional control instead of copying validation or evidence.
 | `cyber-validate` | R2 | Reproduce, then run variants and chains | Confirmation still needs an independent review |
 | `cyber-exploit-web`, `cyber-exploit-net` | R2 | Assessment lanes with variants and chains | Their findings stay candidates until validation and review |
 
-`cyber-critic` gets the read set plus `cyber_critic`. It cannot claim or complete tasks, send requests, confirm
-findings or change scope. The store independence check is the real gate; the role only narrows the catalog.
+`cyber-critic` gets the read set and the separate `findings_review` permission. It never sends requests, confirms
+findings or changes scope. The store independence check is the real gate; the role only narrows the catalog.
 
 ## The critic gate
 

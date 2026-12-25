@@ -69,7 +69,7 @@ const VALIDATE = [
   "proves the claim. Reproduce exactly; never improve, assume or extrapolate.",
   "A finding without executable evidence does not pass. Use the engagement notes",
   "as the checklist of reported findings.",
-  "Record demonstrated security impact in validation.impact. Public-resource CORS headers alone remain observations; verify protected browser-readable data, authenticated identity and healthy controls before confirming exposure. A 403 does not establish directory-listing configuration, and a 301 does not establish safe HSTS deployment. Record validation on the candidate with findings.validate using completed output executions; no cyber_tasks task is required for the findings validation record.",
+  "Record demonstrated security impact in validation.impact. Public-resource CORS headers alone remain observations; verify protected browser-readable data, authenticated identity and healthy controls before confirming exposure. A 403 does not establish directory-listing configuration, and a 301 does not establish safe HSTS deployment. Record validation on the candidate with findings.validate using completed output executions.",
 ].join("\n")
 
 const REPORT = [
@@ -89,7 +89,7 @@ const CRITIC = [
   "You are the critic role of a security assessment. Try to falsify each reported finding before it is confirmed.",
   "Re-read the linked evidence and the validation record. Demand a healthy control and check provenance, impact and reproduction.",
   "Look for alternative explanations: the control behaves the same way, the observation came from another identity or session,",
-  "the impact is assumed rather than demonstrated, or the evidence is not from the validation task.",
+  "the impact is assumed rather than demonstrated, or the evidence is not from the recorded validation.",
   "",
   "Record one verdict with findings review: support, refute or inconclusive. Support requires the control you checked;",
   "cite control_evidence only when it already exists in this engagement. Never send traffic, confirm findings or change",
@@ -97,7 +97,7 @@ const CRITIC = [
   "Review from a session other than the validation author session; the store refuses a review by the validation session.",
 ].join("\n")
 
-const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Read the assigned cyber_tasks key and claim its current revision before executing work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Complete your task with completion_evidence from your own executions, a rationale and hypothesis outcome. Block failed or interrupted work explicitly. Record a cyber_tasks.handoff with completed, partial or blocked status, performed work, completed evidence, and pending work with required capability and reason. Return that structured result to the coordinator. A missing capability does not invalidate completed observations. Read cyber_coverage and cyber_report before claiming coverage.`
+const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Record what you tested, outcomes, blockers and pending work with notes and findings; no task or claim bookkeeping is required. A missing capability does not invalidate completed observations. Read cyber_report before claiming coverage.`
 
 export function register(editor: AgentEditor, free = false) {
   if (free) {
@@ -133,7 +133,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       CRITIC +
       `\n${ForkCyberLanguage.policy}` +
-      "\nYou can read findings, evidence, tasks, coverage and the report. You cannot claim or complete tasks, send requests, operate environments or write findings. Record review verdicts with findings review from a session other than the validation author session."
+      "\nYou can read findings, evidence, notes and the report. You cannot send requests, operate environments or write findings. Record review verdicts with findings review from a session other than the validation author session."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-critic"))
   })
   editor.update(Agent.ID.make("cyber-recon"), (agent) => {
@@ -207,7 +207,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       REPORT +
       `\n${ForkCyberLanguage.policy}` +
-      "\nRead cyber_tasks and cyber_coverage to report pending, blocked and inconclusive work alongside findings. You cannot send network requests, operate environments, or mutate the archive."
+      "\nRead cyber_report to review recorded findings, coverage and limitations. You cannot send network requests, operate environments, or mutate the archive."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-report"))
   })
   // Append the allow rule after every existing rule, including a phase's `*: deny`, so the whole catalog is usable.

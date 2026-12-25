@@ -593,7 +593,7 @@ test("unknown profiles, out-of-scope targets and artifact limits send no traffic
   )
 }, 30000)
 
-test("a worker needs a claim, and an obligation is linked through the normal claim path", async () => {
+test("a worker runs with an obligation claim and links it through the execution path", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -609,17 +609,6 @@ test("a worker needs a claim, and an obligation is linked through the normal cla
           ]),
         )
         const validator = { owner, session: "validator", agent: "cyber-validate" }
-        const denied = yield* ForkCyberFuzz.profile(
-          store,
-          { ...validator, manifest },
-          { profile, target, artifact },
-          {
-            profiles: ForkCyberFuzzProfiles.builtin,
-            config,
-            manager: engine,
-          },
-        ).pipe(Effect.flip)
-        expect(String(denied)).toContain("Claim a cyber_tasks task")
         yield* store.asg.ingest({
           owner,
           execution: "asg",
