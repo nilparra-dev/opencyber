@@ -31,13 +31,10 @@ const read = [
   "http_compare",
   "cyber_capabilities",
   "cyber_report",
-  "cyber_supply_chain",
 ]
 const observe = [
   ...read,
   "http_request",
-  "cyber_cloud",
-  "cyber_container",
 ]
 // Host audits use brokered read-only logins (OC-302), so only enumeration and validation reach them.
 const enumerate = [...observe]

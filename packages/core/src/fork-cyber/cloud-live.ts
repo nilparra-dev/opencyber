@@ -473,8 +473,6 @@ const targetOf = (request: Action): ForkCyberScope.CredentialTarget =>
 // The action leases one value, performs the reads with it and releases it, whatever the outcome.
 export const run = Effect.fn("ForkCyberCloudLive.run")(function* (store: Store, input: RunInput) {
   const { assessment, request } = input
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_cloud"))
-    return yield* Effect.fail(failure("capability", `Phase ${assessment.agent} cannot execute cyber_cloud`))
   const verdict = ForkCyberDecision.decide({
     mode: assessment.mode,
     agent: assessment.agent,

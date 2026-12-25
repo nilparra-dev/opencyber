@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import path from "node:path"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
+import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { ForkCyberSupplyChain } from "@opencode/core/fork-cyber/supply-chain"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -500,30 +502,14 @@ test("the action discriminator accepts the four actions and rejects unknown or i
   ).toBe(false)
 })
 
-test("a phase outside the role table is denied before any snapshot read or execution", async () => {
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const env = yield* laboratory({ "osv-snapshot.json": osvText })
-        const result = yield* ForkCyberSupplyChain.run(env.store, assessment(env.directory, "cyber-postex"), {
-          action: "osv",
-          snapshot: "osv-snapshot.json",
-          sha256: snapshotDigest,
-          packages: [{ ecosystem: "npm", name: "ocfx-parser", version: "1.4.2" }],
-        }).pipe(Effect.result)
-        expect(result).toMatchObject({
-          _tag: "Failure",
-          failure: { message: "Phase cyber-postex cannot execute cyber_supply_chain" },
-        })
-        expect(yield* env.store.executions("owner")).toHaveLength(0)
-      }),
-    ),
-  )
+test("retired cyber_supply_chain has no native role grant", () => {
+  expect(ForkCyberRoles.allowed("cyber-postex", "cyber_supply_chain")).toBe(false)
+  expect(ForkCyberDecision.declaration("cyber_supply_chain")).toBeUndefined()
 })
 
 test("the supply chain modules contain no network client API", async () => {
   const sources = await Promise.all(
-    ["supply-chain.ts", "tools/supply-chain.ts"].map((file) =>
+    ["supply-chain.ts"].map((file) =>
       Bun.file(path.resolve(import.meta.dir, "../../src/fork-cyber", file)).text(),
     ),
   )

@@ -519,9 +519,6 @@ describe("LocationServiceMap", () => {
               "cyber_proxy",
               "cyber_capabilities",
               "cyber_report",
-              "cyber_cloud",
-              "cyber_container",
-              "cyber_supply_chain",
               "http_sequence",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([

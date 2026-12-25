@@ -27,7 +27,7 @@ const declared = (overrides: Partial<Declaration> = {}): Declaration => ({
   kind: "directory_bind",
   read_only: true,
   targets: [{ type: "host", value: "lab.test" }],
-  actions: ["cyber_cloud.inventory"],
+  actions: ["http_request"],
   ...overrides,
 })
 
@@ -78,7 +78,7 @@ const request = (
   agent: "cyber-enum",
   mode: "assessment",
   label: "ad-reader",
-  action: "cyber_cloud.inventory",
+  action: "http_request",
   target: { type: "host", value: "lab.test" },
   execution: "execution-1",
   now,
@@ -130,13 +130,13 @@ test("grants a declared read-only lease, records it and zeroes the value on rele
           expect.objectContaining({
             outcome: "granted",
             reason: "declared",
-            action: "cyber_cloud.inventory",
+            action: "http_request",
             label: "ad-reader",
             target: "host:lab.test",
           }),
         ])
         expect(decisionRows(env)).toEqual([
-          expect.objectContaining({ tool: "cyber_cloud", decision: "allow", reason: "credential_lease", risk: "R1" }),
+          expect.objectContaining({ tool: "http_request", decision: "allow", reason: "credential_lease", risk: "R1" }),
         ])
       }),
     ),
@@ -151,7 +151,7 @@ test("refuses leases the engagement does not declare, and records each refusal",
         yield* register(env)
         expect(yield* outcome(env)).toBe("refused_by_policy")
         yield* approve(env, [declared()])
-        expect(yield* outcome(env, { action: "cyber_cloud.config_audit" })).toBe("refused_by_policy")
+        expect(yield* outcome(env, { action: "http_replay" })).toBe("refused_by_policy")
         expect(yield* outcome(env, { target: { type: "host", value: "other.test" } })).toBe("refused_by_policy")
         expect(yield* outcome(env, { label: "other-label" })).toBe("refused_by_policy")
         expect(leaseRows(env).map((row) => row.reason)).toEqual([
@@ -183,7 +183,7 @@ test("refuses targets outside the recorded scope, write-capable actions and unde
         expect(
           yield* outcome(env, {
             label: "bucket-reader",
-            action: "cyber_cloud.inventory",
+            action: "http_request",
             target: { type: "cloud_resource", value: "arn:aws:s3:::other-bucket" },
           }),
         ).toBe("outside_scope")
@@ -220,8 +220,8 @@ test("refuses a remaining tool outside the agent's role even when its risk class
       Effect.gen(function* () {
         const env = yield* environment
         yield* register(env)
-        yield* approve(env, [declared({ actions: ["cyber_cloud.iam_analyze"] })])
-        expect(yield* outcome(env, { agent: "cyber-report", action: "cyber_cloud.iam_analyze" })).toBe(
+        yield* approve(env, [declared({ actions: ["cyber_proxy.status"] })])
+        expect(yield* outcome(env, { agent: "cyber-recon", action: "cyber_proxy.status" })).toBe(
           "refused_by_policy",
         )
         expect(leaseRows(env).map((row) => row.reason)).toEqual(["outside_role_or_mode"])

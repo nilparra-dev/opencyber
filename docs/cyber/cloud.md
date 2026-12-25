@@ -1,5 +1,7 @@
 # Cloud configuration analysis
 
+The `cyber_cloud` tool is retired in Phase 3; no current native tool runs Checkov, reads live cloud configuration or analyzes new IAM policies. Historical cloud reports and evidence remain readable through `evidence` and `cyber_report` without Checkov or cloud CLIs installed. The mechanism record below is historical.
+
 `cyber_cloud` analyzes cloud configuration offline and, for three live actions, reads a provider with a brokered read-only identity. `iam_analyze` and `iac_scan` are R0: they make no cloud API call and no network request. Their target data is untrusted, and nothing in it is executed on the host. The live actions are described under Live reads.
 
 ## iam_analyze

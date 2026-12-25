@@ -93,7 +93,7 @@ describe("decisions", () => {
   })
 
   test("R0 read and offline comparison tools stay available in development mode", () => {
-    expect(verdict("development", "cyber-code-review", "cyber_supply_chain", { action: "osv" }).decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "cyber_report").decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_compare").decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_request")).toEqual({
       decision: "deny",
@@ -138,8 +138,8 @@ describe("catalog availability", () => {
     }
   })
 
-  test("remaining analysis tools are offered in assessment to permitted roles", () => {
-    expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_cloud")).toBe(true)
-    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_cloud")).toBe(false)
+  test("remaining tools are offered in assessment to permitted roles", () => {
+    expect(ForkCyberDecision.available("assessment", "cyber-recon", "http_request")).toBe(true)
+    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "http_request")).toBe(false)
   })
 })

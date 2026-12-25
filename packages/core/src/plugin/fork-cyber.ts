@@ -19,12 +19,10 @@ import { ForkCyberPolicy } from "../fork-cyber/policy.js"
 import { ForkCyberRoles } from "../fork-cyber/roles.js"
 import { ForkCyberScope } from "../fork-cyber/scope.js"
 import { ForkCyberStore } from "../fork-cyber/store.js"
-import { ForkCyberAnalysisTools } from "../fork-cyber/tools/analysis.js"
 import { ForkCyberGovernanceTools } from "../fork-cyber/tools/governance.js"
 import { ForkCyberHttpSequenceTools } from "../fork-cyber/tools/http-sequence.js"
 import { ForkCyberNetworkTools } from "../fork-cyber/tools/network.js"
 import { ForkCyberProxyTools } from "../fork-cyber/tools/proxy.js"
-import { ForkCyberSupplyChainTools } from "../fork-cyber/tools/supply-chain.js"
 import { ForkCyberToolHooks } from "../fork-cyber/tools/hooks.js"
 import { ForkCyberToolRuntime } from "../fork-cyber/tools/runtime.js"
 import { ForkCyberWorkspace } from "../fork-cyber/workspace.js"
@@ -152,9 +150,7 @@ export const Plugin = define({
     yield* ForkCyberWebTools.register(runtime)
     yield* ForkCyberProxyTools.register(runtime)
     yield* ForkCyberNetworkTools.register(runtime)
-    yield* ForkCyberAnalysisTools.register(runtime)
     yield* ForkCyberHttpSequenceTools.register(runtime)
-    yield* ForkCyberSupplyChainTools.register(runtime)
     yield* ForkCyberToolHooks.register(runtime)
   }),
 })

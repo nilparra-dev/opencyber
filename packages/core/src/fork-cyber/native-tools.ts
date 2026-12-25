@@ -4,11 +4,8 @@ export * as ForkCyberNativeTools from "./native-tools.js"
 // External plugin tools cannot shadow these names; collisions are rejected with a clear registration diagnostic.
 export const names: ReadonlySet<string> = new Set([
   "cyber_capabilities",
-  "cyber_cloud",
-  "cyber_container",
   "cyber_proxy",
   "cyber_report",
-  "cyber_supply_chain",
   "engagement",
   "evidence",
   "findings",
