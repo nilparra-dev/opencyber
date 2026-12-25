@@ -650,7 +650,7 @@ function requireObligation(store: Store, assessment: Actor, id: string | undefin
           "claim",
           "cyber_fuzz",
           "Claim " + key + " before linking fuzz evidence to the obligation",
-          "Read cyber_obligations.get for the current revision and claim it in this session and role.",
+          "Use an existing active historical task or omit the obligation id; current tools do not compile or claim obligations.",
         ),
       )
   })

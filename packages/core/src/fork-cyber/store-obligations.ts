@@ -194,7 +194,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
         return yield* Effect.fail(
           new ForkCyberDiagnostics.Failure({
             category: "configuration",
-            operation: "cyber_obligations.compile",
+            operation: "obligations.compile",
             message: `Rule pack ${decoded.id} version ${decoded.version} does not match its recorded manifest`,
             target_started: false,
             effects: "not_started",

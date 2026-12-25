@@ -1043,6 +1043,16 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       }),
       executions: yield* dependencies.executionsPage(owner, { offset }),
       finding_records: yield* findingsPage(owner, offset),
+      // Historical finding relationships remain readable after the advice tools are retired. They preserve stored
+      // provenance only and never change a finding, severity or scope.
+      finding_conditions: yield* sql`SELECT owner, finding, kind, predicate FROM finding_condition
+      WHERE owner = ${owner} ORDER BY finding, kind, predicate`,
+      finding_variants: yield* sql`SELECT owner, finding, obligation, rule_id, class, created_at FROM finding_variant
+      WHERE owner = ${owner} ORDER BY finding, obligation`,
+      finding_chains: yield* sql`SELECT owner, id, title, created_at, updated_at FROM finding_chain
+      WHERE owner = ${owner} ORDER BY created_at, id`,
+      finding_chain_links: yield* sql`SELECT owner, chain, from_finding, to_finding, evidence, note, created_at
+      FROM finding_chain_link WHERE owner = ${owner} ORDER BY chain, created_at`,
       limitations: [
         "Counts derive from recorded executions and tasks, not security-test counts or complete application coverage.",
         ...(coverageEvaluated

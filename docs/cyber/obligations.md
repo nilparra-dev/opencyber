@@ -2,11 +2,13 @@
 
 This is the A2 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It turns the recorded attack surface graph (ASG) into deterministic, reviewed test obligations and reports coverage by asset and class. It is the compiler and coverage layer, not a vulnerability scanner: a supported obligation is a validated hypothesis, not a finding.
 
+The `cyber_obligations` tool is retired in Phase 3. Historical `obligation`, `rule_pack`, input, unknown and derived cell rows remain readable through `cyber_report.obligation_coverage` and `coverage_gate`; no current tool compiles, claims or completes obligations. A new report with no compiled obligations declares `Coverage not evaluated`.
+
 Status: implemented and verified against a loopback laboratory. The crAPI run is **not** performed or claimed here, and state-changing authorization remains gated behind R2 (see [authz](authz.md)). The local lab is the mechanism proof; it is not a capability claim for any real application.
 
 ## What the compiler reads
 
-1. The ASG's `route` assets and their `surface_input` rows, written by `cyber_surface_map`.
+1. The ASG's `route` assets and their `surface_input` rows, historically written by `cyber_surface_map`.
 2. The three frozen rule packs in `packages/core/src/fork-cyber/rule-packs.ts`.
 3. The task and evidence tables written by the coordination layer.
 
@@ -43,7 +45,7 @@ The built-ins are deep-frozen in memory. The reviewed date is fixed, not the cur
 
 ### Reserved task keys
 
-`cyber_task` remains the only claim lock. The compiler writes obligation tasks through the same insert as `cyber_tasks.create`, with the reserved `obligation:` prefix. `cyber_tasks` cannot create, claim, release, complete, block, retry or hand off a reserved key; it can still read one through `get`. `cyber_obligations` delegates claim, complete and block to `coordination.run` with an internal reserved path. The model cannot forge coverage by creating a task with an obligation key.
+Historical `cyber_task` rows remain the only claim records for stored obligations. The compiler wrote obligation tasks with the reserved `obligation:` prefix and `cyber_obligations` delegated claim, complete and block to `coordination.run` with an internal reserved path. Both tools are retired: no current tool creates, claims or completes an obligation task, while stored rows stay readable and reserved keys remain enforced internally.
 
 ## State and coverage
 
@@ -58,7 +60,7 @@ There is no obligation state column. State is derived from the linked `cyber_tas
 | `blocked` | The task was blocked with a reason |
 | `superseded` | An older rule-pack version; excluded from current coverage |
 
-A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; `cyber_obligations.report` also returns the same counts as a flat cell list and aggregates by class:
+A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; the retired `cyber_obligations.report` and `cyber_report` return the same counts as a flat cell list and aggregate by class:
 
 - `tested`: supported, refuted or observed with evidence.
 - `unknown`: planned, claimed, running, blocked or inconclusive. Unknown is the union, not a fourth finding state.
@@ -68,9 +70,9 @@ A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; `
 
 `coverage_unknown` is append-only. The compiler inserts a `not_started` row for each pending obligation; `complete(inconclusive)` and `block` insert execution rows; a failing healthy control inserts a `control_failure` row linked to the claimed obligation. The report hides historical `not_started` rows once the task completes or blocks (an active task keeps its row visible), but never rewrites or deletes them. A `surface_gap` (an ASG ingest limitation) is a different table and is never reported as a coverage unknown.
 
-## `cyber_obligations`
+## Retired `cyber_obligations`
 
-Risk class **R0**. It sends no target traffic.
+The tool was retired in Phase 3; the actions below document stored rows and report projections only. It was risk class **R0** and sent no target traffic.
 
 | Action | Input | Output |
 | --- | --- | --- |

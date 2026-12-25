@@ -1,8 +1,8 @@
 # Attack surface graph
 
-The attack surface graph (ASG) is the durable inventory of what an engagement can address: hosts, services, applications, routes, inputs and the relationships between them. It is the A1 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). The graph is built from static artifacts only. A2 reads it with [`cyber_obligations`](obligations.md); `report.obligations` carries the compiled summary and rule-pack hashes when obligations exist.
+The attack surface graph (ASG) is the durable inventory of what an engagement can address: hosts, services, applications, routes, inputs and the relationships between them. It is the A1 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). The graph is built from static artifacts only. A2 reads it with [`cyber_obligations`](obligations.md); `report.obligations` carries the compiled summary and rule-pack hashes when obligations exist. The `cyber_surface_map` tool is retired in Phase 3; historical graph rows and gaps remain readable through stored projections and archive exports, while current analysis reads captured artifacts through `evidence` and `cyber_report` limitations.
 
-The model does not enumerate from memory. `cyber_surface_map` reads a specification or capture, writes assets and inputs with provenance, and records explicit gaps for what the artifact could not show. The tool sends no target traffic.
+Historically, the `cyber_surface_map` tool read a specification or capture, wrote assets and inputs with provenance, and recorded explicit gaps for what the artifact could not show. It is retired; current work records captured artifacts and evidence directly, while stored graph rows remain readable through `cyber_report` and archive exports.
 
 ## Node kinds
 
@@ -115,7 +115,7 @@ Only JSON is accepted for OpenAPI and Swagger. There is no YAML parser in the bu
 
 ## Gap register
 
-Gaps are stored in `surface_gap` and listed by `cyber_surface_map.gaps`. They are append-only and owner-scoped.
+Gaps are stored in `surface_gap` and were listed by the retired `cyber_surface_map.gaps` action. Historical rows remain append-only and owner-scoped and readable through stored projections and archive exports.
 
 | Reason | Cause | Next action |
 | ------ | ----- | ----------- |
@@ -133,9 +133,9 @@ Gaps are stored in `surface_gap` and listed by `cyber_surface_map.gaps`. They ar
 
 A gap does not lower a count silently. The report always includes gaps by source and by reason. A `surface_gap` is an ingestion limitation; it is not a `coverage_unknown`, which records a compiled obligation that could not be tested.
 
-## `cyber_surface_map`
+## Retired `cyber_surface_map`
 
-Risk class **R0**. It sends no traffic, needs no engagement network scope and no Docker.
+The tool was retired in Phase 3. Its historical actions and constraints are documented below for stored data compatibility; no current tool ingests a new graph. It sent no traffic, needed no engagement network scope and no Docker.
 
 | Action   | Input | Output |
 | -------- | ----- | ------ |
@@ -148,7 +148,7 @@ Risk class **R0**. It sends no traffic, needs no engagement network scope and no
 Ingest constraints:
 
 - A file is project-relative, realpath-confined, regular and at most 2 MiB. Symlinks that escape the project are refused.
-- The caller passes both `read` and `cyber_surface_map` permission checks for a file.
+- The retired caller passed both `read` and `cyber_surface_map` permission checks for a file.
 - An `artifact` must belong to the caller's engagement. Another owner sees nothing.
 - A failed parse records its gaps and an error execution, and returns a clear error. The graph is not partially written.
 

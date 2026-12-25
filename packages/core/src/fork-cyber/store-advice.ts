@@ -74,7 +74,7 @@ function evidenceFailure(message: string, recovery: string, details?: typeof Sch
 function chainFailure(message: string, recovery: string, details?: typeof Schema.Json.Type) {
   return new ForkCyberDiagnostics.Failure({
     category: "evidence",
-    operation: "cyber_chain",
+    operation: "finding_chain",
     message,
     target_started: false,
     effects: "not_started",
