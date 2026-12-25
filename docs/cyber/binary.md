@@ -1,5 +1,7 @@
 # Binary and firmware analysis
 
+The `cyber_binary` tool is retired in Phase 3; no current native tool parses PE files or firmware images. Stored analysis reports and hashes remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+
 `cyber_binary` implements OC-306 (#77) for two actions, both risk class R0. Nothing is executed on the host, and the sample is never executed in the container. Both actions run as one offline Kali job with `network: "none"`, through the Kali manager described in [kali.md](kali.md). The fixed analysis scripts live in `packages/core/src/fork-cyber/binary.ts`; the model supplies only an artifact ID and a page offset.
 
 ## Actions

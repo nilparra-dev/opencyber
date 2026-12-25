@@ -80,8 +80,6 @@ describe("fork-cyber mode tools", () => {
       "cyber_capabilities",
       "cyber_report",
       "http_request",
-      "cyber_artifacts",
-      "cyber_binary",
       "cyber_cloud",
       "cyber_container",
       "http_replay",
@@ -90,11 +88,8 @@ describe("fork-cyber mode tools", () => {
       "cyber_proxy",
       "kali_run",
       "kali_environment",
-      "cyber_code_review",
-      "cyber_local_validation",
     ])
     expect(new Set(tools).size).toBe(tools.length)
-    expect(tools).toContain("cyber_local_validation")
     expect(ForkCyberPolicy.allowed("assessment", "build", "write")).toBe(true)
     expect(ForkCyberPolicy.allowed("assessment", "cyber-report", "write")).toBe(false)
     expect(ForkCyberPolicy.allowed("assessment", "cyber-recon", "edit")).toBe(false)
@@ -550,7 +545,6 @@ it.live("denied and allowed cyber decisions are recorded, and a denied request s
       },
     })
     yield* Effect.addFinalizer(() => Effect.promise(() => server.stop(true)))
-    const validationCase = { input: { value: 1 }, expected: { kind: "value", value: 1 } }
     const locations = yield* LocationServiceMap.Service
     yield* Effect.gen(function* () {
       expect(yield* call(root.id, "engagement", {})).toContain("127.0.0.1")
@@ -560,14 +554,6 @@ it.live("denied and allowed cyber decisions are recorded, and a denied request s
           "http_request",
           { url: `${server.url.href}probe?token=SECRET_TOKEN` },
           "cyber-report",
-        ).pipe(Effect.isFailure),
-      ).toBe(true)
-      expect(
-        yield* call(
-          root.id,
-          "cyber_local_validation",
-          { source: "fixture.txt", healthy: validationCase, candidate: validationCase },
-          "cyber-validate",
         ).pipe(Effect.isFailure),
       ).toBe(true)
       expect(hits).toBe(0)
@@ -590,14 +576,6 @@ it.live("denied and allowed cyber decisions are recorded, and a denied request s
           reason: "outside_role_or_mode",
           risk: null,
           target: server.url.origin,
-        },
-        {
-          agent: "cyber-validate",
-          tool: "cyber_local_validation",
-          decision: "deny",
-          reason: "not_declared",
-          risk: "R2",
-          target: null,
         },
       ])
       expect(JSON.stringify(rows)).not.toContain("SECRET_TOKEN")

@@ -36,8 +36,6 @@ const read = [
 const observe = [
   ...read,
   "http_request",
-  "cyber_artifacts",
-  "cyber_binary",
   "cyber_cloud",
   "cyber_container",
 ]
@@ -50,7 +48,6 @@ const assess = [
   "http_sequence",
   "kali_run",
   "kali_environment",
-  "cyber_code_review",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
@@ -58,12 +55,11 @@ const web = ["http_replay", "cyber_proxy", "http_sequence"]
 const network = ["kali_run", "kali_environment"]
 
 export function tools(agent: string) {
-  if (agent === "cyber-validate") return [...assess, "cyber_local_validation"]
+  if (agent === "cyber-validate") return assess
   // The critic reads the engagement and records verdicts with findings review. It never confirms findings or touches a target.
   if (agent === "cyber-critic") return read
   if (agent === "cyber-report") return read
-  if (agent === "cyber-code-review")
-    return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_supply_chain"]
+  if (agent === "cyber-code-review") return read
   if (agent === "cyber-enum") return enumerate
   if (agent === "cyber-recon") return observe
   if (agent === "cyber-exploit-web") return [...observe, ...web]

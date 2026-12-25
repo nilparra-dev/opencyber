@@ -351,7 +351,7 @@ test("malformed and unsupported reports are rejected without creating successful
   )
 })
 
-test("review workers can capture source without a claim, while reporting cannot capture new source", async () => {
+test("legacy code review helpers capture source without the retired role gate", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -362,15 +362,14 @@ test("review workers can capture source without a claim, while reporting cannot 
           files: ["vulnerable.ts"],
         })
         if (!("output" in result)) throw new Error("Expected review output")
+        expect(result.files[0]?.sha256).toMatch(/^[a-f0-9]{64}$/)
         expect(
-          String(
-            yield* ForkCyberCodeReview.run(
-              env.store,
-              { ...actor, directory: env.assessment.directory, agent: "cyber-report" },
-              { action: "snapshot", files: ["vulnerable.ts"] },
-            ).pipe(Effect.flip),
+          yield* ForkCyberCodeReview.run(
+            env.store,
+            { ...actor, directory: env.assessment.directory, agent: "cyber-report" },
+            { action: "snapshot", files: ["vulnerable.ts"] },
           ),
-        ).toContain("cannot execute")
+        ).toHaveProperty("output")
       }),
     ),
   )

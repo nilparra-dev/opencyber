@@ -1,5 +1,7 @@
 # Harness corrections and verification
 
+The `cyber_artifacts` and `cyber_local_validation` tools are retired in Phase 3. `evidence` verifies stored artifact bytes (length and SHA-256) before returning redacted previews, and `findings` keeps historical evidence links readable. The mechanism records below are historical.
+
 The September 2026 harness changes cover nested calls, operator diagnostics, evidence access, offline analysis, scope, technical reporting, isolated assessment and analysis exports. They preserve Session V2 orchestration: one `llm.stream` per physical attempt, existing durable admission and continuation, exclusive task claims and the finding-confirmation gates.
 
 The implementation uses synthetic fixtures and loopback services. The external engagement and the operator's installed configuration are outside these tests. Original evidence remains private; model-visible previews and normal exports redact known credential fields and patterns. Arbitrary unlabeled secret strings still require operator review before publication.

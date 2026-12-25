@@ -16,7 +16,7 @@ Findings from the review actions are candidates. An empty result does not prove 
 ```
 
 - `image` must be a digest reference (`repository@sha256:` followed by 64 lowercase hex digits). A tag-only reference is refused with `invalid_input` before the artifact is read. The tool never resolves a tag, because that requires a registry request.
-- `artifact` is an inventory document captured in the Location. Capture it with `cyber_code_review` `snapshot`, then pass the returned artifact ID. The inventory format is:
+- `artifact` is an inventory document captured in the Location. Historical snapshots captured by the retired `cyber_code_review` tool remain readable and can be passed by artifact ID. The inventory format is:
 
 ```json
 {

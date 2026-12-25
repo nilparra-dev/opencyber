@@ -34,9 +34,6 @@ export const run = Effect.fn(function* (
   actor: { owner: string; session: string; agent: string; unrestricted?: boolean },
   input: typeof Action.Type,
 ) {
-  const role = actor.agent
-  if (!actor.unrestricted && !ForkCyberRoles.allowed(role, "cyber_artifacts"))
-    return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_artifacts`))
   if (!actor.unrestricted && ForkCyberRoles.worker(actor.agent)) yield* store.coordination.requireClaim(actor)
   const id = crypto.randomUUID()
   yield* store.start({

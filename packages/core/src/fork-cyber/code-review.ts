@@ -117,9 +117,6 @@ export const run = Effect.fn("ForkCyberCodeReview.run")(function* (
   input: Action,
   environment = process.env,
 ) {
-  const role = assessment.agent
-  if (!ForkCyberRoles.allowed(role, "cyber_code_review"))
-    return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_code_review`))
   if (input.action === "procedures") return procedures
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
   const snapshot = input.action === "sca" ? yield* ForkCyberAdvisory.configured(environment) : undefined

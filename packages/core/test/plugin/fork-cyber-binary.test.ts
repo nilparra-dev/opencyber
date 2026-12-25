@@ -45,27 +45,10 @@ describe("cyber_binary contract", () => {
       expect(decode(input)._tag).toBe("None")
   })
 
-  test("pe and firmware are R0; roles decide which phases may run them", () => {
-    expect(ForkCyberDecision.actionID("cyber_binary", { action: "pe", artifact: "a" })).toBe("cyber_binary.pe")
-    expect(ForkCyberDecision.declaration("cyber_binary")).toEqual({ pe: "R0", firmware: "R0" })
-    expect(verdict("cyber-code-review", { action: "pe", artifact: "a" })).toEqual({
-      decision: "allow",
-      reason: "allowed",
-      risk: "R0",
-    })
-    expect(verdict("cyber-recon", { action: "firmware", artifact: "a" }).decision).toBe("allow")
-    expect(verdict("cyber-report", { action: "pe", artifact: "a" })).toEqual({
-      decision: "deny",
-      reason: "outside_role_or_mode",
-    })
-    expect(verdict("cyber-postex", { action: "pe", artifact: "a" }).decision).toBe("deny")
-  })
-
-  test("an undeclared action is denied by the decision function", () => {
-    expect(verdict("cyber-code-review", { action: "dynamic", artifact: "a" })).toEqual({
-      decision: "deny",
-      reason: "undeclared_action",
-    })
+  test("retired cyber_binary has no native risk declaration or role availability", () => {
+    expect(ForkCyberDecision.declaration("cyber_binary")).toBeUndefined()
+    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_binary")).toBe(false)
+    expect(verdict("cyber-code-review", { action: "pe", artifact: "a" }).decision).toBe("deny")
   })
 
   test("the fixture PE has the declared signature, section names and import directory", () => {
@@ -82,27 +65,6 @@ describe("cyber_binary contract", () => {
     expect(names).toEqual([".text", ".idata", ".data"])
     expect(view.getUint32(header + 4 + 20 + 96 + 8, true)).toBe(0x2000)
   })
-
-  test("a refused role runs no Kali job and records no execution", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const tmp = yield* tmpdirScoped("opencyber-binary-refused-")
-          const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-          const before = yield* store.executions(assessment.owner)
-          const error = yield* ForkCyberBinary.run(
-            store,
-            tmp.path,
-            offline,
-            { ...assessment, agent: "cyber-report" },
-            { action: "pe", artifact: "missing" },
-          ).pipe(Effect.flip)
-          expect(error).toBeInstanceOf(ForkCyberDiagnostics.Failure)
-          expect((error as ForkCyberDiagnostics.Failure).diagnostic.category).toBe("refused_by_policy")
-          expect(yield* store.executions(assessment.owner)).toEqual(before)
-        }),
-      ),
-    ))
 
   test("an artifact outside this engagement is an invalid input before any Kali job", () =>
     Effect.runPromise(

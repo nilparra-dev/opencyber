@@ -227,13 +227,6 @@ test("sca makes no network request, even when the lockfile names a reachable reg
         const input = { action: "sca" as const, files: ["package-lock.json", "requirements.txt"] }
         const result = yield* ForkCyberCodeReview.run(env.store, env.assessment, input, configured)
         expect(result).toMatchObject({ dependency_finding_count: 2 })
-        const denied = yield* ForkCyberCodeReview.run(
-          env.store,
-          { ...env.assessment, agent: "cyber-report" },
-          input,
-          configured,
-        ).pipe(Effect.result)
-        expect(denied._tag).toBe("Failure")
         expect(requests).toEqual([])
       }),
     ),
@@ -404,20 +397,18 @@ test("image_scan never contacts the registry named by the digest reference", asy
   )
 })
 
-test("the advisory-backed actions are declared R0 and a read-only role is denied before any traffic", () => {
+test("the retired code-review analysis has no declaration while container image_scan stays R0", () => {
   const sca = { action: "sca", files: ["package-lock.json"] }
   const image = { action: "image_scan", image: vulnerableImage, artifact: "artifact-id" }
   expect(ForkCyberDecision.actionID("cyber_code_review", sca)).toBe("cyber_code_review.sca")
   expect(ForkCyberDecision.actionID("cyber_container", image)).toBe("cyber_container.image_scan")
+  expect(ForkCyberDecision.declaration("cyber_code_review")).toBeUndefined()
   expect(
     ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input: sca }),
-  ).toMatchObject({ decision: "allow", risk: "R0" })
+  ).toMatchObject({ decision: "deny" })
   expect(
     ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_container", input: image }),
   ).toMatchObject({ decision: "allow", risk: "R0" })
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-report", tool: "cyber_code_review", input: sca }),
-  ).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
 })
 
 test("the code review and container actions decode their discriminators and reject unknown ones", () => {

@@ -19,12 +19,8 @@ const administrative = new Set([
   "kali_run",
   "kali_environment",
   "cyber_proxy",
-  "cyber_code_review",
   "cyber_capabilities",
-  "cyber_artifacts",
-  "cyber_binary",
   "cyber_report",
-  "cyber_local_validation",
 ])
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
