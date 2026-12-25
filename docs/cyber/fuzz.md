@@ -1,6 +1,6 @@
 # Fuzz executors (A3)
 
-The `cyber_fuzz` tool is retired in Phase 3; no current native tool runs fuzz profiles or records new import/sequence actions. Stored fuzz executions, observations, imported scanner reports and provenance remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+The `cyber_fuzz` tool is retired in Phase 3; no current native tool runs fuzz profiles or records new import/sequence actions. Stored fuzz executions, observations, imported scanner reports and provenance remain readable through `evidence` and `report`. The mechanism record below is historical.
 
 This is the A3 deliverable of [coverage and runtime](coverage-runtime.md): operator-owned fuzz profiles, the
 `cyber_fuzz` tool, Schemathesis and Nuclei adapters, offline ZAP/Burp/RESTler imports, and a two-step
@@ -267,7 +267,7 @@ All three actions accept an optional `obligation` id. When it is present:
 1. The obligation must exist and be current.
 2. If a historical active task exists for it, the execution attaches through the existing coordination path;
    otherwise the id is refused. Current tools do not compile or claim obligations.
-3. Stored obligation and coverage rows remain readable through `cyber_report`.
+3. Stored obligation and coverage rows remain readable through `report`.
 
 The tool never completes an obligation, writes a coverage cell or creates a finding. A refuted or inconclusive run
 is not a completed obligation; no current tool records an obligation outcome.

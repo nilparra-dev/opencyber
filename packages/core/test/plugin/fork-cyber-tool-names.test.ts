@@ -11,6 +11,7 @@ import { ForkCyberToolNames } from "@opencode/core/fork-cyber/tool-names"
 import { Job } from "@opencode/core/job"
 import { KV } from "@opencode/core/kv"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Permission } from "@opencode/core/permission"
 import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Plugin } from "@opencode/core/plugin"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -169,10 +170,75 @@ it.live("capabilities reports ambiguous legacy permission rules", () =>
         sessionID: env.root.id,
         permissions: [{ action: "http_*", resource: "*", effect: "deny" }],
       })
-      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       expect(capabilities.permission_warnings).toEqual([
         expect.stringContaining('Permission rule "http_*" matched historical tool names'),
       ])
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("stored rows and persisted rules resolve activated report and capability names", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const global = yield* Global.Service
+      const sessions = yield* Session.Service
+      const permission = yield* Permission.Service
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        id: "legacy-report-run",
+        tool: "cyber_report",
+        input: {},
+      })
+      yield* store.finish(env.root.id, "legacy-report-run", "completed", { status: 200 })
+      yield* store.decision({
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "cyber_report",
+        mode: "assessment",
+        decision: "allow",
+        reason: "legacy",
+      })
+      const executions = yield* store.executions(env.root.id)
+      expect(executions).toEqual([
+        expect.objectContaining({ id: "legacy-report-run", tool: "report", legacy_tool: "cyber_report" }),
+      ])
+      for (const tool of ["report", "cyber_report"]) {
+        const page = yield* store.executionsPage(env.root.id, { tool })
+        expect(page.items).toEqual([
+          expect.objectContaining({ id: "legacy-report-run", tool: "report", legacy_tool: "cyber_report" }),
+        ])
+      }
+      expect(yield* store.decisions(env.root.id)).toEqual([
+        expect.objectContaining({ tool: "report", legacy_tool: "cyber_report" }),
+      ])
+      const report = yield* store.report(env.root.id)
+      expect(report.operations).toContainEqual(
+        expect.objectContaining({
+          tool: "report",
+          legacy_tools: ["cyber_report"],
+          status: "completed",
+          count: 1,
+        }),
+      )
+      expect(report.observations.items[0]).toMatchObject({ tool: "report", legacy_tool: "cyber_report" })
+      expect(report.unattached_executions).toMatchObject({
+        by_tool: { report: 1 },
+        legacy_tools: { report: ["cyber_report"] },
+      })
+
+      const reportRequest = { action: "report", resources: ["*"], sessionID: env.root.id }
+      expect(yield* permission.allows(reportRequest)).toBe(true)
+      yield* sessions.setPermissions({
+        sessionID: env.root.id,
+        permissions: [{ action: "cyber_report", resource: "*", effect: "deny" }],
+      })
+      expect(yield* permission.allows(reportRequest)).toBe(false)
     }).pipe(env.provide)
   }),
 )

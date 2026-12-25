@@ -29,8 +29,8 @@ const read = [
   "evidence",
   "findings",
   "http_compare",
-  "cyber_capabilities",
-  "cyber_report",
+  "capabilities",
+  "report",
 ]
 const observe = [
   ...read,

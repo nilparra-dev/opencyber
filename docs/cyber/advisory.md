@@ -1,6 +1,6 @@
 # Pinned advisory snapshots
 
-The `cyber_code_review` and `cyber_container` tools are retired in Phase 3; historical advisory-backed reports remain readable through `evidence` and `cyber_report` without the analyzers installed. The mechanism record below is historical.
+The `cyber_code_review` and `cyber_container` tools are retired in Phase 3; historical advisory-backed reports remain readable through `evidence` and `report` without the analyzers installed. The mechanism record below is historical.
 
 The retired `sca` action of [`cyber_code_review`](code-review.md) and the `image_scan` action of [`cyber_container`](container.md) matched package versions against an advisory snapshot; historical results remain readable. The snapshot is a JSON file that an operator chooses and pins by SHA-256 digest. The tools never download advisory data, never query a registry and never contact a service.
 

@@ -30,8 +30,7 @@ const declared: Readonly<Record<string, Declaration>> = {
     history: "R0",
     stop: "R0",
   },
-  cyber_capabilities: "R0",
-  cyber_report: "R0",
+  capabilities: "R0",
   engagement: "R0",
   evidence: "R0",
   findings: "R0",
@@ -39,6 +38,7 @@ const declared: Readonly<Record<string, Declaration>> = {
   http_replay: "R1",
   http_request: "R1",
   notes: "R0",
+  report: "R0",
 }
 
 const ceilings: Record<ForkCyberPolicy.Mode, readonly Risk[]> = {

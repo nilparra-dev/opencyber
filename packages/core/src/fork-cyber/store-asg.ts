@@ -547,7 +547,7 @@ export function make(
         "Counts describe recorded static ingestion. They are not a measurement of tested application coverage.",
         "Documented routes and inputs carry spec provenance; routes observed only in captures or code are not documented by a specification.",
         "Candidate assets are not authorized targets and do not establish a request was made.",
-        "Historical obligations remain readable in cyber_report; no current tool compiles new obligations. This report shows what is recorded, not every applicable class.",
+        "Historical obligations remain readable in report; no current tool compiles new obligations. This report shows what is recorded, not every applicable class.",
         "Gaps list known unknowns only. Unrecorded blind spots remain unknown.",
       ],
     }

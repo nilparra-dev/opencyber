@@ -86,11 +86,11 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 10,
+  version: 11,
   tools: [
-    "cyber_capabilities",
+    "capabilities",
     "cyber_proxy",
-    "cyber_report",
+    "report",
     "engagement",
     "evidence",
     "findings",
@@ -114,8 +114,8 @@ const contract = {
       history: "R0",
       stop: "R0",
     },
-    cyber_capabilities: "R0",
-    cyber_report: "R0",
+    capabilities: "R0",
+    report: "R0",
     engagement: "R0",
     evidence: "R0",
     findings: "R0",
@@ -128,8 +128,8 @@ const contract = {
 
 const nativeSet: ReadonlySet<string> = new Set(contract.tools)
 const readNative = [
-  "cyber_capabilities",
-  "cyber_report",
+  "capabilities",
+  "report",
   "engagement",
   "evidence",
   "findings",
@@ -153,7 +153,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(10)
+      expect(contract.version).toBe(11)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -332,7 +332,7 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
 
       yield* call(env.root.id, "engagement", { manifest })
       yield* call(env.root.id, "notes", { append: "Baseline observed; resume validation." })
-      const keep = new Set(["engagement", "notes", "evidence", "findings", "cyber_report"])
+      const keep = new Set(["engagement", "notes", "evidence", "findings", "report"])
       yield* tools.transform((editor) => {
         for (const name of contract.tools) if (!keep.has(name)) editor.remove(name)
       })
@@ -418,7 +418,7 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
         ),
       ).toEqual({ id: "contract-candidate", revision: 2 })
 
-      const report = JSON.parse(yield* call(env.root.id, "cyber_report", {}))
+      const report = JSON.parse(yield* call(env.root.id, "report", {}))
       expect(report).toMatchObject({
         findings: expect.arrayContaining([{ status: "confirmed", count: 1 }]),
         reviews: { confirmed: 1, independently_supported: 1, missing_count: 0 },
@@ -426,11 +426,11 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
         coverage_status: "not_evaluated",
         obligation_coverage: { status: "not_evaluated", evaluated: false },
       })
-      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      const markdown = yield* call(env.root.id, "report", { format: "markdown" })
       expect(markdown).toContain("Confirmed")
       expect(markdown).toContain("Coverage not evaluated")
       const bundle = JSON.parse(
-        yield* call(env.root.id, "cyber_report", {
+        yield* call(env.root.id, "report", {
           format: "writeup",
           writeup: { title: "Disabled entries report", render_pdf: false },
         }),

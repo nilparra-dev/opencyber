@@ -17,8 +17,8 @@ const administrative = new Set([
   "http_replay",
   "http_compare",
   "cyber_proxy",
-  "cyber_capabilities",
-  "cyber_report",
+  "capabilities",
+  "report",
 ])
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {

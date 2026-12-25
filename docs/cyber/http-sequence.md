@@ -246,7 +246,7 @@ Error text from a transport or a target can echo a cookie, an extracted token or
 
 ## Integration
 
-Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` (migration 17) and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. `store-web-session.ts` owns the protected key path, loading and read-only availability probe; the tool does not import or expose the credential catalog. Each row is filtered by audit owner and its AES-GCM binding covers owner, label and origin, so an audit cannot read, copy or restore another audit's state. `cyber_capabilities` reports only `environment.web_session` availability (`available` or `blocked`) and a block reason when the key file is invalid or unreadable. The rest of this section is the original design record.
+Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` (migration 17) and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. `store-web-session.ts` owns the protected key path, loading and read-only availability probe; the tool does not import or expose the credential catalog. Each row is filtered by audit owner and its AES-GCM binding covers owner, label and origin, so an audit cannot read, copy or restore another audit's state. `capabilities` reports only `environment.web_session` availability (`available` or `blocked`) and a block reason when the key file is invalid or unreadable. The rest of this section is the original design record.
 
 ### `http.ts`
 

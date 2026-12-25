@@ -80,7 +80,7 @@ const REPORT = [
   "Quote only executed evidence; never include a PoC that was not validated.",
   "Separate observations, candidates and demonstrated vulnerabilities. Assign severity and CVSS only to supported security impact; keep public-resource CORS headers unscored when protected authenticated access is untested. State the exact request and path for a 403. Recommend long-lived HSTS or includeSubDomains only after verifying TLS and every affected subdomain, otherwise report those prerequisites as pending.",
   "Use validation_coverage and confirmation_evidence_count to distinguish completed tasks from provenance-eligible validation outputs. Report termination:interrupted separately from provider rejection; cancellation does not prove provider failure. Include the original error when attributing a failure, and do not infer a model defect from missing output.",
-  "Derive task and request counts from cyber_report. State the exact tested ports, address families and hashes. No matches means no matches for the declared inputs and detector, never absence of all secrets. Keep local source separate from deployment unless identity is established. A completed successor preserves its blocked predecessor's history. Include pending runtime dimensions and candidates in the conclusion.",
+  "Derive task and request counts from report. State the exact tested ports, address families and hashes. No matches means no matches for the declared inputs and detector, never absence of all secrets. Keep local source separate from deployment unless identity is established. A completed successor preserves its blocked predecessor's history. Include pending runtime dimensions and candidates in the conclusion.",
   "Before concluding, give every discovered in-scope avenue and every pending coverage item a disposition: tested, blocked with its reason, outside the recorded scope, or needing operator input. List what remains untested in the conclusion; an early stop is not completion.",
   "You are read-only: you document what exists, you do not test new hypotheses.",
 ].join("\n")
@@ -97,7 +97,7 @@ const CRITIC = [
   "Review from a session other than the validation author session; the store refuses a review by the validation session.",
 ].join("\n")
 
-const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead cyber_capabilities before planning work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Record what you tested, outcomes, blockers and pending work with notes and findings; no task or claim bookkeeping is required. A missing capability does not invalidate completed observations. Read cyber_report before claiming coverage.`
+const COORDINATION = `\n${ForkCyberLanguage.policy}\nRead capabilities before planning work. Use findings for durable candidates and confirmed/discarded findings; notes are supporting observations. Record what you tested, outcomes, blockers and pending work with notes and findings; no task or claim bookkeeping is required. A missing capability does not invalidate completed observations. Read report before claiming coverage.`
 
 export function register(editor: AgentEditor, free = false) {
   if (free) {
@@ -207,7 +207,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       REPORT +
       `\n${ForkCyberLanguage.policy}` +
-      "\nRead cyber_report to review recorded findings, coverage and limitations. You cannot send network requests, operate environments, or mutate the archive."
+      "\nRead report to review recorded findings, coverage and limitations. You cannot send network requests, operate environments, or mutate the archive."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-report"))
   })
   // Append the allow rule after every existing rule, including a phase's `*: deny`, so the whole catalog is usable.

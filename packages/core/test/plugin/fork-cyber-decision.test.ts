@@ -90,7 +90,7 @@ describe("decisions", () => {
   })
 
   test("R0 read and offline comparison tools stay available in development mode", () => {
-    expect(verdict("development", "cyber-code-review", "cyber_report").decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "report").decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_compare").decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_request")).toEqual({
       decision: "deny",

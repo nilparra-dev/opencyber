@@ -6,8 +6,8 @@ Phase 4 shortens the seven native tool names that carried a `cyber_` or `http_` 
 
 | Previous name | Final name | Callable name in this release | Historical lookups in this release |
 | --- | --- | --- | --- |
-| `cyber_capabilities` | `capabilities` | `cyber_capabilities` | mapped once `capabilities` is registered |
-| `cyber_report` | `report` | `cyber_report` | mapped once `report` is registered |
+| `cyber_capabilities` | `capabilities` | `capabilities` | old rows and rules resolve to `capabilities` |
+| `cyber_report` | `report` | `report` | old rows and rules resolve to `report` |
 | `http_compare` | `compare` | `http_compare` | mapped once `compare` is registered |
 | `http_replay` | `replay` | `http_replay` | mapped once `replay` is registered |
 | `http_request` | `request` | `http_request` | mapped once `request` is registered |
