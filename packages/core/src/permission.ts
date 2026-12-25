@@ -1,5 +1,6 @@
 export * as Permission from "./permission.js"
 // fork: session delegation approval is independent of saved tool grants (F-027).
+// fork: resolve persisted permission rules for historical cyber tool names (F-048).
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { isRecord } from "@opencode/util/record"
@@ -25,6 +26,7 @@ import { PluginHooks } from "./plugin/hooks.js"
 import { Delegation } from "@opencode/schema/delegation"
 import { ForkCyberDelegation } from "./fork-cyber/delegation.js"
 import { ForkCyberPolicy } from "./fork-cyber/policy.js"
+import { ForkCyberToolNames } from "./fork-cyber/tool-names.js"
 
 export * as Policy from "./permission/policy.js"
 const PermissionEffect = Permission.Effect
@@ -227,22 +229,24 @@ const layer = Layer.effect(
     yield* Effect.addFinalizer(() => close)
 
     const savedPolicy = Effect.fnUntraced(function* () {
-      return PermissionPolicy.fromRules(
-        (yield* saved.list({ projectID: location.project.id })).map(
-          (item): Permission.Rule => ({
-            action: item.action,
-            resource: item.resource,
-            effect: "allow",
-          }),
-        ),
+      const rules = (yield* saved.list({ projectID: location.project.id })).map(
+        (item): Permission.Rule => ({
+          action: item.action,
+          resource: item.resource,
+          effect: "allow",
+        }),
       )
+      return PermissionPolicy.fromRules(ForkCyberToolNames.permissionRules(rules).rules)
     })
 
     const configured = Effect.fnUntraced(function* (sessionID: SessionSchema.ID, agentID?: Agent.ID) {
       const session = yield* sessions.get(sessionID)
       if (!session) return yield* new SessionErrors.NotFoundError({ sessionID })
       const agent = yield* agents.resolve(agentID ?? session.agent)
-      return PermissionPolicy.fromRules(agent?.permissions ?? missingAgentPermissions, session.permissions ?? [])
+      return PermissionPolicy.fromRules(
+        ForkCyberToolNames.permissionRules(agent?.permissions ?? missingAgentPermissions).rules,
+        ForkCyberToolNames.permissionRules(session.permissions ?? []).rules,
+      )
     })
 
     const nested: Interface["nested"] = (call, parent) =>

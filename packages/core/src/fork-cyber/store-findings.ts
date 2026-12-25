@@ -11,6 +11,7 @@ import { ForkCyberPagination } from "./pagination.js"
 import { ForkCyberRedaction } from "./redaction.js"
 import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberSqlTables } from "./sql-tables.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 
 type ExecutionPage = {
   items: Array<{
@@ -840,7 +841,13 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       tables.cyber_task === true
         ? yield* sql`SELECT status, count(*) AS count FROM cyber_task WHERE owner = ${owner} GROUP BY status`
         : []
-    const operations = yield* sql`SELECT tool, status, json_extract(provenance, '$.termination') AS termination,
+    const operations = yield* sql<{
+      tool: string
+      status: string
+      termination: string | null
+      operation_class: string
+      count: number
+    }>`SELECT tool, status, json_extract(provenance, '$.termination') AS termination,
       COALESCE(json_extract(provenance, '$.operation_class'), 'unknown') AS operation_class, count(*) AS count
       FROM execution WHERE owner = ${owner} GROUP BY tool, status, termination, operation_class`
     const findings = yield* sql`SELECT status, count(*) AS count FROM finding WHERE owner = ${owner} GROUP BY status`
@@ -942,6 +949,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         ])
         return {
           ...row,
+          ...ForkCyberToolNames.present(row.tool),
           state: "recorded",
           properties: ForkCyberRedaction.json(
             Object.fromEntries(Object.entries(value).filter(([key]) => fields.has(key))),
@@ -949,10 +957,71 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         }
       }),
     )
+    const mergedOperations = new Map<
+      string,
+      {
+        tool: string
+        legacy_tools: string[]
+        status: string
+        termination: string | null
+        operation_class: string
+        count: number
+      }
+    >()
+    for (const row of operations) {
+      const presented = ForkCyberToolNames.present(row.tool)
+      const key = JSON.stringify([presented.tool, row.status, row.termination, row.operation_class])
+      const existing = mergedOperations.get(key)
+      if (existing) {
+        existing.count += Number(row.count)
+        if (presented.legacy_tool) existing.legacy_tools.push(presented.legacy_tool)
+        continue
+      }
+      mergedOperations.set(key, {
+        tool: presented.tool,
+        legacy_tools: presented.legacy_tool ? [presented.legacy_tool] : [],
+        status: row.status,
+        termination: row.termination,
+        operation_class: row.operation_class,
+        count: Number(row.count),
+      })
+    }
+    const canonicalOperations = [...mergedOperations.values()]
+      .map(({ legacy_tools, ...row }) =>
+        legacy_tools.length > 0 ? { ...row, legacy_tools: [...new Set(legacy_tools)].sort() } : row,
+      )
+      .sort(
+        (left, right) =>
+          left.tool.localeCompare(right.tool) ||
+          left.status.localeCompare(right.status) ||
+          String(left.termination).localeCompare(String(right.termination)) ||
+          left.operation_class.localeCompare(right.operation_class),
+      )
+    const unattachedRows =
+      tables.cyber_task_execution === true
+        ? yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
+          FROM execution e
+          LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
+          WHERE e.owner = ${owner} AND t.execution IS NULL AND e.status = 'completed'
+          GROUP BY e.tool ORDER BY e.tool`
+        : yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
+          FROM execution e WHERE e.owner = ${owner} AND e.status = 'completed'
+          GROUP BY e.tool ORDER BY e.tool`
+    const unattached = new Map<string, { count: number; legacy: Set<string> }>()
+    for (const row of unattachedRows) {
+      const presented = ForkCyberToolNames.present(row.tool)
+      const entry = unattached.get(presented.tool) ?? { count: 0, legacy: new Set<string>() }
+      entry.count += Number(row.count)
+      if (presented.legacy_tool) entry.legacy.add(presented.legacy_tool)
+      unattached.set(presented.tool, entry)
+    }
+    const legacyTools = Object.fromEntries(
+      [...unattached.entries()].flatMap(([tool, entry]) => (entry.legacy.size > 0 ? [[tool, [...entry.legacy].sort()]] : [])),
+    )
     return {
       format: "opencyber-report-v1",
       tasks,
-      operations,
+      operations: canonicalOperations,
       findings,
       findings_by_severity: findingsBySeverity,
       reviews: yield* reviewCoverage(owner),
@@ -1025,22 +1094,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           },
       // Completed executions whose work never entered a task still count as tested work; when task tables are
       // absent, every completed execution is unattached. Coverage stays the optional plan, not a completeness claim.
-      unattached_executions: yield* Effect.gen(function* () {
-        const rows =
-          tables.cyber_task_execution === true
-            ? yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
-          FROM execution e
-          LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
-          WHERE e.owner = ${owner} AND t.execution IS NULL AND e.status = 'completed'
-          GROUP BY e.tool ORDER BY e.tool`
-            : yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
-          FROM execution e WHERE e.owner = ${owner} AND e.status = 'completed'
-          GROUP BY e.tool ORDER BY e.tool`
-        return {
-          total: rows.reduce((total, row) => total + Number(row.count), 0),
-          by_tool: Object.fromEntries(rows.map((row) => [row.tool, Number(row.count)])),
-        }
-      }),
+      unattached_executions: {
+        total: [...unattached.values()].reduce((total, entry) => total + entry.count, 0),
+        by_tool: Object.fromEntries([...unattached.entries()].map(([tool, entry]) => [tool, entry.count])),
+        ...(Object.keys(legacyTools).length > 0 ? { legacy_tools: legacyTools } : {}),
+      },
       executions: yield* dependencies.executionsPage(owner, { offset }),
       finding_records: yield* findingsPage(owner, offset),
       // Historical finding relationships remain readable after the advice tools are retired. They preserve stored

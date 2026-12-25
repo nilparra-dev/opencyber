@@ -1,7 +1,9 @@
 export * as ForkCyberStoreCredentials from "./store-credentials.js"
 
+import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { ForkCyberCredentials } from "./credentials.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 
 export function make(sql: SqlClient.SqlClient) {
   const decision = (input: {
@@ -31,7 +33,9 @@ export function make(sql: SqlClient.SqlClient) {
       reason: string
       target: string | null
     }>`SELECT seq, session, agent, tool, mode, risk, decision, reason, target FROM cyber_decision
-      WHERE owner = ${owner} ORDER BY seq LIMIT 100 OFFSET ${offset}`
+      WHERE owner = ${owner} ORDER BY seq LIMIT 100 OFFSET ${offset}`.pipe(
+      Effect.map((rows) => rows.map((row) => ({ ...row, ...ForkCyberToolNames.present(row.tool) }))),
+    )
 
   const grantApproval = (input: {
     owner: string

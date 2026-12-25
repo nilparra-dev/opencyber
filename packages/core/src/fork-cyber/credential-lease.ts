@@ -7,6 +7,7 @@ import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberScope } from "./scope.js"
 import { ForkCyberStore } from "./store.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 
 type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
 
@@ -49,6 +50,7 @@ const approvedManifest = Effect.fn("ForkCyberCredentialLease.approvedManifest")(
   const approved = (yield* store.approvedManifest(owner))[0]
   if (approved === undefined) return undefined
   return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(ForkCyberScope.Manifest))(approved.manifest).pipe(
+    Effect.map((manifest) => ForkCyberToolNames.manifest(manifest)),
     Effect.orDie,
   )
 })
