@@ -44,8 +44,31 @@ export function cvssIssue(metadata: Metadata) {
   return undefined
 }
 
+export const ValidationResult = Schema.Literals(["supported", "refuted", "inconclusive", "observed"])
+export type ValidationResult = typeof ValidationResult.Type
+
+// Internal validation record attached to a candidate or confirmed finding. It preserves the validator's
+// session and agent (derived from the recorded executions, never supplied by the model), the candidate
+// revision it validated, the result and the execution references used as evidence.
+export const ValidationRecord = Schema.Struct({
+  author: Schema.Struct({ session: Schema.String, agent: Schema.String }),
+  revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  result: ValidationResult,
+  executions: Schema.Array(Schema.String),
+  evidence: Schema.Array(Schema.String),
+})
+export type ValidationRecord = typeof ValidationRecord.Type
+
 export const Validation = Schema.Struct({
-  task: text,
+  // Legacy validation-task binding. New records reference executions directly instead of a cyber_tasks task.
+  task: Schema.optional(text),
+  executions: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(32),
+    ),
+  ),
+  result: Schema.optional(ValidationResult),
   asset: text,
   method: Schema.Literals(["dynamic", "static", "configuration"]),
   identity: text,
@@ -60,3 +83,11 @@ export const Validation = Schema.Struct({
   remediation: text,
 })
 export type Validation = typeof Validation.Type
+
+export const StoredValidation = Schema.Struct({ ...Validation.fields, record: Schema.optional(ValidationRecord) })
+export type StoredValidation = typeof StoredValidation.Type
+
+export function stripRecord(value: StoredValidation): Validation {
+  const { record: _record, ...validation } = value
+  return validation
+}

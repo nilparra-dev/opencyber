@@ -9,6 +9,7 @@ import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberFindings } from "./findings.js"
 import { ForkCyberPagination } from "./pagination.js"
 import { ForkCyberRedaction } from "./redaction.js"
+import { ForkCyberRoles } from "./roles.js"
 
 type ExecutionPage = {
   items: Array<{
@@ -43,11 +44,397 @@ type Dependencies = {
       revision: number
       validation: ForkCyberFindings.Validation
       evidence: readonly string[]
+      validationSession?: string | null
     },
   ) => Effect.Effect<void, Error>
 }
 
+type ResolvedValidation = {
+  readonly details: ForkCyberFindings.StoredValidation | ForkCyberFindings.Validation
+  readonly session: string
+  readonly agent: string
+  readonly result: ForkCyberFindings.ValidationResult
+  readonly executions: readonly string[]
+  readonly revision: number
+}
+
 export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
+  const validationFailure = (
+    operation: string,
+    message: string,
+    recovery: string,
+    details?: typeof Schema.Json.Type,
+  ) =>
+    new ForkCyberDiagnostics.Failure({
+      category: "evidence",
+      operation,
+      message,
+      target_started: false,
+      effects: "not_started",
+      recovery,
+      ...(details === undefined ? {} : { details }),
+    })
+
+  const storedValidation = (owner: string, finding: string) =>
+    sql<{ details: string }>`SELECT details FROM finding_validation WHERE owner = ${owner} AND finding = ${finding}`.pipe(
+      Effect.map((rows) =>
+        rows[0] === undefined
+          ? Option.none<ForkCyberFindings.StoredValidation>()
+          : Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.StoredValidation))(rows[0].details),
+      ),
+    )
+
+  // Validation is a first-class record tied to the candidate. A legacy task reference remains accepted, but a
+  // new record derives its author from completed executions and stores its revision, result and execution ids.
+  const resolveValidation = Effect.fnUntraced(function* (input: {
+    readonly owner: string
+    readonly finding: string
+    readonly status: "candidate" | "confirmed"
+    readonly revision: number
+    readonly validatedRevision: number
+    readonly evidence: readonly string[]
+    readonly validation: ForkCyberFindings.Validation
+    readonly operation: string
+  }) {
+    const { owner, finding, validation } = input
+    if (validation.task !== undefined) {
+      const task = yield* sql<{
+        key: string
+        session: string
+        agent: string
+      }>`SELECT key, session, agent FROM cyber_task WHERE owner = ${owner} AND key = ${validation.task}
+        AND phase = 'cyber-validate' AND status = 'completed' AND outcome = 'supported' AND asset = ${validation.asset}`
+      if (!task.length)
+        return yield* Effect.fail(
+          new ForkCyberDiagnostics.Failure({
+            category: "evidence",
+            operation: input.operation,
+            message:
+              input.status === "confirmed"
+                ? "Confirmation requires a completed, supported validation task for this asset"
+                : "Validation requires a completed, supported validation task for this asset",
+            target_started: false,
+            effects: "not_started",
+            recovery:
+              "Read the named cyber_tasks task and its asset, phase and outcome. Retain the candidate until validation supports its hypothesis.",
+            details: {
+              task: validation.task,
+              asset: validation.asset,
+              expected_phase: "cyber-validate",
+            },
+          }),
+        )
+      if (validation.result !== undefined && validation.result !== "supported")
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "A task-backed validation record must have a supported result",
+            "Record a new validation referencing completed executions directly, or use a supported validation task.",
+            { finding, task: validation.task, result: validation.result },
+          ),
+        )
+      const eligible = yield* dependencies.coordination.validationEvidence(owner, validation.task)
+      for (const id of new Set(input.evidence)) {
+        if (eligible.some((artifact) => artifact.id === id)) continue
+        const actual = yield* sql<{
+          agent: string
+          session: string
+          task: string | null
+        }>`SELECT e.agent, e.session, t.task FROM artifact a
+          JOIN execution e ON e.owner = a.owner AND e.id = a.execution
+          LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
+          WHERE a.owner = ${owner} AND a.id = ${id}`
+        return yield* Effect.fail(
+          new ForkCyberDiagnostics.Failure({
+            category: "evidence",
+            operation: input.operation,
+            message: "Confirmation evidence does not match the validation task's authorized session and executor",
+            target_started: false,
+            effects: "not_started",
+            recovery:
+              "Use this task's accepted completed outputs from its recorded executor. Keep the candidate if provenance differs; do not relabel evidence or repeat target requests to repair provenance.",
+            details: {
+              task: validation.task,
+              artifact: id,
+              expected_agent: task[0]!.agent,
+              registered_agent: actual[0]?.agent ?? null,
+              expected_session: task[0]!.session,
+              registered_session: actual[0]?.session ?? null,
+              registered_task: actual[0]?.task ?? null,
+              confirmation_evidence: eligible.map((artifact) => artifact.id),
+            },
+          }),
+        )
+      }
+      return {
+        details: validation,
+        session: task[0]!.session,
+        agent: task[0]!.agent,
+        result: "supported" as const,
+        executions: [] as string[],
+        revision: input.validatedRevision,
+      }
+    }
+
+    const result = validation.result ?? "supported"
+    if (input.status === "confirmed" && result !== "supported")
+      return yield* Effect.fail(
+        validationFailure(
+          input.operation,
+          "Confirmation requires a supported validation result",
+          "Keep the candidate until validation demonstrates the claim. A refuted, inconclusive or observed result cannot confirm a finding.",
+          { finding, result },
+        ),
+      )
+    const evidence = [...new Set(input.evidence)]
+    if (evidence.length === 0)
+      return yield* Effect.fail(
+        validationFailure(
+          input.operation,
+          "Validation requires completed output evidence references",
+          "Record completed output artifacts from this engagement as the candidate evidence, then record or confirm the validation.",
+          { finding },
+        ),
+      )
+    const evidenceRows: Array<{
+      readonly artifact: string
+      readonly execution: string
+      readonly session: string
+      readonly agent: string
+    }> = []
+    for (const id of evidence) {
+      const rows = yield* sql<{
+        artifact: string
+        execution: string
+        session: string
+        agent: string
+        kind: string
+        status: string
+      }>`SELECT a.id AS artifact, e.id AS execution, e.session, e.agent, a.kind, e.status
+        FROM artifact a JOIN execution e ON e.owner = a.owner AND e.id = a.execution
+        WHERE a.owner = ${owner} AND a.id = ${id}`
+      const row = rows[0]
+      if (!row || row.kind !== "output" || row.status !== "completed")
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "Validation evidence must be a completed output from this engagement",
+            "Reference completed output artifacts recorded in this engagement. Do not use another audit's records or incomplete executions.",
+            {
+              finding,
+              artifact: id,
+              kind: row?.kind ?? null,
+              status: row?.status ?? null,
+              registered_session: row?.session ?? null,
+              registered_agent: row?.agent ?? null,
+            },
+          ),
+        )
+      evidenceRows.push({
+        artifact: row.artifact,
+        execution: row.execution,
+        session: row.session,
+        agent: row.agent,
+      })
+    }
+    const executionIds = [
+      ...new Set(validation.executions ?? evidenceRows.map((row) => row.execution)),
+    ]
+    if (validation.executions !== undefined) {
+      for (const row of evidenceRows) {
+        if (executionIds.includes(row.execution)) continue
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "Validation evidence is not an output of the referenced validation executions",
+            "Reference executions that produced the evidence artifacts, or omit executions to derive them from the evidence.",
+            {
+              finding,
+              artifact: row.artifact,
+              execution: row.execution,
+              validation_executions: executionIds,
+            },
+          ),
+        )
+      }
+    }
+    const executionRows: Array<{
+      readonly id: string
+      readonly session: string
+      readonly agent: string
+    }> = []
+    for (const id of executionIds) {
+      const rows = yield* sql<{
+        id: string
+        session: string
+        agent: string
+        status: string
+      }>`SELECT id, session, agent, status FROM execution WHERE owner = ${owner} AND id = ${id}`
+      const row = rows[0]
+      if (!row)
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "Validation execution is missing or belongs to another engagement",
+            "Reference executions already recorded for this engagement. Never reuse another audit's executions or invent execution ids.",
+            { finding, execution: id },
+          ),
+        )
+      if (row.status !== "completed")
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "Validation execution is not completed",
+            "Reference completed validation executions and their accepted output evidence.",
+            { finding, execution: id, status: row.status },
+          ),
+        )
+      if (!ForkCyberRoles.canClaim({ owner, session: row.session, agent: row.agent }, "cyber-validate"))
+        return yield* Effect.fail(
+          validationFailure(
+            input.operation,
+            "Validation execution author is not authorized for validation",
+            "Use a validation execution recorded by the top-level primary or the validation phase role, within this engagement.",
+            { finding, execution: id, session: row.session, agent: row.agent },
+          ),
+        )
+      executionRows.push({ id: row.id, session: row.session, agent: row.agent })
+    }
+    const authors = new Set(executionRows.map((row) => `${row.session}\u0000${row.agent}`))
+    if (authors.size !== 1)
+      return yield* Effect.fail(
+        validationFailure(
+          input.operation,
+          "Validation executions must share one author session and agent",
+          "Record validation executions from one authorized validator identity; separate unrelated executions into another validation.",
+          {
+            finding,
+            authors: executionRows.map((row) => ({ execution: row.id, session: row.session, agent: row.agent })),
+          },
+        ),
+      )
+    const author = executionRows[0]!
+    const record: ForkCyberFindings.ValidationRecord = {
+      author: { session: author.session, agent: author.agent },
+      revision: input.validatedRevision,
+      result,
+      executions: executionIds,
+      evidence: [...evidence].sort(),
+    }
+    const details: ForkCyberFindings.StoredValidation = { ...validation, record }
+    return {
+      details,
+      session: author.session,
+      agent: author.agent,
+      result,
+      executions: executionIds,
+      revision: input.validatedRevision,
+    }
+  })
+
+  const verifyStoredValidation = Effect.fnUntraced(function* (input: {
+    readonly owner: string
+    readonly finding: string
+    readonly revision: number
+    readonly evidence: readonly string[]
+    readonly stored: ForkCyberFindings.StoredValidation
+  }) {
+    const record = input.stored.record
+    if (!record)
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Confirmation requires a recorded validation for this candidate",
+          "Record validation with findings.validate or include validation when confirming, then retry.",
+          { finding: input.finding, revision: input.revision },
+        ),
+      )
+    const validation = ForkCyberFindings.stripRecord(input.stored)
+    if (record.revision !== input.revision)
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Recorded validation belongs to another candidate revision",
+          "Read the finding and record validation for the current candidate revision before confirming.",
+          { finding: input.finding, revision: input.revision, validation_revision: record.revision },
+        ),
+      )
+    if (record.result !== (validation.result ?? "supported"))
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Recorded validation result does not match its validation content",
+          "Record validation again from the current validation fields and completed executions.",
+          { finding: input.finding, recorded_result: record.result, declared_result: validation.result ?? "supported" },
+        ),
+      )
+    if (record.result !== "supported")
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Confirmation requires a supported validation result",
+          "Keep the candidate until validation demonstrates the claim. A refuted, inconclusive or observed result cannot confirm a finding.",
+          { finding: input.finding, result: record.result },
+        ),
+      )
+    const evidence = [...new Set(input.evidence)].sort()
+    if (JSON.stringify(evidence) !== JSON.stringify([...record.evidence].sort()))
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Confirmation evidence does not match the recorded validation evidence",
+          "Use the exact completed evidence referenced by the recorded validation, or record a new validation for changed evidence.",
+          { finding: input.finding, recorded_evidence: record.evidence, confirmation_evidence: evidence },
+        ),
+      )
+    if (
+      validation.executions !== undefined &&
+      JSON.stringify([...new Set(validation.executions)].sort()) !== JSON.stringify([...record.executions].sort())
+    )
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Recorded validation executions do not match its validation content",
+          "Record validation again from the current validation fields and executions.",
+          { finding: input.finding, recorded_executions: record.executions, declared_executions: validation.executions },
+        ),
+      )
+    const resolved = yield* resolveValidation({
+      owner: input.owner,
+      finding: input.finding,
+      status: "confirmed",
+      revision: input.revision,
+      validatedRevision: record.revision,
+      evidence: input.evidence,
+      validation: { ...validation, executions: record.executions, result: record.result },
+      operation: "findings.confirm",
+    })
+    const provenanceMatches =
+      resolved.session === record.author.session &&
+      resolved.agent === record.author.agent &&
+      resolved.result === record.result &&
+      JSON.stringify([...resolved.executions].sort()) === JSON.stringify([...record.executions].sort())
+    if (!provenanceMatches)
+      return yield* Effect.fail(
+        validationFailure(
+          "findings.confirm",
+          "Recorded validation provenance does not match its executions",
+          "Record validation again from the current recorded executions and fields.",
+          {
+            finding: input.finding,
+            recorded: record,
+            resolved: {
+              session: resolved.session,
+              agent: resolved.agent,
+              result: resolved.result,
+              executions: resolved.executions,
+            },
+          },
+        ),
+      )
+    return { ...resolved, details: input.stored }
+  })
+
   const finding = (
     owner: string,
     input: {
@@ -63,6 +450,16 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
   ) =>
     sql.withTransaction(
       Effect.gen(function* () {
+        const stored =
+          input.status === "confirmed" && input.validation === undefined
+            ? yield* storedValidation(owner, input.id)
+            : Option.none<ForkCyberFindings.StoredValidation>()
+        const requested =
+          input.validation === undefined
+            ? undefined
+            : ForkCyberFindings.stripRecord(input.validation as ForkCyberFindings.StoredValidation)
+        const effective =
+          requested ?? (Option.isSome(stored) ? ForkCyberFindings.stripRecord(stored.value) : undefined)
         if (input.status === "confirmed" && input.evidence.length === 0)
           return yield* Effect.fail(
             new ForkCyberDiagnostics.Failure({
@@ -71,11 +468,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               message: "Confirmed findings require evidence references",
               target_started: false,
               effects: "not_started",
-              recovery: "Keep the candidate and use accepted completed outputs from its validation task.",
-              details: { finding: input.id, task: input.validation?.task ?? null },
+              recovery: "Keep the candidate and use accepted completed outputs from its validation.",
+              details: { finding: input.id, task: effective?.task ?? null },
             }),
           )
-        if (input.status === "confirmed" && (!input.validation || input.revision === 0))
+        if (input.status === "confirmed" && (!effective || input.revision === 0))
           return yield* Effect.fail(
             new ForkCyberDiagnostics.Failure({
               category: "evidence",
@@ -84,11 +481,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               target_started: false,
               effects: "not_started",
               recovery:
-                "Create a candidate, complete its validation task, and reference the resulting evidence before confirming.",
-              details: { finding: input.id, task: input.validation?.task ?? null },
+                "Create a candidate, record its validation against already recorded executions (findings.validate) or include validation, and reference the resulting evidence before confirming.",
+              details: { finding: input.id, task: effective?.task ?? null },
             }),
           )
-        if (input.status === "confirmed" && !input.validation?.impact)
+        if (input.status === "confirmed" && !effective?.impact)
           return yield* Effect.fail(
             new ForkCyberDiagnostics.Failure({
               category: "evidence",
@@ -98,7 +495,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
               effects: "not_started",
               recovery:
                 "Keep the candidate while impact is unverified. Record only impact supported by the linked outputs and healthy controls; public-resource CORS headers alone do not prove protected cross-origin access.",
-              details: { finding: input.id, task: input.validation?.task ?? null },
+              details: { finding: input.id, task: effective?.task ?? null },
             }),
           )
         const changed =
@@ -127,71 +524,82 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
             ON CONFLICT(owner, finding) DO UPDATE SET severity = excluded.severity, cwe = excluded.cwe, cvss = excluded.cvss,
               cvss_score = excluded.cvss_score, confidence = excluded.confidence, dedupe_key = excluded.dedupe_key,
               remediation = excluded.remediation, references_json = excluded.references_json`
-        if (input.status === "confirmed" && input.validation) {
-          const task = yield* sql<{
-            key: string
-            session: string
-            agent: string
-          }>`SELECT key, session, agent FROM cyber_task WHERE owner = ${owner} AND key = ${input.validation.task}
-            AND phase = 'cyber-validate' AND status = 'completed' AND outcome = 'supported' AND asset = ${input.validation.asset}`
-          if (!task.length)
-            return yield* Effect.fail(
-              new ForkCyberDiagnostics.Failure({
-                category: "evidence",
+        let recorded:
+          | (ResolvedValidation & {
+              readonly details: ForkCyberFindings.StoredValidation | ForkCyberFindings.Validation
+              readonly validation: ForkCyberFindings.Validation
+            })
+          | undefined
+        if (input.status === "candidate" && requested) {
+          const resolved = yield* resolveValidation({
+            owner,
+            finding: input.id,
+            status: "candidate",
+            revision: input.revision,
+            validatedRevision: input.revision + 1,
+            evidence: input.evidence,
+            validation: requested,
+            operation: "findings.write",
+          })
+          recorded = { ...resolved, validation: requested }
+        } else if (input.status === "confirmed" && effective) {
+          if (requested !== undefined) {
+            const resolved = yield* resolveValidation({
+              owner,
+              finding: input.id,
+              status: "confirmed",
+              revision: input.revision,
+              validatedRevision: input.revision,
+              evidence: input.evidence,
+              validation: requested,
+              operation: "findings.confirm",
+            })
+            recorded = { ...resolved, validation: requested }
+          } else if (Option.isSome(stored)) {
+            const saved = stored.value
+            if (saved.record) {
+              const resolved = yield* verifyStoredValidation({
+                owner,
+                finding: input.id,
+                revision: input.revision,
+                evidence: input.evidence,
+                stored: saved,
+              })
+              recorded = { ...resolved, validation: ForkCyberFindings.stripRecord(saved) }
+            } else if (effective.task !== undefined) {
+              const resolved = yield* resolveValidation({
+                owner,
+                finding: input.id,
+                status: "confirmed",
+                revision: input.revision,
+                validatedRevision: input.revision,
+                evidence: input.evidence,
+                validation: effective,
                 operation: "findings.confirm",
-                message: "Confirmation requires a completed, supported validation task for this asset",
-                target_started: false,
-                effects: "not_started",
-                recovery:
-                  "Read the named cyber_tasks task and its asset, phase and outcome. Retain the candidate until validation supports its hypothesis.",
-                details: {
-                  task: input.validation.task,
-                  asset: input.validation.asset,
-                  expected_phase: "cyber-validate",
-                },
-              }),
-            )
-          const eligible = yield* dependencies.coordination.validationEvidence(owner, input.validation.task)
-          for (const id of new Set(input.evidence)) {
-            if (!eligible.some((artifact) => artifact.id === id)) {
-              const actual = yield* sql<{
-                agent: string
-                session: string
-                task: string | null
-              }>`SELECT e.agent, e.session, t.task FROM artifact a
-                JOIN execution e ON e.owner = a.owner AND e.id = a.execution
-                LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
-                WHERE a.owner = ${owner} AND a.id = ${id}`
+              })
+              recorded = { ...resolved, details: saved, validation: effective }
+            } else {
               return yield* Effect.fail(
-                new ForkCyberDiagnostics.Failure({
-                  category: "evidence",
-                  operation: "findings.confirm",
-                  message: "Confirmation evidence does not match the validation task's authorized session and executor",
-                  target_started: false,
-                  effects: "not_started",
-                  recovery:
-                    "Use this task's accepted completed outputs from its recorded executor. Keep the candidate if provenance differs; do not relabel evidence or repeat target requests to repair provenance.",
-                  details: {
-                    task: input.validation.task,
-                    artifact: id,
-                    expected_agent: task[0]!.agent,
-                    registered_agent: actual[0]?.agent ?? null,
-                    expected_session: task[0]!.session,
-                    registered_session: actual[0]?.session ?? null,
-                    registered_task: actual[0]?.task ?? null,
-                    confirmation_evidence: eligible.map((artifact) => artifact.id),
-                  },
-                }),
+                validationFailure(
+                  "findings.confirm",
+                  "Confirmation requires a recorded validation for this candidate",
+                  "Record validation with findings.validate or include validation when confirming, then retry.",
+                  { finding: input.id, revision: input.revision },
+                ),
               )
             }
           }
-          yield* dependencies.assertConfirmable(owner, {
-            finding: input.id,
-            revision: input.revision,
-            validation: input.validation,
-            evidence: input.evidence,
-          })
-          yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.id}, ${JSON.stringify(input.validation)})`
+        }
+        if (recorded) {
+          if (input.status === "confirmed")
+            yield* dependencies.assertConfirmable(owner, {
+              finding: input.id,
+              revision: input.revision,
+              validation: recorded.validation,
+              evidence: input.evidence,
+              validationSession: recorded.session,
+            })
+          yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.id}, ${JSON.stringify(recorded.details)})`
         }
         for (const id of new Set(input.evidence)) {
           const inserted =
@@ -206,12 +614,75 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
                 effects: "not_started",
                 recovery:
                   "Read evidence and reference this engagement's recorded artifacts. Confirmation requires accepted completed validation outputs.",
-                details: { finding: input.id, artifact: id, task: input.validation?.task ?? null },
+                details: { finding: input.id, artifact: id, task: effective?.task ?? null },
               }),
             )
         }
       }),
     )
+
+  const validate = Effect.fn("ForkCyberStoreFindings.validate")(function* (
+    owner: string,
+    input: { finding: string; revision: number; validation: ForkCyberFindings.Validation },
+  ) {
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const rows = yield* sql<{ status: string; revision: number }>`SELECT status, revision FROM finding
+          WHERE owner = ${owner} AND id = ${input.finding}`
+        if (!rows[0])
+          return yield* Effect.fail(
+            validationFailure(
+              "findings.validate",
+              "Finding not found in this engagement",
+              "Read findings and record validation for a candidate from this engagement.",
+              { finding: input.finding, revision: input.revision },
+            ),
+          )
+        if (rows[0].revision !== input.revision)
+          return yield* Effect.fail(
+            new ForkCyberDiagnostics.Failure({
+              category: "revision",
+              operation: "findings.validate",
+              message: "Finding revision is stale",
+              target_started: false,
+              effects: "not_started",
+              recovery: "Read findings and record validation against the current candidate revision.",
+              details: { finding: input.finding, revision: input.revision, current_revision: rows[0].revision },
+            }),
+          )
+        if (rows[0].status !== "candidate")
+          return yield* Effect.fail(
+            validationFailure(
+              "findings.validate",
+              "Validation can only be recorded for a candidate finding",
+              "Record validation while the finding is a candidate; confirmed and discarded findings are not revalidated here.",
+              { finding: input.finding, status: rows[0].status },
+            ),
+          )
+        const evidence = (
+          yield* sql<{ artifact: string }>`SELECT artifact FROM finding_evidence
+            WHERE owner = ${owner} AND finding = ${input.finding} ORDER BY artifact`
+        ).map((row) => row.artifact)
+        const validation = ForkCyberFindings.stripRecord(
+          input.validation as ForkCyberFindings.StoredValidation,
+        )
+        const resolved = yield* resolveValidation({
+          owner,
+          finding: input.finding,
+          status: "candidate",
+          revision: input.revision,
+          validatedRevision: input.revision,
+          evidence,
+          validation,
+          operation: "findings.validate",
+        })
+        yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.finding}, ${JSON.stringify(resolved.details)})
+          ON CONFLICT(owner, finding) DO UPDATE SET details = excluded.details`
+        return { finding: input.finding, revision: input.revision, validation: resolved.details }
+      }),
+    )
+  })
+
   const findings = (owner: string, offset = 0) =>
     sql`SELECT f.*, m.severity, m.cwe, m.cvss, m.cvss_score, m.confidence, m.dedupe_key, m.remediation, m.references_json,
     (SELECT details FROM finding_validation WHERE owner = f.owner AND finding = f.id) AS validation, (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence,
@@ -256,7 +727,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     }>`SELECT f.id, f.revision, v.details AS validation,
       (SELECT COALESCE(json_group_array(artifact), '[]') FROM finding_evidence
         WHERE owner = f.owner AND finding = f.id) AS evidence,
-      t.session AS validation_session
+      COALESCE(t.session, json_extract(v.details, '$.record.author.session')) AS validation_session
       FROM finding f
       LEFT JOIN finding_validation v ON v.owner = f.owner AND v.finding = f.id
       LEFT JOIN cyber_task t ON t.owner = f.owner AND t.key = json_extract(v.details, '$.task')
@@ -278,12 +749,15 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     }
     const missing: Array<{ finding: string; revision: number; reason: string }> = []
     for (const finding of confirmed) {
-      const validation =
+      const storedValidation =
         finding.validation === null
-          ? null
-          : Option.getOrNull(
-              Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))(finding.validation),
+          ? Option.none<ForkCyberFindings.StoredValidation>()
+          : Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.StoredValidation))(
+              finding.validation,
             )
+      const validation = Option.isSome(storedValidation)
+        ? ForkCyberFindings.stripRecord(storedValidation.value)
+        : null
       const evidence = Option.getOrElse(
         Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))(finding.evidence),
         () => [] as Array<string>,
@@ -487,5 +961,5 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence
       FROM finding f WHERE f.owner = ${owner} AND f.id = ${id}`
 
-  return { finding, findings, findingsPage, report, recordRetest, retests, findingRecord }
+  return { finding, validate, findings, findingsPage, report, recordRetest, retests, findingRecord }
 }

@@ -489,3 +489,204 @@ test("schema 4 confirmation migrates to a candidate without losing evidence", as
     ),
   )
 })
+
+test("internal validation binds authorship, revision, result and execution references without cyber_tasks", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const primary = { owner: "owner", session: "owner", agent: "build" }
+        const validationFor = (executions: readonly string[], result: "supported" | "refuted" | "inconclusive" | "observed" = "supported") => ({
+          executions,
+          result,
+          asset: "fixture",
+          method: "dynamic" as const,
+          identity: "second fixture identity",
+          expected: "Access denied",
+          observed: "Protected fixture object returned",
+          impact: "The second identity reads another identity's synthetic object",
+          controls: "The healthy control denied access",
+          reproduction: "Repeat the recorded request as the second identity",
+          remediation: "Check object ownership",
+        })
+        const candidate = (id: string, evidence: readonly string[]) => ({
+          id,
+          revision: 0,
+          title: `Fixture ${id}`,
+          status: "candidate" as const,
+          rationale: "Record validation against completed executions",
+          evidence,
+        })
+        const failure = <A, E>(effect: Effect.Effect<A, E>) =>
+          Effect.map(Effect.flip(effect), (error) => String(error instanceof Error ? error.message : error))
+
+        yield* store.start({ ...primary, id: "validation-run", tool: "http_request", input: {} })
+        const output = (yield* store.finish("owner", "validation-run", "completed", { status: 200 }))[0]!.id
+        yield* store.finding("owner", candidate("internal", [output]))
+
+        const validation = validationFor(["validation-run"])
+        const validated = yield* store.validateFinding("owner", { finding: "internal", revision: 1, validation })
+        expect(validated.validation).toMatchObject({
+          ...validation,
+          record: {
+            author: { session: "owner", agent: "build" },
+            revision: 1,
+            result: "supported",
+            executions: ["validation-run"],
+            evidence: [output],
+          },
+        })
+        expect(yield* store.coordination.list("owner")).toEqual([])
+        expect(
+          yield* failure(
+            store.advice.review(
+              "owner",
+              { session: "owner", agent: "cyber-critic" },
+              {
+                finding: "internal",
+                revision: 1,
+                validation,
+                evidence: [output],
+                verdict: "support",
+                reasons: "Self review must fail",
+                control: "Healthy control",
+              },
+            ),
+          ),
+        ).toContain("not independent")
+        yield* store.advice.review(
+          "owner",
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "internal",
+            revision: 1,
+            validation,
+            evidence: [output],
+            verdict: "support",
+            reasons: "Reproduced the fixture read and checked the control",
+            control: "The healthy control denied access",
+          },
+        )
+        yield* store.finding("owner", {
+          ...candidate("internal", [output]),
+          revision: 1,
+          status: "confirmed",
+          rationale: "Confirmed from recorded internal validation",
+        })
+        const confirmed = (yield* store.findings("owner")).find((finding) => finding.id === "internal")!
+        expect(confirmed).toMatchObject({ status: "confirmed", revision: 2 })
+        expect(JSON.parse(String(confirmed.validation))).toMatchObject({
+          ...validation,
+          record: { author: { session: "owner", agent: "build" }, revision: 1, result: "supported" },
+        })
+        expect(yield* store.report("owner")).toMatchObject({
+          reviews: { confirmed: 1, independently_supported: 1, missing_count: 0 },
+          tasks: [],
+          validation_coverage: { total_tasks: 0 },
+        })
+        expect((yield* store.exportArchive("owner")).finding_validation).toHaveLength(1)
+
+        // A validation included when creating a candidate is stored against the new candidate revision.
+        yield* store.start({ ...primary, id: "second-run", tool: "http_request", input: {} })
+        const second = (yield* store.finish("owner", "second-run", "completed", { status: 201 }))[0]!.id
+        yield* store.finding("owner", {
+          ...candidate("inline", [second]),
+          validation: validationFor(["second-run"]),
+        })
+        expect(JSON.parse(String((yield* store.findings("owner")).find((finding) => finding.id === "inline")!.validation))).toMatchObject({
+          record: { author: { session: "owner", agent: "build" }, revision: 1, result: "supported", executions: ["second-run"] },
+        })
+
+        // Foreign references, incomplete evidence, unauthorized authors, stale revisions and changed evidence are refused.
+        yield* store.start({ owner: "other", session: "other", agent: "build", id: "other-run", tool: "read", input: {} })
+        const foreign = (yield* store.finish("other", "other-run", "completed", { note: "foreign" }))[0]!.id
+        expect(
+          yield* failure(store.finding("owner", candidate("foreign-evidence", [foreign]))),
+        ).toContain("Evidence is missing")
+        expect(
+          yield* failure(
+            store.validateFinding("owner", {
+              finding: "inline",
+              revision: 1,
+              validation: validationFor(["second-run", "other-run"]),
+            }),
+          ),
+        ).toContain("missing or belongs to another engagement")
+        expect(
+          yield* failure(
+            store.validateFinding("owner", {
+              finding: "inline",
+              revision: 2,
+              validation: validationFor(["second-run"]),
+            }),
+          ),
+        ).toContain("stale")
+
+        yield* store.finding("owner", candidate("incomplete", []))
+        expect(
+          yield* failure(store.validateFinding("owner", { finding: "incomplete", revision: 1, validation: validationFor([]) })),
+        ).toContain("completed output evidence")
+        yield* store.start({ ...primary, id: "failed-run", tool: "http_request", input: {} })
+        yield* store.finish("owner", "failed-run", "error", { message: "fixture failure" })
+        expect(
+          yield* failure(
+            store.validateFinding("owner", { finding: "incomplete", revision: 1, validation: validationFor(["failed-run"]) }),
+          ),
+        ).toContain("completed output evidence")
+
+        yield* store.start({ ...primary, id: "bad-author", session: "child", agent: "build", tool: "read", input: {} })
+        const bad = (yield* store.finish("owner", "bad-author", "completed", { note: "unauthorized" }))[0]!.id
+        yield* store.finding("owner", candidate("unauthorized", [bad]))
+        expect(
+          yield* failure(store.validateFinding("owner", { finding: "unauthorized", revision: 1, validation: validationFor(["bad-author"]) })),
+        ).toContain("not authorized for validation")
+
+        yield* store.finding("owner", candidate("refuted", [output]))
+        yield* store.validateFinding("owner", {
+          finding: "refuted",
+          revision: 1,
+          validation: validationFor(["validation-run"], "refuted"),
+        })
+        yield* store.advice.review(
+          "owner",
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "refuted",
+            revision: 1,
+            validation: validationFor(["validation-run"], "refuted"),
+            evidence: [output],
+            verdict: "support",
+            reasons: "Reviewed refuted result",
+            control: "Healthy control",
+          },
+        )
+        expect(
+          yield* failure(
+            store.finding("owner", {
+              ...candidate("refuted", [output]),
+              revision: 1,
+              status: "confirmed",
+              rationale: "A refuted result cannot confirm",
+            }),
+          ),
+        ).toContain("supported validation result")
+
+        yield* store.finding("owner", candidate("changed", [output]))
+        yield* store.validateFinding("owner", { finding: "changed", revision: 1, validation: validationFor(["validation-run"]) })
+        yield* store.finding("owner", { ...candidate("changed", [second]), revision: 1 })
+        expect(
+          yield* failure(
+            store.finding("owner", {
+              ...candidate("changed", [second]),
+              revision: 2,
+              status: "confirmed",
+              rationale: "Old validation was invalidated by the changed evidence",
+            }),
+          ),
+        ).toContain("Confirmation requires a prior candidate and an explicit validation record")
+      }),
+    ),
+  )
+}, 25000)
+
