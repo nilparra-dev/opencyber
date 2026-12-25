@@ -13,7 +13,7 @@ await mkdir(path.join(root, "tmp"), { recursive: true })
 const project = path.join(root, "project")
 await mkdir(project, { recursive: true })
 const model = "fixture/fixture"
-const steps = ["engagement", "http_request", "findings"]
+const steps = ["engagement", "request", "findings"]
 let step = 0
 const Output = Schema.Struct({ id: Schema.String })
 const Finding = Schema.Struct({ status: Schema.String, revision: Schema.Number })
@@ -82,7 +82,7 @@ await Effect.runPromise(
           }
           if (
             index >= 2 &&
-            !archive.query("SELECT id FROM execution WHERE tool = 'http_request' AND status = 'completed'").get()
+            !archive.query("SELECT id FROM execution WHERE tool = 'request' AND status = 'completed'").get()
           )
             throw new Error(`HTTP execution did not complete: ${JSON.stringify(body.messages.at(-1))}`)
           const output =
@@ -90,7 +90,7 @@ await Effect.runPromise(
               ? Schema.decodeUnknownSync(Output)(
                   archive
                     .query(
-                      "SELECT a.id FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'http_request' AND e.status = 'completed' ORDER BY e.started_at DESC, a.id DESC LIMIT 1",
+                      "SELECT a.id FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'request' AND e.status = 'completed' ORDER BY e.started_at DESC, a.id DESC LIMIT 1",
                     )
                     .get(),
                 )
@@ -211,7 +211,7 @@ await Effect.runPromise(
         readonly: true,
       })
       const execution = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }))(
-        archive.query("SELECT status FROM execution WHERE tool = 'http_request' ORDER BY started_at DESC LIMIT 1").get(),
+        archive.query("SELECT status FROM execution WHERE tool = 'request' ORDER BY started_at DESC LIMIT 1").get(),
       )
       const finding = Schema.decodeUnknownSync(Finding)(
         archive.query("SELECT status, revision FROM finding WHERE id = 'reachable-service'").get(),

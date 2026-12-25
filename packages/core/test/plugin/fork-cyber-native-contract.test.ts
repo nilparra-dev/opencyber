@@ -86,7 +86,7 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 11,
+  version: 12,
   tools: [
     "capabilities",
     "cyber_proxy",
@@ -94,14 +94,14 @@ const contract = {
     "engagement",
     "evidence",
     "findings",
-    "http_compare",
-    "http_replay",
-    "http_request",
-    "http_sequence",
+    "compare",
+    "replay",
+    "request",
+    "sequence",
     "notes",
   ],
   risks: {
-    http_sequence: "R1",
+    sequence: "R1",
     cyber_proxy: {
       start: "R1",
       status: "R0",
@@ -119,9 +119,9 @@ const contract = {
     engagement: "R0",
     evidence: "R0",
     findings: "R0",
-    http_compare: "R0",
-    http_replay: "R1",
-    http_request: "R1",
+    compare: "R0",
+    replay: "R1",
+    request: "R1",
     notes: "R0",
   } as const,
 } as const
@@ -133,7 +133,7 @@ const readNative = [
   "engagement",
   "evidence",
   "findings",
-  "http_compare",
+  "compare",
   "notes",
 ].sort()
 
@@ -153,7 +153,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(11)
+      expect(contract.version).toBe(12)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -233,7 +233,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       }
       expect(risks).not.toContain("R3")
 
-      expect(ForkToolInputRepair.normalize("http_sequence", {})).toEqual({})
+      expect(ForkToolInputRepair.normalize("sequence", {})).toEqual({})
       expect(ForkToolInputRepair.normalize("findings", {})).toEqual({})
       expect(JSON.parse(yield* call(env.root.id, "notes", { before: "2" })).items).toEqual([])
       const rejected = yield* call(env.root.id, "notes", { before: "not-a-number" }).pipe(Effect.flip)
@@ -325,7 +325,7 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
         owner: env.root.id,
         session: env.root.id,
         agent: "build",
-        tool: "http_request",
+        tool: "request",
         input: {},
       })
       const output = (yield* store.finish(env.root.id, "resume-run", "completed", { status: 200 }))[0]!.id

@@ -430,7 +430,7 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
     up: ForkCyberInteract.migrate(sql, 18),
   },
   {
-    // Sealed web identity state for http_sequence. The binding includes the origin, so a copied row does not open.
+    // Sealed web identity state for sequence. The binding includes the origin, so a copied row does not open.
     version: 19,
     up: ForkCyberStoreWebSession.migrate(sql, 19),
   },

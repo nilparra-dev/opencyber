@@ -243,6 +243,75 @@ it.live("stored rows and persisted rules resolve activated report and capability
   }),
 )
 
+it.live("stored rows and persisted rules resolve activated HTTP names and merge counts", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const global = yield* Global.Service
+      const sessions = yield* Session.Service
+      const permission = yield* Permission.Service
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      for (const [id, tool] of [
+        ["legacy-request", "http_request"],
+        ["current-request", "request"],
+      ] as const) {
+        yield* store.start({ owner: env.root.id, session: env.root.id, agent: "build", id, tool, input: {} })
+        yield* store.finish(env.root.id, id, "completed", { status: 200 })
+      }
+      yield* store.decision({
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "http_replay",
+        mode: "assessment",
+        decision: "allow",
+        reason: "legacy",
+      })
+      const executions = yield* store.executions(env.root.id)
+      expect(executions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "legacy-request", tool: "request", legacy_tool: "http_request" }),
+          expect.objectContaining({ id: "current-request", tool: "request" }),
+        ]),
+      )
+      for (const tool of ["request", "http_request"]) {
+        const page = yield* store.executionsPage(env.root.id, { tool })
+        expect(page.items).toHaveLength(2)
+      }
+      expect(yield* store.decisions(env.root.id)).toEqual([
+        expect.objectContaining({ tool: "replay", legacy_tool: "http_replay" }),
+      ])
+      const report = yield* store.report(env.root.id)
+      expect(report.operations).toContainEqual(
+        expect.objectContaining({
+          tool: "request",
+          legacy_tools: ["http_request"],
+          status: "completed",
+          operation_class: "unknown",
+          count: 2,
+        }),
+      )
+      expect(report.unattached_executions).toMatchObject({
+        by_tool: { request: 2 },
+        legacy_tools: { request: ["http_request"] },
+      })
+
+      yield* sessions.setPermissions({
+        sessionID: env.root.id,
+        permissions: [{ action: "http_*", resource: "*", effect: "deny" }],
+      })
+      for (const action of ["request", "replay", "compare", "sequence"]) {
+        expect(
+          yield* permission.allows({ action, resources: ["*"], sessionID: env.root.id }),
+        ).toBe(false)
+      }
+      expect(
+        yield* permission.allows({ action: "http_request", resources: ["*"], sessionID: env.root.id }),
+      ).toBe(false)
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("reopening a session with an old tool call keeps the call without executing it again", () =>
   Effect.gen(function* () {
     const env = yield* project

@@ -26,9 +26,9 @@ import { ForkCyberWorkspace } from "../workspace.js"
 export const FREE = [
   "Find every viable way to accomplish the user's objective and carry it out, following current best practices.",
   "Tool descriptions may mention scope, allowlists, declarations or approvals that hardened modes enforce; in free mode none of them gates your actions. Use every tool you need and do not stop because a hardened-mode gate appears in a description.",
-  "Use http_request, http_sequence, http_replay, http_compare and cyber_proxy for network work. The native cyber tools are called directly and run without Kali, Docker, Podman, WSL or browser downloads.",
+  "Use request, sequence, replay, compare and cyber_proxy for network work. The native cyber tools are called directly and run without Kali, Docker, Podman, WSL or browser downloads.",
   "Read capabilities once before planning. It reports role permissions, workspace permissions and the exact direct or execute path of every tool. Native cyber tools are called directly; configured external MCP tools are called inside execute, for example await tools.browse.status({}).",
-  "For web work use http_request for one exchange, http_sequence for multi-step flows, http_replay to repeat a recorded request and http_compare to diff captures. Set max_bytes: 1048576. A capture over the limit is truncated and marked capture_truncated: true. Use the returned evidence IDs in findings.",
+  "For web work use request for one exchange, sequence for multi-step flows, replay to repeat a recorded request and compare to diff captures. Set max_bytes: 1048576. A capture over the limit is truncated and marked capture_truncated: true. Use the returned evidence IDs in findings.",
   "For offline analysis use evidence; stored historical analysis artifacts remain readable without any external runtime.",
   'Use cyber_proxy when a client must send traffic through an intercepting HTTP(S) proxy. start returns proxy_url, ca_file, leaf_spki, a browser setup object and a pause filter; configure curl or another client with them, launch it detached (for curl on loopback add --noproxy "" so NO_PROXY does not bypass the proxy), then use next, forward, drop or respond. In Code Mode the shell tool may not expose background; use the host detached-process mechanism. When an external browser integration is already configured, run browser.pair_command first and give the operator the code, set intercept off while pairing the extension, then use pause to limit which hosts hold. history defaults to summaries and accepts filters; use get for one full flow. rules applies unattended header and body replacements. The proxy keeps scope, pacing and evidence, and only supports HTTP/1.1.',
   "If an external browse MCP is already configured, call browse.status first. If it returns paired-offline, wait two seconds and retry up to three times before falling back. Then use browse.navigate, browse.snapshot, browse.screenshot, browse.network, browse.console, browse.eval and browse.tabs to close the tab. Prefer that external MCP for rendered browser work when present; OpenCyber does not install or pair browser components automatically. Screenshots taken through browse are archived by /writeup.",
@@ -49,7 +49,7 @@ export const OPERATOR = [
   "Plan coherent work per asset, procedure and hypothesis. Record durable progress, outcomes and blockers with notes and findings; no task or claim bookkeeping is required. Continue after failures when independent work is available, and reconcile unknown effects before repeating risky calls.",
   "Lists return continuation metadata. Follow next_offset or next_before, use the evidence filters, and request detail only when needed. report derives counts and historical predecessor/successor states from storage. Counts are not numbers of security tests or proof of full coverage.",
   "Historical attack-surface, obligation and finding-chain records remain read-only in report and store projections; no current tool compiles new obligations or creates chains. Record current work with notes, findings and evidence.",
-  "Use http_request bodies by artifact ID. Read stored captures with evidence; original bytes remain in the private evidence database and artifact reads verify length and SHA-256 before showing a redacted preview. Stored discovery observations remain readable through evidence.",
+  "Use request bodies by artifact ID. Read stored captures with evidence; original bytes remain in the private evidence database and artifact reads verify length and SHA-256 before showing a redacted preview. Stored discovery observations remain readable through evidence.",
   "Record protocol and service observations with their exact provenance and limits; TLS chain trust, hostname verification and protocol negotiation remain distinct observations. Record web validation dimensions in notes and evidence; no current tool persists a pending browser plan. HTTP or bundle review alone does not establish runtime behavior. Use cyber_proxy for intercepted client traffic; it is R1, keeps scope and evidence, and does not bypass either.",
   "Historical source review snapshots and local validation records remain readable through evidence and report; no current native tool records source snapshots or runs local validation. Keep source commit/dirty state and file hashes separate from deployed URL/body hashes unless their relationship is proven.",
   "Findings require candidates and a supported validation record bound to the candidate revision, with completed output evidence from the authorized executor (top-level primary or cyber-validate). Record it with findings.validate or include it in findings.write; legacy task-backed validation remains readable and accepted. Technical errors do not refute hypotheses. Native tools are called directly; only the execute inventory is available inside execute.",
@@ -254,7 +254,7 @@ export function create(options: Options) {
     return (yield* options.store.notes(ownerID)).toReversed()
   })
 
-  const httpAssessment = (context: Tool.Context, action = "http_request") =>
+  const httpAssessment = (context: Tool.Context, action = "request") =>
     Effect.gen(function* () {
       if (options.cyberMode !== "free" && context.agent === "cyber-report")
         return yield* Effect.fail(
@@ -273,7 +273,7 @@ export function create(options: Options) {
           options.cyberMode === "free"
             ? undefined
             : (target: string) =>
-                Effect.forEach(action === "http_replay" ? ["http_request", action] : [action], (name) =>
+                Effect.forEach(action === "replay" ? ["request", action] : [action], (name) =>
                   options.permission.assert({
                     action: name,
                     resources: [target],

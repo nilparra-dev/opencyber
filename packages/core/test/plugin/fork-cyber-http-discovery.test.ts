@@ -134,7 +134,7 @@ test("requests are admitted at least one interval apart, one at a time", async (
         profile: "basic",
         limit: 3,
       })
-      const executions = (yield* store.executions("owner")).filter((execution) => execution.tool === "http_request")
+      const executions = (yield* store.executions("owner")).filter((execution) => execution.tool === "request")
       // Pacing is enforced at admission. Dispatch follows admission by a variable delay, so the server's arrival
       // times are not compared here.
       const admitted = (yield* Effect.forEach(executions, (execution) =>

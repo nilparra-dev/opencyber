@@ -31,7 +31,7 @@ it.live("validation requires a hypothesis, and hypothesis outcomes need evidence
     expect(yield* store.coordination.list("owner")).toEqual([])
     yield* store.coordination.run(validator, { ...task, phase: "cyber-validate" })
     yield* store.coordination.run(validator, { action: "claim", key: "shared", revision: 1 })
-    yield* store.start({ ...validator, id: "control", tool: "http_request", input: {} })
+    yield* store.start({ ...validator, id: "control", tool: "request", input: {} })
     const output = yield* store.finish("owner", "control", "completed", { status: 403 })
     yield* store.coordination.run(validator, {
       action: "complete",

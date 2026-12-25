@@ -166,7 +166,7 @@ it.live("capabilities reports only web session storage availability and a block 
   }),
 )
 
-it.live("http_sequence keeps sealed web session state isolated per audit without credential tools", () =>
+it.live("sequence keeps sealed web session state isolated per audit without credential tools", () =>
   Effect.gen(function* () {
     const env = yield* project
     const sessions = yield* Session.Service
@@ -204,7 +204,7 @@ it.live("http_sequence keeps sealed web session state isolated per audit without
       const plugins = yield* Plugin.Service
       yield* plugins.awaitActivation
       const sequence = (sessionID: Session.ID, steps: Array<Record<string, unknown>>) =>
-        call(sessionID, "http_sequence", { action: "run", label: "alice", origin, steps }, "build")
+        call(sessionID, "sequence", { action: "run", label: "alice", origin, steps }, "build")
       yield* call(env.root.id, "engagement", { manifest: scoped })
       yield* call(other.id, "engagement", { manifest: scoped })
 
@@ -662,7 +662,7 @@ it.live("findings.review records independent reviews through findings with a sep
         owner: env.root.id,
         session: env.root.id,
         agent: "build",
-        tool: "http_request",
+        tool: "request",
         input: {},
       })
       const output = (yield* store.finish(env.root.id, "review-tool-run", "completed", { status: 200 }))[0]!.id
@@ -819,7 +819,7 @@ it.live("findings.validate records a validation record on a candidate and confir
         owner: env.root.id,
         session: env.root.id,
         agent: "build",
-        tool: "http_request",
+        tool: "request",
         input: {},
       })
       const output = (yield* store.finish(env.root.id, "validate-run", "completed", { ok: true }))[0]!.id
@@ -1289,17 +1289,17 @@ it.live("the eleven native tools work in a clean install without Kali, Docker, P
       yield* call(env.root.id, "engagement", { manifest: scoped })
       yield* call(env.root.id, "notes", { append: "clean install observation" })
       expect(yield* call(env.root.id, "notes", {})).toContain("clean install observation")
-      const first = records(yield* call(env.root.id, "http_request", { url: server.url.href }))[0]!
+      const first = records(yield* call(env.root.id, "request", { url: server.url.href }))[0]!
       expect(first.status).toBe(200)
-      const sequence = yield* call(env.root.id, "http_sequence", {
+      const sequence = yield* call(env.root.id, "sequence", {
         action: "run",
         label: "clean-install",
         origin,
         steps: [{ name: "read", url: "/sequence" }],
       })
       expect(JSON.parse(sequence)).toMatchObject({ verdict: "passed" })
-      const replay = records(yield* call(env.root.id, "http_replay", { source: first.evidence }))[0]!
-      expect(yield* call(env.root.id, "http_compare", { left: first.evidence, right: replay.evidence })).toContain(
+      const replay = records(yield* call(env.root.id, "replay", { source: first.evidence }))[0]!
+      expect(yield* call(env.root.id, "compare", { left: first.evidence, right: replay.evidence })).toContain(
         '"same_body":true',
       )
       expect(yield* call(env.root.id, "evidence", { artifact: first.evidence })).toContain("opencyber-http-v1")
@@ -1326,10 +1326,10 @@ it.live("the eleven native tools work in a clean install without Kali, Docker, P
         "findings",
         "report",
         "capabilities",
-        "http_request",
-        "http_replay",
-        "http_compare",
-        "http_sequence",
+        "request",
+        "replay",
+        "compare",
+        "sequence",
         "cyber_proxy",
       ])
         expect(names).toContain(name)
@@ -1549,7 +1549,7 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
             agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
           }),
         )
-        for (const tool of ["shell", "http_sequence", "cyber_proxy", "http_replay", "webfetch", "subagent"]) {
+        for (const tool of ["shell", "sequence", "cyber_proxy", "replay", "webfetch", "subagent"]) {
           expect(String(yield* call(env.child.id, tool, {}, role).pipe(Effect.flip))).toContain(
             `Role ${role} cannot execute ${tool}`,
           )
@@ -1592,7 +1592,7 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
       for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
         expect(
           Exit.isFailure(
-            yield* call(env.child.id, "http_request", { url: server.url.href, method }, "cyber-recon").pipe(
+            yield* call(env.child.id, "request", { url: server.url.href, method }, "cyber-recon").pipe(
               Effect.exit,
             ),
           ),
@@ -1602,7 +1602,7 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
         Exit.isFailure(
           yield* call(
             env.child.id,
-            "http_request",
+            "request",
             { url: server.url.href, method: "OPTIONS", body: "mutation" },
             "cyber-recon",
           ).pipe(Effect.exit),
@@ -1610,17 +1610,17 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
       ).toBe(true)
       expect(
         Exit.isFailure(
-          yield* call(env.child.id, "http_request", { url: server.url.href }, "cyber-report").pipe(Effect.exit),
+          yield* call(env.child.id, "request", { url: server.url.href }, "cyber-report").pipe(Effect.exit),
         ),
       ).toBe(true)
       expect(requests).toEqual([])
       for (const method of ["GET", "HEAD", "OPTIONS"]) {
-        expect(yield* call(env.child.id, "http_request", { url: server.url.href, method }, "cyber-recon")).toContain(
+        expect(yield* call(env.child.id, "request", { url: server.url.href, method }, "cyber-recon")).toContain(
           '"status":200',
         )
       }
       expect(requests).toEqual(["GET", "HEAD", "OPTIONS"])
-      expect(yield* call(env.root.id, "evidence", {})).toContain('"tool":"http_request"')
+      expect(yield* call(env.root.id, "evidence", {})).toContain('"tool":"request"')
       expect(
         Exit.isFailure(
           yield* call(
@@ -1936,7 +1936,7 @@ it.live("registered HTTP request and replay schemas omit large grammar bounds", 
       yield* plugins.awaitActivation
       const tools = yield* Tool.Service
       const snapshot = yield* tools.snapshot()
-      ;["http_request", "http_replay"].forEach((name) => {
+      ;["request", "replay"].forEach((name) => {
         const tool = snapshot.definitions.find((tool) => tool.name === name)
         expect(tool).toBeDefined()
         const schema = JSON.stringify(tool?.inputSchema)
@@ -1969,7 +1969,7 @@ it.live("registers HTTP tools with inherited scope, replay, comparison and read-
       Schema.fromJsonString(Schema.Array(Schema.Struct({ evidence: Schema.String, status: Schema.Number }))),
     )
     yield* Effect.gen(function* () {
-      expect(Exit.isFailure(yield* call(env.root.id, "http_request", { url: server.url.href }).pipe(Effect.exit))).toBe(
+      expect(Exit.isFailure(yield* call(env.root.id, "request", { url: server.url.href }).pipe(Effect.exit))).toBe(
         true,
       )
       yield* call(env.root.id, "engagement", {
@@ -1980,10 +1980,10 @@ it.live("registers HTTP tools with inherited scope, replay, comparison and read-
         },
       })
       const first = records(
-        yield* call(env.child.id, "http_request", { url: server.url.href, headers: { Authorization: "Bearer alice" } }),
+        yield* call(env.child.id, "request", { url: server.url.href, headers: { Authorization: "Bearer alice" } }),
       )[0]!
       const second = records(
-        yield* call(env.child.id, "http_replay", {
+        yield* call(env.child.id, "replay", {
           source: first.evidence,
           changes: { headers: { Authorization: "Bearer bob" } },
         }),
@@ -1992,32 +1992,32 @@ it.live("registers HTTP tools with inherited scope, replay, comparison and read-
       expect(requests).toEqual(["Bearer alice", "Bearer bob"])
       expect(
         Exit.isFailure(
-          yield* call(env.root.id, "http_request", { url: server.url.href }, "cyber-report").pipe(Effect.exit),
+          yield* call(env.root.id, "request", { url: server.url.href }, "cyber-report").pipe(Effect.exit),
         ),
       ).toBe(true)
       expect(
-        yield* call(env.child.id, "http_compare", { left: first.evidence, right: second.evidence }, "cyber-report"),
+        yield* call(env.child.id, "compare", { left: first.evidence, right: second.evidence }, "cyber-report"),
       ).toContain('"same_body":true')
       yield* context(env.child.id, "compaction")
       expect(yield* call(env.child.id, "evidence", { artifact: second.evidence })).toContain("opencyber-http-v1")
       const agents = yield* Agent.Service
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "http_request", resource: server.url.href + "*", effect: "deny" })
+          agent.permissions.push({ action: "request", resource: server.url.href + "*", effect: "deny" })
         }),
       )
       expect(
-        Exit.isFailure(yield* call(env.child.id, "http_replay", { source: first.evidence }).pipe(Effect.exit)),
+        Exit.isFailure(yield* call(env.child.id, "replay", { source: first.evidence }).pipe(Effect.exit)),
       ).toBe(true)
       expect(requests).toHaveLength(2)
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions = agent.permissions.filter((rule) => rule.action !== "http_request")
+          agent.permissions = agent.permissions.filter((rule) => rule.action !== "request")
         }),
       )
       yield* call(env.root.id, "engagement", { exclude: ["127.0.0.1"] })
       expect(
-        Exit.isFailure(yield* call(env.child.id, "http_replay", { source: first.evidence }).pipe(Effect.exit)),
+        Exit.isFailure(yield* call(env.child.id, "replay", { source: first.evidence }).pipe(Effect.exit)),
       ).toBe(true)
       expect(requests).toHaveLength(2)
     }).pipe(env.provide)

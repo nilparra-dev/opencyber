@@ -17,7 +17,7 @@ type Declaration = Risk | Readonly<Record<string, Risk>>
 // A cyber tool declares one class, or one class per action when its variants differ. Tools missing here
 // are not governed by risk; the role and mode rules still apply to them.
 const declared: Readonly<Record<string, Declaration>> = {
-  http_sequence: "R1",
+  sequence: "R1",
   cyber_proxy: {
     start: "R1",
     status: "R0",
@@ -34,9 +34,9 @@ const declared: Readonly<Record<string, Declaration>> = {
   engagement: "R0",
   evidence: "R0",
   findings: "R0",
-  http_compare: "R0",
-  http_replay: "R1",
-  http_request: "R1",
+  compare: "R0",
+  replay: "R1",
+  request: "R1",
   notes: "R0",
   report: "R0",
 }

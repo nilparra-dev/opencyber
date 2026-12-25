@@ -189,7 +189,7 @@ const seedArtifact = (store: Effect.Success<ReturnType<typeof ForkCyberStore.ope
       owner,
       session: owner,
       agent: "build",
-      tool: "http_request",
+      tool: "request",
       input: {},
     })
     const artifact = yield* store.artifact(owner, id, "input", body(text), "application/json")
@@ -546,7 +546,7 @@ test("unknown profiles, out-of-scope targets and artifact limits send no traffic
         ).pipe(Effect.flip)
         expect(String(scope)).toContain("outside the recorded scope")
         const oversized = yield* Effect.gen(function* () {
-          yield* store.start({ id: "large", owner, session: owner, agent: "build", tool: "http_request", input: {} })
+          yield* store.start({ id: "large", owner, session: owner, agent: "build", tool: "request", input: {} })
           const created = yield* store.artifact(
             owner,
             "large",
@@ -570,7 +570,7 @@ test("unknown profiles, out-of-scope targets and artifact limits send no traffic
             owner: "other",
             session: "other",
             agent: "build",
-            tool: "http_request",
+            tool: "request",
             input: {},
           })
           const created = yield* store.artifact("other", "other", "input", Buffer.from("{}"), "application/json")

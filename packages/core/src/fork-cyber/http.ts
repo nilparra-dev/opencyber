@@ -124,7 +124,7 @@ export const run = (
   options?: RunOptions,
 ) =>
   Effect.gen(function* () {
-    const tool = options?.tool ?? "http_request"
+    const tool = options?.tool ?? "request"
     let current = input
     const hops: { output: string; capture: Capture }[] = []
     for (let hop = 0; ; hop++) {
@@ -132,7 +132,7 @@ export const run = (
       const role = assessment.agent
       if (
         !assessment.manifest.unrestricted &&
-        (!ForkCyberRoles.allowed(role, "http_request") ||
+        (!ForkCyberRoles.allowed(role, "request") ||
           (ForkCyberRoles.observeOnly(role) &&
             (!["GET", "HEAD", "OPTIONS"].includes(current.method ?? "GET") || current.body !== undefined)))
       )

@@ -658,9 +658,9 @@ test("findings candidate reviews accept support, reject refute, refuse self-revi
         const file = path.join(tmp.path, "evidence.sqlite")
         const store = yield* ForkCyberStore.open(file)
         const actor = { owner, session: "owner", agent: "build" }
-        yield* store.start({ ...actor, id: "review-run", tool: "http_request", input: {} })
+        yield* store.start({ ...actor, id: "review-run", tool: "request", input: {} })
         const output = (yield* store.finish(owner, "review-run", "completed", { status: 200 }))[0]!.id
-        yield* store.start({ ...actor, id: "review-run-2", tool: "http_request", input: {} })
+        yield* store.start({ ...actor, id: "review-run-2", tool: "request", input: {} })
         const second = (yield* store.finish(owner, "review-run-2", "completed", { status: 403 }))[0]!.id
         const validation = {
           executions: ["review-run"],

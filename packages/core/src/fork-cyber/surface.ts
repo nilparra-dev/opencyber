@@ -160,7 +160,7 @@ export function network(config: ForkCyberKali.Config, assessment: Assessment, ho
       target_started: false,
       effects: "not_started",
       recovery:
-        'Use http_request for web targets, or configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network.',
+        'Use request for web targets, or configure network: "host" for free mode on WSL2, a scoped Docker network, or the per-engagement Docker network.',
     })
   ForkCyberScope.authorize(assessment.manifest, host, "tcp", port)
   if (!assessment.manifest.rules_of_engagement.network)

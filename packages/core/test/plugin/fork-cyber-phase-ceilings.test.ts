@@ -20,10 +20,10 @@ describe("phase ceilings", () => {
   test("web and network exploitation receive different surfaces", () => {
     const web = ForkCyberRoles.tools("cyber-exploit-web") ?? []
     const network = ForkCyberRoles.tools("cyber-exploit-net") ?? []
-    expect(web).toContain("http_sequence")
+    expect(web).toContain("sequence")
     expect(web).toContain("cyber_proxy")
-    expect(network).toContain("http_request")
-    expect(network).not.toContain("http_sequence")
+    expect(network).toContain("request")
+    expect(network).not.toContain("sequence")
     expect(network).not.toContain("cyber_proxy")
     expect(web.join()).not.toBe(network.join())
   })

@@ -1,6 +1,6 @@
 # HTTP assessment tools (phase 3)
 
-`http_request`, `http_replay` and `http_compare` are native tools registered by the built-in cyber plugin. They use the phase 2 evidence database. No public Protocol or Server HttpApi change is required.
+`request`, `replay` and `compare` are native tools registered by the built-in cyber plugin. They use the phase 2 evidence database. No public Protocol or Server HttpApi change is required.
 
 ## Requests and evidence
 
@@ -10,7 +10,7 @@ Record an explicit engagement first. The following examples are tool inputs, not
 { "url": "http://127.0.0.1:8080/api/items/42", "headers": { "Authorization": "Bearer account-a-token" } }
 ```
 
-`http_request` accepts `url`, `method`, `headers`, `body`, `timeout_ms`, `max_bytes` and `redirects`. Methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS. A body is UTF-8 text or `{ "base64": "AP8NCoA=" }` for exact binary bytes. GET/HEAD bodies are unsupported. Request bodies are capped at 1 MiB, with at most 64 custom headers.
+`request` accepts `url`, `method`, `headers`, `body`, `timeout_ms`, `max_bytes` and `redirects`. Methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS. A body is UTF-8 text or `{ "base64": "AP8NCoA=" }` for exact binary bytes. GET/HEAD bodies are unsupported. Request bodies are capped at 1 MiB, with at most 64 custom headers.
 
 The request and replay tool schemas describe the body limit without a large `maxLength` keyword. Million-character bounds exceed some providers' constrained grammar budgets, including DeepSeek's. Local schema validation still enforces the text and base64 length limits, and the HTTP transport enforces the 1 MiB byte limit before sending a request.
 
@@ -36,7 +36,7 @@ Up to five redirects are followed by default, with a configurable maximum of ten
 
 ## Replay and comparison
 
-`http_replay` uses an HTTP output artifact from the same engagement:
+`replay` uses an HTTP output artifact from the same engagement:
 
 ```json
 { "source": "output-artifact-id", "changes": { "headers": { "Authorization": "Bearer account-b-token" } } }
@@ -44,7 +44,7 @@ Up to five redirects are followed by default, with a configurable maximum of ten
 
 Changes replace supplied fields. `headers` replaces the entire custom header map; `{ "headers": {} }` makes an anonymous control. Omitted headers reuse the recorded values. URL changes must stay on the original origin. Replays use current scope and pacing, and create new evidence linked to their source. A replay sends real traffic and may repeat side effects.
 
-`http_compare` performs no network activity:
+`compare` performs no network activity:
 
 ```json
 { "left": "account-a-output-id", "right": "account-b-output-id" }
@@ -52,7 +52,7 @@ Changes replace supplied fields. `headers` replaces the entire custom header map
 
 It verifies both stored bodies, then returns status pairs, body equality, lengths, literal header equality and the first differing byte. Header ordering, Date and other dynamic values can cause differences. Similarity alone does not establish an authorization vulnerability. Validate account identity, object ownership, an anonymous control and a correctly protected control endpoint before confirming a finding.
 
-Reporting agents may compare and retrieve evidence, but cannot request or replay. OpenCode permissions also apply to each destination: replay requires both `http_request` and `http_replay`; comparison checks `http_compare` against its artifact IDs. Permission questions use the existing application lifecycle and are outside the network deadline. Raw archives can contain assessment credentials. Model-visible previews mask common credential keys and raw header pairs; the filter is not an exhaustive secret detector. Exported artifacts retain raw bytes.
+Reporting agents may compare and retrieve evidence, but cannot request or replay. OpenCode permissions also apply to each destination: replay requires both `request` and `replay`; comparison checks `compare` against its artifact IDs. Permission questions use the existing application lifecycle and are outside the network deadline. Raw archives can contain assessment credentials. Model-visible previews mask common credential keys and raw header pairs; the filter is not an exhaustive secret detector. Exported artifacts retain raw bytes.
 
 ## Discovery
 
@@ -62,7 +62,7 @@ The `http_discover` tool is retired in Phase 3; its fixed-path discovery checks 
 { "url": "https://app.example.test", "profile": "basic", "offset": 0, "limit": 25 }
 ```
 
-Each candidate is one `GET` without redirects, sent through the same scope check, shared `max_rps` pacing and evidence capture as `http_request`. Requests are sent one at a time. Results report `found` (2xx), `protected` (401 and 403) and `redirect` (3xx), each with its evidence ID, length and body hash. Bodies are not returned.
+Each candidate is one `GET` without redirects, sent through the same scope check, shared `max_rps` pacing and evidence capture as `request`. Requests are sent one at a time. Results report `found` (2xx), `protected` (401 and 403) and `redirect` (3xx), each with its evidence ID, length and body hash. Bodies are not returned.
 
 Before the candidates, a random path establishes how the target answers a missing page. If the baseline is not a 404, a candidate with the same status and body hash is listed under `suppressed` and is not reported as exposure, so an application that serves one page for every path produces no findings. `next_offset` continues the list. A base URL with credentials or a non-HTTP scheme is rejected as `invalid_input` before any request.
 

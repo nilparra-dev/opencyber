@@ -54,7 +54,7 @@ Multiple cases for one role are aggregated: any peer/lower success is enough for
 
 ## Evidence
 
-The tool records one `cyber_authz` execution with `operation_class: "validation"`. Each case produces two `http_request` executions (target and control) with the normal private request/response artifacts. The execution output is an `opencyber-authz-v1` summary:
+The tool records one `cyber_authz` execution with `operation_class: "validation"`. Each case produces two `request` executions (target and control) with the normal private request/response artifacts. The execution output is an `opencyber-authz-v1` summary:
 
 ```json
 {
@@ -102,7 +102,7 @@ The A2 acceptance mentions crAPI. **crAPI was not run in this environment and no
 A real crAPI check must be a documented operator procedure, not a fixture:
 
 1. Start the pinned crAPI compose stack and record its base URL in the engagement scope.
-2. Register two ordinary users (owner and peer), a privileged/admin identity and a lower-privileged identity. Record their sessions with `http_request` or `http_replay` so the tokens stay in private evidence artifacts.
+2. Register two ordinary users (owner and peer), a privileged/admin identity and a lower-privileged identity. Record their sessions with `request` or `replay` so the tokens stay in private evidence artifacts.
 3. Choose one owned object route (for example a vehicle or order endpoint) and its protected control, and one admin function and its protected control. Record their real paths, response markers and the identity mapping in the engagement notes.
 4. Run `cyber_authz.matrix` with the OpenAPI/HAR source artifacts. Historical steps ingested with the retired `cyber_surface_map` and compiled with the retired `cyber_obligations.compile` remain readable in stored reports.
 5. Accept a result only when the summary has `healthy_control.passed: true`; compare the target's own protected control, and keep anonymous access separate.

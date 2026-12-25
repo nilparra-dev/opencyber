@@ -562,7 +562,7 @@ const stepRecovery =
 function refuse(message: string, recovery: string) {
   return new ForkCyberDiagnostics.Failure({
     category: "input",
-    operation: "http_sequence",
+    operation: "sequence",
     message,
     target_started: false,
     effects: "not_started",

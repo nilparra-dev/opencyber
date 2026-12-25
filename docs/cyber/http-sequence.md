@@ -1,10 +1,10 @@
 # Web sessions and HTTP sequences
 
-This guide covers the two primitives and the `http_sequence` tool: a leased web session (`web-session.ts`), a bounded HTTP sequence executor (`http-sequence.ts`) and the R1 registration in `tools/http-sequence.ts`. The tool requires the operator to declare each label and origin under `rules_of_engagement.web_identities`; the model cannot invent an identity. The [integration](#integration) section records the wiring.
+This guide covers the two primitives and the `sequence` tool: a leased web session (`web-session.ts`), a bounded HTTP sequence executor (`http-sequence.ts`) and the R1 registration in `tools/http-sequence.ts`. The tool requires the operator to declare each label and origin under `rules_of_engagement.web_identities`; the model cannot invent an identity. The [integration](#integration) section records the wiring.
 
 ## Why
 
-`http_request` takes headers and cookies from the model. That works for a single request and fails for any workflow that needs state: login, CSRF tokens, MFA, password reset, OAuth, a two-account authorization matrix or business logic. Passing the state back through the model also puts session values in the context, the input artifact and the transcript.
+`request` takes headers and cookies from the model. That works for a single request and fails for any workflow that needs state: login, CSRF tokens, MFA, password reset, OAuth, a two-account authorization matrix or business logic. Passing the state back through the model also puts session values in the context, the input artifact and the transcript.
 
 The primitives separate the two concerns:
 
@@ -250,22 +250,22 @@ Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequ
 
 ### `http.ts`
 
-No edit is required for `http_sequence`. The adapter calls the existing `ForkCyberHttp.run` at line 112 with the request fields and `redirects: 0`; the existing redirect budget at line 280 then returns exactly one hop. `Capture.headers` (line 45 onward) is already raw name/value pairs, and `Capture.response_body` is the artifact to read for extraction.
+No edit is required for `sequence`. The adapter calls the existing `ForkCyberHttp.run` at line 112 with the request fields and `redirects: 0`; the existing redirect budget at line 280 then returns exactly one hop. `Capture.headers` (line 45 onward) is already raw name/value pairs, and `Capture.response_body` is the artifact to read for extraction.
 
-If a later change adds `identity` to `http_request` itself:
+If a later change adds `identity` to `request` itself:
 
 1. Add `identity: Schema.optional(ForkCyberWebSession.Label)` to `Request` (line 15).
 2. Add a session resolver to `Assessment` (line 67) that returns a lease for the request origin.
 3. In `run` (line 112), lease before `prepareRequest`, inject after the target and scope checks, and re-check the origin on every redirect hop. Never put an injected value in the input artifact or provenance.
-4. Release the lease in a finalizer. This is a separate change: `http_sequence` already has the lease and does not need it.
+4. Release the lease in a finalizer. This is a separate change: `sequence` already has the lease and does not need it.
 
 ### `tools/web.ts`
 
-Add one `editor.add` after `http_request` (line 154), before `http_discover` (line 167):
+Add one `editor.add` after `request` (line 154), before `http_discover` (line 167):
 
 ```ts
 editor.add({
-  name: "http_sequence",
+  name: "sequence",
   options: { codemode: false },
   input: Schema.Struct({
     identity: ForkCyberWebSession.Label,
@@ -278,7 +278,7 @@ editor.add({
     Effect.gen(function* () {
       const owner = yield* topLevel(context.sessionID)
       yield* permission.assert({
-        action: "http_sequence",
+        action: "sequence",
         resources: [input.origin],
         save: ["*"],
         sessionID: context.sessionID,
@@ -297,12 +297,12 @@ editor.add({
       })
       return yield* ForkCyberHttpSequence.run(
         lease,
-        executor(store, owner, () => httpAssessment(context, "http_sequence")),
+        executor(store, owner, () => httpAssessment(context, "sequence")),
         { steps: input.steps },
       ).pipe(
         Effect.map((result) => ({ content: JSON.stringify(result) })),
         Effect.ensuring(lease.release()),
-        Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "http_sequence")),
+        Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "sequence")),
       )
     }),
 })
@@ -336,7 +336,7 @@ const executor = (store, owner, assessment) => (request) =>
 
 Also required in the tool layer:
 
-- Declare `http_sequence` as R1 next to `http_request` in `decision.ts` (line 79), add it to `assessmentTools` in `policy.ts` (after line 56), and add it to `assess` and `web` in `roles.ts` (lines 57 and 70).
+- Declare `sequence` as R1 next to `request` in `decision.ts` (line 79), add it to `assessmentTools` in `policy.ts` (after line 56), and add it to `assess` and `web` in `roles.ts` (lines 57 and 70).
 - Require the approved engagement to declare the identity label and an origin in scope. The store is not an authorization boundary.
 - Record a `store.start`/`store.finish` pair for the sequence. Its input holds the label, origin and step templates, never session values. The step evidence IDs are the completion evidence.
 - Return `lease.describe()` inside the result, not the lease object.
@@ -360,7 +360,7 @@ CREATE TABLE IF NOT EXISTS web_session (
 3. Attach the module at `store.ts` line 318 and expose it in the return object at line 330.
 4. Add the table to `store-archive.ts` export and purge, before `engagement`; a purge that leaves the jar behind lets a later read recover a session for a closed engagement.
 5. The provider maps a row to `Stored`, fails on `revoked_at` or `expires_at <= now`, and returns `undefined` only when no row exists.
-6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key. The applied implementation exposes this through `store-web-session.ts` (`keyFile`, `loadKey`, `status`) using the neutral `key-file.ts` helper, so `http_sequence` stays independent of the retired `cyber_credentials` tool and existing sealed sessions remain readable.
+6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key. The applied implementation exposes this through `store-web-session.ts` (`keyFile`, `loadKey`, `status`) using the neutral `key-file.ts` helper, so `sequence` stays independent of the retired `cyber_credentials` tool and existing sealed sessions remain readable.
 7. The operator registers a session label with its origin and expiry through an operator script, never the model. The model names the label only.
 
 The alternative, a `web_session` value in `engagement_credential`, also needs another CHECK rebuild (versions 11 and 12 show the pattern), an `origin` column and changes to the credential lease. A separate table keeps the credential lease's write-capable refusal and the web session's mutable jar separate.
@@ -396,6 +396,6 @@ Local result on Windows with Bun 1.4.4: 9 tests passed, 52 assertions. The isola
 - Values are strings in memory. Release zeroes nothing; the sealed row is the durable copy. Error text is redacted, but a target that transforms a value can still echo a form the redactor does not know.
 - The executor contract assumes a UTF-8 body. Binary responses are evidence, not extractable values.
 - The sequence stops on the first failure. There is no retry, branch or loop, and no step can wait for a condition other than its timeout.
-- `http_sequence` is not registered and `http_request` does not accept an identity yet. The integration above is the remaining work.
+- `sequence` is not registered and `request` does not accept an identity yet. The integration above is the remaining work.
 - The store adapter must distinguish `no row` from `expired or revoked row`; hiding both as `undefined` turns an expired identity into a fresh anonymous session.
-- Session values are injected into the HTTP request, and `ForkCyberHttp.run` stores that request as its input artifact. The jar and header values therefore sit in private evidence, as `http_request` already does for model-supplied credentials. The sequence never returns them and `cyber_artifacts` redacts matches, but an engagement export can contain the bytes. A redacted record override in `http.ts`, or encryption at rest, is the follow-up.
+- Session values are injected into the HTTP request, and `ForkCyberHttp.run` stores that request as its input artifact. The jar and header values therefore sit in private evidence, as `request` already does for model-supplied credentials. The sequence never returns them and `cyber_artifacts` redacts matches, but an engagement export can contain the bytes. A redacted record override in `http.ts`, or encryption at rest, is the follow-up.

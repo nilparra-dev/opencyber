@@ -27,7 +27,7 @@ const declared = (overrides: Partial<Declaration> = {}): Declaration => ({
   kind: "directory_bind",
   read_only: true,
   targets: [{ type: "host", value: "lab.test" }],
-  actions: ["http_request"],
+  actions: ["request"],
   ...overrides,
 })
 
@@ -78,7 +78,7 @@ const request = (
   agent: "cyber-enum",
   mode: "assessment",
   label: "ad-reader",
-  action: "http_request",
+  action: "request",
   target: { type: "host", value: "lab.test" },
   execution: "execution-1",
   now,
@@ -130,13 +130,13 @@ test("grants a declared read-only lease, records it and zeroes the value on rele
           expect.objectContaining({
             outcome: "granted",
             reason: "declared",
-            action: "http_request",
+            action: "request",
             label: "ad-reader",
             target: "host:lab.test",
           }),
         ])
         expect(decisionRows(env)).toEqual([
-          expect.objectContaining({ tool: "http_request", decision: "allow", reason: "credential_lease", risk: "R1" }),
+          expect.objectContaining({ tool: "request", decision: "allow", reason: "credential_lease", risk: "R1" }),
         ])
       }),
     ),
@@ -151,7 +151,7 @@ test("refuses leases the engagement does not declare, and records each refusal",
         yield* register(env)
         expect(yield* outcome(env)).toBe("refused_by_policy")
         yield* approve(env, [declared()])
-        expect(yield* outcome(env, { action: "http_replay" })).toBe("refused_by_policy")
+        expect(yield* outcome(env, { action: "replay" })).toBe("refused_by_policy")
         expect(yield* outcome(env, { target: { type: "host", value: "other.test" } })).toBe("refused_by_policy")
         expect(yield* outcome(env, { label: "other-label" })).toBe("refused_by_policy")
         expect(leaseRows(env).map((row) => row.reason)).toEqual([
@@ -183,7 +183,7 @@ test("refuses targets outside the recorded scope, write-capable actions and unde
         expect(
           yield* outcome(env, {
             label: "bucket-reader",
-            action: "http_request",
+            action: "request",
             target: { type: "cloud_resource", value: "arn:aws:s3:::other-bucket" },
           }),
         ).toBe("outside_scope")

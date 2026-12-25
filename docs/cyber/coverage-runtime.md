@@ -538,7 +538,7 @@ B6 status: the optional remote runner is implemented as an opt-in SSH backend th
 
 Integration milestones:
 
-- **M1**: fresh Windows without Docker Desktop runs `cyber_services` and `http_request`.
+- **M1**: fresh Windows without Docker Desktop runs `cyber_services` and `request`.
 - **M2**: crAPI ASG built; obligations compiled; coverage report lists unknowns.
 - **M3**: authz matrix finds BOLA/BFLA with zero false positives.
 - **M4**: scoreboard gates green; recall and precision recorded.
