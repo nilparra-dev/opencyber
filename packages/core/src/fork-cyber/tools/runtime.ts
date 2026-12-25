@@ -19,6 +19,7 @@ import { ForkCyberRedaction } from "../redaction.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
+import { ForkCyberToolNames } from "../tool-names.js"
 import { ForkCyberWorkspace } from "../workspace.js"
 
 // The only policy free mode adds. Everything else is the tool catalog and the operator's own request.
@@ -196,12 +197,17 @@ export function create(options: Options) {
   // engagement recorded for assessment cannot refuse a free-mode call.
   const defaults = options.cyberMode === "free" ? ForkCyberScope.free() : undefined
   const effective = (document: Document<ForkCyberScope.Manifest>): Document<ForkCyberScope.Manifest> => {
-    if (document.status !== "ready") return defaults === undefined ? document : { status: "ready", value: defaults }
+    if (document.status !== "ready")
+      return defaults === undefined ? document : { status: "ready", value: ForkCyberToolNames.manifest(defaults) }
     // Only free mode may honor the internal marker. A proposal that carries it in another mode is ignored.
-    if (defaults === undefined) return { status: "ready", value: { ...document.value, unrestricted: false } }
+    if (defaults === undefined)
+      return {
+        status: "ready",
+        value: ForkCyberToolNames.manifest({ ...document.value, unrestricted: false }),
+      }
     return {
       status: "ready",
-      value: {
+      value: ForkCyberToolNames.manifest({
         ...document.value,
         derived: false,
         unrestricted: true,
@@ -212,7 +218,7 @@ export function create(options: Options) {
           validation: defaults.rules_of_engagement.validation,
           passive_osint: true,
         },
-      },
+      }),
     }
   }
 

@@ -21,6 +21,7 @@ import { ForkCyberStoreArchive } from "./store-archive.js"
 import { ForkCyberInteract } from "./interact.js"
 import { ForkCyberStoreWebSession } from "./store-web-session.js"
 import { ForkCyberSqlTables } from "./sql-tables.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
 // Several Locations can open the same fresh database in one process. Serialize the startup migration so each
@@ -233,7 +234,9 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       status: string
       finished_at: number | null
       provenance: string
-    }>`SELECT * FROM execution WHERE owner = ${owner} ORDER BY started_at, id LIMIT 25 OFFSET ${offset}`
+    }>`SELECT * FROM execution WHERE owner = ${owner} ORDER BY started_at, id LIMIT 25 OFFSET ${offset}`.pipe(
+      Effect.map((rows) => rows.map((row) => ({ ...row, ...ForkCyberToolNames.present(row.tool) }))),
+    )
   const executionsPage = Effect.fn(function* (
     owner: string,
     input: {
@@ -246,6 +249,9 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     } = {},
   ) {
     const tables = yield* ForkCyberSqlTables.present(sql, ["cyber_task_execution"])
+    const names = input.tool === undefined ? undefined : ForkCyberToolNames.storedNames(input.tool)
+    const storedTool = names?.[0] ?? null
+    const legacyTool = names?.[1] ?? null
     const rows =
       tables.cyber_task_execution === true
         ? yield* sql<{
@@ -265,7 +271,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       json_extract(e.provenance, '$.termination') AS termination
       FROM execution e WHERE e.owner = ${owner}
       AND (${input.task ?? null} IS NULL OR EXISTS (SELECT 1 FROM cyber_task_execution t WHERE t.owner = e.owner AND t.execution = e.id AND t.task = ${input.task ?? null}))
-      AND (${input.tool ?? null} IS NULL OR e.tool = ${input.tool ?? null})
+      AND (${storedTool} IS NULL OR e.tool = ${storedTool} OR (${legacyTool} IS NOT NULL AND e.tool = ${legacyTool}))
       AND (${input.status ?? null} IS NULL OR e.status = ${input.status ?? null})
       AND (${input.operation_class ?? null} IS NULL OR COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') = ${input.operation_class ?? null})
       ORDER BY e.started_at, e.id LIMIT 26 OFFSET ${input.offset ?? 0}`
@@ -286,7 +292,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       json_extract(e.provenance, '$.termination') AS termination
       FROM execution e WHERE e.owner = ${owner}
       AND (${input.task ?? null} IS NULL)
-      AND (${input.tool ?? null} IS NULL OR e.tool = ${input.tool ?? null})
+      AND (${storedTool} IS NULL OR e.tool = ${storedTool} OR (${legacyTool} IS NOT NULL AND e.tool = ${legacyTool}))
       AND (${input.status ?? null} IS NULL OR e.status = ${input.status ?? null})
       AND (${input.operation_class ?? null} IS NULL OR COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') = ${input.operation_class ?? null})
       ORDER BY e.started_at, e.id LIMIT 26 OFFSET ${input.offset ?? 0}`
@@ -294,7 +300,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       rows.map((row) => ({
         id: row.id,
         session: row.session,
-        tool: row.tool,
+        ...ForkCyberToolNames.present(row.tool),
         agent: row.agent,
         status: row.status,
         started_at: row.started_at,
@@ -337,7 +343,9 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       started_at: number
     }>`SELECT a.id, a.execution, a.kind, a.media_type, a.sha256, a.bytes, e.tool, e.started_at
       FROM artifact a JOIN execution e ON e.owner = a.owner AND e.id = a.execution
-      WHERE a.owner = ${owner} AND a.kind = ${kind} ORDER BY e.started_at, a.id`
+      WHERE a.owner = ${owner} AND a.kind = ${kind} ORDER BY e.started_at, a.id`.pipe(
+      Effect.map((rows) => rows.map((row) => ({ ...row, ...ForkCyberToolNames.present(row.tool) }))),
+    )
   const readArtifact = Effect.fn(function* (owner: string, id: string) {
     const rows = yield* sql<{
       data: string

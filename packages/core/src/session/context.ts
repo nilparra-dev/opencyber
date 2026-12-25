@@ -1,6 +1,8 @@
 export * as SessionContext from "./context.js"
 // fork: observations use the existing instruction epochs and update persistence (F-021).
+// fork: normalize historical cyber tool permission rules in the tool snapshot policy (F-048).
 import { ForkCyberInstructions } from "../fork-cyber/instructions.js"
+import { ForkCyberToolNames } from "../fork-cyber/tool-names.js"
 
 import type { Message } from "@opencode/ai/effect"
 import { Model } from "../model.js"
@@ -210,7 +212,10 @@ const layer = Layer.effect(
       yield* mcpTools.flush
       const agent = yield* selectAgent(session)
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
-      const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
+      const policy = Permission.Policy.fromRules(
+        ForkCyberToolNames.permissionRules(agent.info.permissions).rules,
+        ForkCyberToolNames.permissionRules(session.permissions ?? []).rules,
+      )
       const [selected, hasWebSearch, fullCodeMode, replFlag, opencodeApi, agentsFlag, agentsImplementation] =
         yield* Effect.all(
           [

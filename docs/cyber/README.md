@@ -19,6 +19,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
 | [Signed runtime](runtime.md) | Historical record of the retired managed Kali runtime: digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and remote SSH backends, cosign identity, status and doctor, publishing and rollback. No current native tool requires it and the TUI `/runtime` install prompt is removed |
 | [Tool reference](tools.md) | The 11 native tools with their risk class per action and the guide for each |
+| [Tool name migration](tool-migration.md) | Historical tool names, stored-history resolution and persisted permission rules |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
 ## Guides

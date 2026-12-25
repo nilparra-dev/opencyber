@@ -22,6 +22,7 @@ import { ForkCyberScope } from "../scope.js"
 import { ForkCyberStore } from "../store.js"
 import { ForkCyberStoreWebSession } from "../store-web-session.js"
 import { ForkCyberWriteup } from "../writeup.js"
+import { ForkCyberToolNames } from "../tool-names.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
@@ -74,11 +75,15 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               count: catalog.filter((tool) => tool.namespace === namespace).length,
             }))
           const roles = [...new Set([...ForkCyberRoles.Phase.literals, "cyber-report", context.agent])]
-          const toolsFor = (role: string) => {
+          const rulesFor = (role: string) => {
             const rules = [
               ...(agents.data.find((agent) => agent.id === role)?.permissions ?? []),
               ...(session?.permissions ?? []),
             ]
+            return ForkCyberToolNames.permissionRules(rules)
+          }
+          const toolsFor = (role: string) => {
+            const rules = rulesFor(role).rules
             // Match the request catalog's wholly-disabled rule; resource checks still happen at execution.
             const permitted = (action: string) => {
               if (cyberMode === "free") return true
@@ -95,6 +100,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           }
           const currentRole = input.role ?? context.agent
           const currentTools = toolsFor(currentRole)
+          const permissionWarnings = rulesFor(currentRole).warnings
           const currentExecute = currentTools.filter((tool) => tool.invocation === "execute").map((tool) => tool.name)
           const { browser: cyberBrowser, target_contacted, local_effects } = environment
           return {
@@ -134,6 +140,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 }
               }),
               other_namespaces: otherNamespaces,
+              permission_warnings: permissionWarnings,
               restrictions:
                 cyberMode === "free"
                   ? "Free mode has no scope, role, risk, approval or rate gates beyond the operator's own limits. The operator's target authorization and explicit instructions still apply."

@@ -4,6 +4,7 @@ import { Database, SQLiteError } from "bun:sqlite"
 import { Option, Schema } from "effect"
 import { ForkCyberStore } from "./store.js"
 import { ForkCyberPolicy } from "./policy.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 
 const webPlanAction = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ action: Schema.String })),
@@ -95,7 +96,7 @@ export function score(db: Database, hashes: readonly string[], requests: readonl
                   (execution) =>
                     execution.owner === input.owner &&
                     execution.id === input.execution &&
-                    execution.tool === "http_request" &&
+                    ForkCyberToolNames.equivalent(execution.tool) === "request" &&
                     execution.status === "completed",
                 ),
             ),
@@ -160,7 +161,7 @@ export function score(db: Database, hashes: readonly string[], requests: readonl
         (execution) =>
           execution.owner === row.owner &&
           execution.id === row.execution &&
-          execution.tool === "http_request" &&
+          ForkCyberToolNames.equivalent(execution.tool) === "request" &&
           execution.status === "completed",
       )
     )

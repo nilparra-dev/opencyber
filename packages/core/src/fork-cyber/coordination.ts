@@ -5,6 +5,7 @@ import { SqlClient } from "effect/sql"
 import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberPagination } from "./pagination.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
+import { ForkCyberToolNames } from "./tool-names.js"
 import { ForkCyberLanguage } from "./language.js"
 
 const text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000), Schema.isPattern(/\S/)).annotate({
@@ -311,7 +312,7 @@ export function make(sql: SqlClient.SqlClient) {
                 (attempt) =>
                   !["read", "glob", "grep", "cyber_code_review"].includes(attempt.tool) &&
                   !(
-                    attempt.tool === "http_request" &&
+                    ForkCyberToolNames.equivalent(attempt.tool) === "request" &&
                     Option.isSome(request(Buffer.from(attempt.input, "base64").toString()))
                   ),
               )
