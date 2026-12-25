@@ -62,7 +62,7 @@ The target is expected to request the callback. The workload cannot reach the ca
 
 This listener is not a public relay. A target outside the engagement network, behind a VPN or behind WSL2/Lima NAT cannot reach it. For an external target, use an operator-provided relay with a public callback address and record the reachability check; the runtime listener does not create one.
 
-`cyber_web_test.validate` with class `ssrf` still uses the host-side listener described in [web validation](web-validation.md); it is not routed through the runtime callback. That integration would require web validation to run inside or against the engagement network and is not part of B5. The runtime callback is the Kali-job path, and it is real only on Docker.
+Historically `cyber_web_test.validate` with class `ssrf` used the host-side listener described in [web validation](web-validation.md) rather than the runtime callback; the tool is retired in Phase 3. The runtime callback remains the Kali-job path and is real only on Docker.
 
 ## Browser isolation
 
@@ -94,7 +94,7 @@ Gated and not executed here:
 - a target behind WSL2, Lima or a VPN reaching the runtime callback;
 - an external relay or public callback address;
 - a real Chromium sidecar, real CDP attach, and any XSS or SSRF behind those networks;
-- `cyber_web_test` SSRF through the runtime listener (still the host listener).
+- Historical `cyber_web_test` SSRF through the runtime listener (retired tool; host listener only).
 
 ## Enforcement and evidence
 

@@ -100,18 +100,9 @@ const matrix = (
 
 const headers = (user: string) => ({ Authorization: `Bearer ${user}` })
 
-test("the matrix is R1 for every permission-checking phase", () => {
-  expect(ForkCyberDecision.declaration("cyber_authz")).toEqual({ matrix: "R1" })
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-validate",
-      tool: "cyber_authz",
-      input: { action: "matrix", url: "https://lab.test/items/1" },
-    }),
-  ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-  expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_authz")).toBe(false)
-  expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_authz")).toBe(true)
+test("retired cyber_authz has no native decision declaration and approval targets stay endpoint-scoped", () => {
+  expect(ForkCyberDecision.declaration("cyber_authz")).toBeUndefined()
+  expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_authz")).toBe(false)
   expect(ForkCyberDecision.approvalTarget({ url: "https://lab.test/items/1?token=SECRET" })).toBe(
     "https://lab.test/items/1",
   )

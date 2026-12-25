@@ -11,7 +11,6 @@ import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberEngagement } from "../engagement.js"
 import { ForkCyberEnvironment } from "../environment.js"
 import { ForkCyberExport } from "../export.js"
-import { ForkCyberFindingRetest } from "../finding-retest.js"
 import { ForkCyberFindings } from "../findings.js"
 import { ForkCyberLanguage } from "../language.js"
 import { ForkCyberNotes } from "../notes.js"
@@ -30,7 +29,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const cyberMode = runtime.cyberMode
   const engagement = runtime.engagement
   const global = runtime.global
-  const httpAssessment = runtime.httpAssessment
   const loadNotes = runtime.loadNotes
   const permission = runtime.permission
   const store = runtime.store
@@ -142,7 +140,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                       ? "host networking: live Kali tools can reach the target in free mode; no scope guard, byte budget or callback"
                       : "host networking is configured but is only available in free mode; hardened modes refuse Kali jobs"
                     : networkKind === "none"
-                      ? "network none: Kali jobs are offline; use http_request, http_discover, http_sequence and browse for target traffic"
+                      ? "network none: Kali jobs are offline; use http_request, http_sequence and browse for target traffic"
                       : liveKali
                         ? "scoped networking: Kali live tools use the configured network budget and destination policy"
                         : networkKind === "scoped" || networkKind === "engagement"
@@ -534,17 +532,5 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_tool"))),
     })
 
-    editor.add({
-      name: "finding_retest",
-      options: { codemode: false },
-      input: ForkCyberFindingRetest.Action,
-      description:
-        'Replay the HTTP requests that support a finding, within the recorded scope and the shared rate limit, to check whether a fix holds. Each replay is a new execution linked to the finding. At most three requests per call. The finding status is not changed; the operator decides. Refused when the finding has no HTTP evidence. Example: {"id":"finding-id"}.',
-      execute: (input, context) =>
-        ForkCyberFindingRetest.run(store, () => httpAssessment(context, "finding_retest"), input).pipe(
-          Effect.map((result) => ({ content: JSON.stringify(result) })),
-          Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "finding_retest")),
-        ),
-    })
   })
 })

@@ -1,12 +1,13 @@
 export * as ForkCyberAuthzTools from "./authz.js"
 
+// Legacy storage/validation helper for historical authorization summaries. It is not registered as a native tool.
+
 import { Effect, Schema } from "effect"
 import { ForkCyberAuthz } from "../authz.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberHttp } from "../http.js"
 import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberStore } from "../store.js"
-import { ForkCyberToolRuntime } from "./runtime.js"
 
 export const Action = ForkCyberAuthz.Matrix
 export type Action = typeof Action.Type
@@ -50,11 +51,11 @@ export const run = Effect.fn("ForkCyberAuthzTools.run")(function* (
   input: Action,
 ) {
   const first = yield* resolve()
-  if (!first.manifest.unrestricted && !ForkCyberRoles.allowed(first.agent, "cyber_authz"))
+  if (!first.manifest.unrestricted && first.agent === "cyber-report")
     return yield* Effect.fail(
       refuse(
-        `Phase ${first.agent} cannot execute cyber_authz`,
-        "Use a role that lists cyber_authz, such as cyber-validate.",
+        "Phase cyber-report cannot execute the legacy cyber_authz helper",
+        "Use cyber-validate or the primary agent for a legacy authorization matrix.",
       ),
     )
   if (!first.manifest.unrestricted && ForkCyberRoles.worker(first.agent))
@@ -233,36 +234,4 @@ export const run = Effect.fn("ForkCyberAuthzTools.run")(function* (
   if (outcome._tag === "Success") return outcome.success
   yield* store.finish(first.owner, execution, "error", { message: String(outcome.failure) }).pipe(Effect.ignore)
   return yield* Effect.fail(outcome.failure)
-})
-
-export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
-  const context = runtime.context
-  const permission = runtime.permission
-  const store = runtime.store
-  const topLevel = runtime.topLevel
-
-  yield* context.tool.transform((editor) => {
-    editor.add({
-      name: "cyber_authz",
-      options: { codemode: false },
-      input: Action,
-      description:
-        'Run one bodyless identity x operation x object authorization matrix within scope and record a deterministic oracle. Supply the top-level url, class authz_object (owner, peer, anonymous) or authz_function (higher, lower, anonymous), a marker that must appear in the response body, a healthy_control.url on the same origin that allows the owner and denies peer and anonymous, and three to eight cases. A case reuses a recorded output artifact as source (preferred, so tokens stay in raw evidence) or an explicit lab header map. Every URL is scope-authorized before evidence is written. supported requires owner/higher access, peer/lower access on the target, anonymous denial and a healthy control that denies peer/lower; refuted requires peer/lower denial on both; anonymous access is a separate inconclusive observation; control failure is inconclusive plus a coverage unknown. GET only in A2. The summary opencyber-authz-v1 contains statuses, the oracle, a marker hash and evidence IDs, never headers or bodies. Example: {"action":"matrix","url":"http://127.0.0.1:8080/items/alice","class":"authz_object","marker":"\"owner\":\"alice\"","healthy_control":{"url":"http://127.0.0.1:8080/items/alice/secure"},"cases":[{"role":"owner","source":"artifact-id"},{"role":"peer","source":"artifact-id"},{"role":"anonymous"}]}.',
-      execute: (input, tool) =>
-        Effect.gen(function* () {
-          const owner = yield* topLevel(tool.sessionID)
-          yield* permission.assert({
-            action: "cyber_authz",
-            resources: [owner],
-            save: [owner],
-            sessionID: tool.sessionID,
-            agent: tool.agent,
-            source: { type: "tool", messageID: tool.messageID, id: tool.id },
-          })
-          return {
-            content: JSON.stringify(yield* run(store, () => runtime.httpAssessment(tool, "cyber_authz"), input)),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_authz"))),
-    })
-  })
 })

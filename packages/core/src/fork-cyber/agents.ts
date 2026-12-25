@@ -166,7 +166,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_WEB +
       COORDINATION +
-      "\nUse HTTP, replay, browser and cyber_web_test tools within scope. kali_run, network tools and host shell access are unavailable to this phase."
+      "\nUse HTTP and replay tools within scope. kali_run, network tools and host shell access are unavailable to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-web"))
   })
   editor.update(Agent.ID.make("cyber-exploit-net"), (agent) => {

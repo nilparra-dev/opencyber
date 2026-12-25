@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 32 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 28 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 The native tool contract is explicit and versioned in `packages/core/test/plugin/fork-cyber-native-contract.test.ts`. It compares the real registry with its tool list and guards mode policy, roles, permissions, per-action risk decisions, direct Code Mode routes, input repair, tool hooks and the tools kept after compaction. Names in `ForkCyberNativeTools` are reserved: a plugin tool registration that would shadow one is skipped with a `Tool name collision` diagnostic and the native definition stays registered. The same suite verifies that an audit can be resumed, a candidate reviewed and the report exported with every other native catalog entry removed, while confirmation and coverage-integrity gates still hold.
 
@@ -28,7 +28,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 
 | Tool                | Risk | What it does                                                                                                       | Guide                                      |
 | ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `cyber_authz`      | R1 | Bodyless identity × operation × object matrix with a healthy control and a deterministic BOLA/BFLA oracle. | [Authorization](authz.md) |
 | `cyber_fuzz`       | `profile`, `sequence` R1. `import` R0. | Operator-owned Schemathesis and Nuclei profiles, offline ZAP/Burp/RESTler imports and the two-step confirmation. | [Fuzz](fuzz.md) |
 
 ## Web and HTTP
@@ -41,9 +40,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `cyber_interact` | R0                                                       | Issues OAST tokens and polls recorded DNS, HTTP and SMTP callbacks. The operator listener records the callback. | [interact](interact.md)             |
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
 | `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
-| `http_discover`  | R1                                                       | Checks a fixed list of read-only paths, one GET each, and suppresses soft 404s.                      | [http](http.md)                     |
-| `finding_retest` | R1                                                       | Replays up to three requests from a finding's evidence to check whether a fix holds.                 | [plan](plan.md)                     |
-| `cyber_web_test` | `openapi`, `jwt`, `plan` R0. `graphql` R1. `validate` R2 | OpenAPI and JWT analysis, one GraphQL introspection query, a pending feature test plan, and per-class validation oracles. | [web validation](web-validation.md) |
 
 ## Network, hosts and directories
 

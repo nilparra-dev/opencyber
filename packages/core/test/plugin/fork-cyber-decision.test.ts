@@ -36,7 +36,7 @@ describe("risk ceilings", () => {
   })
 
   test("free mode allows undeclared validation and non-allowlisted Kali binaries", () => {
-    expect(verdict("free", "cyber-free", "cyber_web_test", { action: "validate", class: "sql_injection" })).toMatchObject({
+    expect(verdict("free", "cyber-free", "cyber_local_validation", {})).toMatchObject({
       decision: "allow",
     })
     expect(verdict("free", "cyber-free", "kali_run", { argv: ["bash", "-c", "id"] })).toMatchObject({
@@ -58,7 +58,7 @@ describe("declarations", () => {
     expect(classes).not.toContain("R3")
   })
 
-  test("R2 actions are exactly the database and directory credential tests, local validation, the surface binary and web validation", () => {
+  test("R2 actions are exactly the database and directory credential tests, local validation and the surface binary", () => {
     const r2 = [...granted].flatMap((tool) => {
       const governed = ForkCyberDecision.declaration(tool)
       if (governed === undefined) return []
@@ -73,7 +73,6 @@ describe("declarations", () => {
       "cyber_directory:crack",
       "cyber_local_validation",
       "cyber_surface:binary.execute",
-      "cyber_web_test:validate",
     ])
   })
 })
@@ -138,73 +137,6 @@ describe("decisions", () => {
     const decision = verdict(mode, "cyber-exploit-net", "cyber_surface", input)
     expect(decision.decision).toBe("deny")
     expect(decision.risk).toBe("R2")
-  })
-
-  test("web validation classes are separate actions that each need their own declaration", () => {
-    const input = {
-      action: "validate",
-      class: "open_redirect",
-      url: "https://app.example.test/login",
-      parameter: "next",
-    }
-    expect(ForkCyberDecision.actionID("cyber_web_test", input)).toBe("cyber_web_test.validate.open_redirect")
-    expect(
-      ForkCyberDecision.decide({
-        mode: "assessment",
-        agent: "cyber-exploit-web",
-        tool: "cyber_web_test",
-        input,
-        declared: ["cyber_web_test.validate.path_traversal"],
-      }),
-    ).toEqual({
-      decision: "deny",
-      reason: "not_declared",
-      risk: "R2",
-      action: "cyber_web_test.validate.open_redirect",
-    })
-    expect(
-      ForkCyberDecision.decide({
-        mode: "assessment",
-        agent: "cyber-exploit-web",
-        tool: "cyber_web_test",
-        input,
-        declared: ["cyber_web_test.validate.open_redirect"],
-      }),
-    ).toEqual({
-      decision: "ask",
-      reason: "approval_required",
-      risk: "R2",
-      action: "cyber_web_test.validate.open_redirect",
-    })
-  })
-
-  test("SQL injection and command injection need their own declarations and never ride on another class", () => {
-    const sql = { action: "validate", class: "sql_injection", url: "https://app.example.test/item", parameter: "id" }
-    const command = { action: "validate", class: "command_injection", url: "https://app.example.test/run", parameter: "q" }
-    expect(ForkCyberDecision.actionID("cyber_web_test", sql)).toBe("cyber_web_test.validate.sql_injection")
-    expect(ForkCyberDecision.actionID("cyber_web_test", command)).toBe("cyber_web_test.validate.command_injection")
-    const declared = ["cyber_web_test.validate.open_redirect", "cyber_web_test.validate.sql_injection"]
-    const decide = (input: unknown) =>
-      ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-exploit-web", tool: "cyber_web_test", input, declared })
-    expect(decide(sql).decision).toBe("ask")
-    expect(decide(command)).toMatchObject({ decision: "deny", reason: "not_declared" })
-  })
-
-  test("web validation is refused for reconnaissance and for development mode", () => {
-    const input = {
-      action: "validate",
-      class: "path_traversal",
-      url: "https://app.example.test/f",
-      parameter: "name",
-      file: "etc/hostname",
-      marker: "x",
-    }
-    expect(verdict("assessment", "cyber-recon", "cyber_web_test", input).decision).toBe("deny")
-    expect(verdict("development", "cyber-exploit-web", "cyber_web_test", input)).toEqual({
-      decision: "deny",
-      reason: "above_ceiling",
-      risk: "R2",
-    })
   })
 
   test("action identifiers name the tool and its variant", () => {

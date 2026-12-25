@@ -522,7 +522,7 @@ browserTest(
   60000,
 )
 
-test("SSRF and XSS need their own declared, approved action", () => {
+test("retired web validation action identifiers remain historical strings and the tool is denied", () => {
   const ssrf = {
     action: "validate",
     class: "ssrf",
@@ -533,29 +533,14 @@ test("SSRF and XSS need their own declared, approved action", () => {
   const xss = { action: "validate", class: "xss", url: "https://app.example.test/xss", parameter: "name" }
   expect(ForkCyberDecision.actionID("cyber_web_test", ssrf)).toBe("cyber_web_test.validate.ssrf")
   expect(ForkCyberDecision.actionID("cyber_web_test", xss)).toBe("cyber_web_test.validate.xss")
-  const declared = ["cyber_web_test.validate.xss"]
+  expect(ForkCyberDecision.declaration("cyber_web_test")).toBeUndefined()
   expect(
     ForkCyberDecision.decide({
       mode: "assessment",
       agent: "cyber-validate",
       tool: "cyber_web_test",
       input: ssrf,
-      declared,
+      declared: ["cyber_web_test.validate.xss"],
     }),
-  ).toMatchObject({
-    decision: "deny",
-    reason: "not_declared",
-  })
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-validate",
-      tool: "cyber_web_test",
-      input: xss,
-      declared,
-    }),
-  ).toMatchObject({
-    decision: "ask",
-    reason: "approval_required",
-  })
+  ).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
 })

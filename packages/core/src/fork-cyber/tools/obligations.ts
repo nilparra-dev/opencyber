@@ -84,7 +84,7 @@ const requireAuthzSummary = Effect.fnUntraced(function* (
     return yield* Effect.fail(
       evidenceFailure(
         "Authorization obligations complete as supported, refuted or inconclusive; an observation is not an oracle result",
-        "Use cyber_authz.matrix and complete with the oracle result recorded in its summary.",
+        "Complete with the oracle result recorded in a historical authorization summary.",
       ),
     )
   const summary = yield* store.obligations.authzSummary(assessment.owner, input.evidence)
@@ -92,7 +92,7 @@ const requireAuthzSummary = Effect.fnUntraced(function* (
     return yield* Effect.fail(
       evidenceFailure(
         "Authorization completion requires an opencyber-authz-v1 summary artifact from this task",
-        "Claim the obligation, run cyber_authz.matrix with a healthy control, and include its output artifact in completion evidence.",
+        "Use a historical opencyber-authz-v1 summary with a healthy control and include its output artifact in completion evidence.",
         { obligation: obligation.id, class: obligation.class },
       ),
     )
@@ -108,7 +108,7 @@ const requireAuthzSummary = Effect.fnUntraced(function* (
     return yield* Effect.fail(
       evidenceFailure(
         "The authorization summary has no passing healthy control",
-        "Fix the healthy control and rerun cyber_authz.matrix; a control failure cannot complete an obligation.",
+        "Fix the healthy control in the historical summary; a control failure cannot complete an obligation.",
         { obligation: obligation.id, control: summary.healthy_control.reason },
       ),
     )

@@ -4,7 +4,6 @@ import { Effect, Schema } from "effect"
 import { ForkCyberBrowser } from "./browser.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberHttp } from "./http.js"
-import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberValidation } from "./validation.js"
 
 // Canary destinations use a reserved name. The redirect probe is never followed, so no request leaves the target.
@@ -71,7 +70,7 @@ export const run = Effect.fn(function* (
   const assessment = yield* resolve()
   if (!assessment.manifest.unrestricted) {
     const role = yield* store.coordination.role(assessment)
-    if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_web_test"))
+    if (role !== "cyber-validate")
       return yield* Effect.fail(
         new ForkCyberDiagnostics.Failure({
           category: "capability",

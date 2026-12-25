@@ -37,15 +37,12 @@ const read = [
 const observe = [
   ...read,
   "http_request",
-  "http_discover",
-  "cyber_authz",
   "cyber_fuzz",
   "cyber_services",
   "cyber_artifacts",
   "cyber_binary",
   "cyber_discover",
   "cyber_directory",
-  "cyber_web_test",
   "cyber_cloud",
   "cyber_container",
   "cyber_database",
@@ -55,7 +52,6 @@ const enumerate = [...observe, "cyber_host"]
 const assess = [
   ...observe,
   "http_replay",
-  "finding_retest",
   "cyber_proxy",
   "http_sequence",
   "kali_run",
@@ -66,7 +62,7 @@ const assess = [
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
-const web = ["http_replay", "cyber_proxy", "http_sequence", "finding_retest"]
+const web = ["http_replay", "cyber_proxy", "http_sequence"]
 const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directory"]
 
 export function tools(agent: string) {
