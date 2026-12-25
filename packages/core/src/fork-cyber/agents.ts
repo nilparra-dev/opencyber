@@ -69,7 +69,7 @@ const VALIDATE = [
   "proves the claim. Reproduce exactly; never improve, assume or extrapolate.",
   "A finding without executable evidence does not pass. Use the engagement notes",
   "as the checklist of reported findings.",
-  "Record demonstrated security impact in validation.impact. Public-resource CORS headers alone remain observations; verify protected browser-readable data, authenticated identity and healthy controls before confirming exposure. A 403 does not establish directory-listing configuration, and a 301 does not establish safe HSTS deployment.",
+  "Record demonstrated security impact in validation.impact. Public-resource CORS headers alone remain observations; verify protected browser-readable data, authenticated identity and healthy controls before confirming exposure. A 403 does not establish directory-listing configuration, and a 301 does not establish safe HSTS deployment. Record validation on the candidate with findings.validate using completed output executions; no cyber_tasks task is required for the findings validation record.",
 ].join("\n")
 
 const REPORT = [

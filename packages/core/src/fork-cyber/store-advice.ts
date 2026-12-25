@@ -97,6 +97,44 @@ function unavailable(finding: string, revision: number, reason: string) {
 }
 
 export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obligations }) {
+  // Resolve the validation author from the task reference (legacy) or from the stored internal record /
+  // referenced executions. The model never supplies the author.
+  const validationSessionFor = Effect.fnUntraced(function* (
+    owner: string,
+    finding: string,
+    validation: ForkCyberFindings.Validation,
+    evidence: readonly string[],
+  ) {
+    if (validation.task !== undefined) {
+      const task = yield* sql<{ session: string | null }>`SELECT session FROM cyber_task
+        WHERE owner = ${owner} AND key = ${validation.task}`
+      return task[0]?.session ?? null
+    }
+    const stored = yield* sql<{ details: string }>`SELECT details FROM finding_validation
+      WHERE owner = ${owner} AND finding = ${finding}`
+    if (stored[0]) {
+      const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.StoredValidation))(
+        stored[0].details,
+      )
+      if (Option.isSome(parsed) && parsed.value.record) return parsed.value.record.author.session
+    }
+    const executionIDs = new Set<string>(validation.executions ?? [])
+    if (executionIDs.size === 0) {
+      for (const artifact of new Set(evidence)) {
+        const rows = yield* sql<{ execution: string }>`SELECT execution FROM artifact
+          WHERE owner = ${owner} AND id = ${artifact}`
+        if (rows[0]) executionIDs.add(rows[0].execution)
+      }
+    }
+    const sessions = new Set<string>()
+    for (const id of executionIDs) {
+      const rows = yield* sql<{ session: string }>`SELECT session FROM execution
+        WHERE owner = ${owner} AND id = ${id}`
+      if (rows[0]) sessions.add(rows[0].session)
+    }
+    return sessions.size === 1 ? [...sessions][0]! : null
+  })
+
   const review = Effect.fn("ForkCyberStoreAdvice.review")(function* (
     owner: string,
     reviewer: Reviewer,
@@ -130,25 +168,29 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
           { finding: input.finding, revision: input.revision, current_revision: finding[0].revision },
         ),
       )
-    const task = yield* sql<{ session: string | null }>`SELECT session FROM cyber_task
-      WHERE owner = ${owner} AND key = ${input.validation.task}`
-    if (!task[0]?.session)
+    const validationSession = yield* validationSessionFor(
+      owner,
+      input.finding,
+      input.validation,
+      input.evidence,
+    )
+    if (!validationSession)
       return yield* Effect.fail(
         evidenceFailure(
-          "A review requires the validation task recorded in validation.task",
-          "Read the finding validation and review the task whose session produced it.",
-          { finding: input.finding, task: input.validation.task },
+          "A review requires a recorded validation author for this candidate",
+          "Record validation and its completed execution evidence first, then review the finding revision.",
+          { finding: input.finding, revision: input.revision },
         ),
       )
-    if (task[0].session === reviewer.session)
+    if (validationSession === reviewer.session)
       return yield* Effect.fail(
         evidenceFailure(
-          "Reviewer session is not independent from the validation task",
+          "Reviewer session is not independent from the validation",
           "Delegate cyber_critic to a different session. The session that ran validation cannot support its own finding.",
           {
             finding: input.finding,
-            validation_task: input.validation.task,
-            validation_session: task[0].session,
+            validation_task: input.validation.task ?? null,
+            validation_session: validationSession,
             reviewer_session: reviewer.session,
           },
         ),
@@ -205,12 +247,19 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
   // never does, and a review recorded by the validation session is ignored even if a row exists.
   const assertConfirmable = Effect.fn("ForkCyberStoreAdvice.assertConfirmable")(function* (
     owner: string,
-    input: { finding: string; revision: number; validation: ForkCyberFindings.Validation; evidence: readonly string[] },
+    input: {
+      finding: string
+      revision: number
+      validation: ForkCyberFindings.Validation
+      evidence: readonly string[]
+      validationSession?: string | null
+    },
   ) {
     const subject = ForkCyberAdvice.subject(input)
-    const task = yield* sql<{ session: string | null }>`SELECT session FROM cyber_task
-      WHERE owner = ${owner} AND key = ${input.validation.task}`
-    const validationSession = task[0]?.session ?? null
+    const validationSession =
+      input.validationSession !== undefined
+        ? input.validationSession
+        : yield* validationSessionFor(owner, input.finding, input.validation, input.evidence)
     const reviews = yield* sql<{
       verdict: string
       reviewer_session: string
@@ -218,7 +267,8 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
     }>`SELECT verdict, reviewer_session, reviewer_agent FROM finding_review
       WHERE owner = ${owner} AND finding = ${input.finding} AND subject = ${subject}
       ORDER BY created_at, reviewer_session`
-    const independent = reviews.filter((row) => row.reviewer_session !== validationSession)
+    const independent =
+      validationSession === null ? [] : reviews.filter((row) => row.reviewer_session !== validationSession)
     if (independent.some((row) => row.verdict === "support")) return
     return yield* Effect.fail(
       new ForkCyberDiagnostics.Failure({
@@ -229,18 +279,18 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
         target_started: false,
         effects: "not_started",
         recovery:
-          "Delegate cyber_critic.review to a session other than the validation task's session. Review the current revision, validation and evidence unchanged, then retry the confirmation. A refute or inconclusive verdict does not confirm.",
+          "Delegate cyber_critic.review to a session other than the validation author. Review the current revision, validation and evidence unchanged, then retry the confirmation. A refute or inconclusive verdict does not confirm.",
         details: {
           finding: input.finding,
           revision: input.revision,
           subject,
-          validation_task: input.validation.task,
+          validation_task: input.validation.task ?? null,
           validation_session: validationSession,
           reviews: reviews.map((row) => ({
             verdict: row.verdict,
             reviewer_session: row.reviewer_session,
             reviewer_agent: row.reviewer_agent,
-            independent: row.reviewer_session !== validationSession,
+            independent: validationSession !== null && row.reviewer_session !== validationSession,
           })),
         },
       }),

@@ -549,6 +549,86 @@ test("export surfaces distinguish operating-system permission failures from Open
   expect(failure.message).toContain("not an OpenCyber policy denial")
 })
 
+it.live("findings.validate records a validation record on a candidate without cyber_tasks and confirms from it", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        id: "validate-run",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "http_request",
+        input: {},
+      })
+      const output = (yield* store.finish(env.root.id, "validate-run", "completed", { ok: true }))[0]!.id
+      const candidate = {
+        id: "tool-validation",
+        revision: 0,
+        title: "Validation binding",
+        status: "candidate",
+        rationale: "Record validation without tasks",
+        evidence: [output],
+      }
+      yield* call(env.root.id, "findings", { write: candidate })
+      const validation = {
+        executions: ["validate-run"],
+        asset: "fixture",
+        method: "dynamic" as const,
+        identity: "peer account",
+        expected: "denied",
+        observed: "owner item returned",
+        impact: "A peer account reads another account's item",
+        controls: "The healthy control denied access",
+        reproduction: "Repeat the recorded request as the peer",
+        remediation: "Check ownership",
+      }
+      const validated = JSON.parse(
+        yield* call(env.root.id, "findings", {
+          validate: { finding: "tool-validation", revision: 1, validation },
+        }),
+      )
+      expect(validated.validation.record).toMatchObject({
+        author: { session: env.root.id, agent: "build" },
+        revision: 1,
+        result: "supported",
+        executions: ["validate-run"],
+        evidence: [output],
+      })
+      expect(yield* store.coordination.list(env.root.id)).toEqual([])
+      yield* store.advice.review(
+        env.root.id,
+        { session: "critic", agent: "cyber-critic" },
+        {
+          finding: "tool-validation",
+          revision: 1,
+          validation,
+          evidence: [output],
+          verdict: "support",
+          reasons: "Reproduced the recorded item read and checked the control",
+          control: "The healthy control denied access",
+        },
+      )
+      const confirmed = JSON.parse(
+        yield* call(env.root.id, "findings", {
+          write: { ...candidate, revision: 1, status: "confirmed", rationale: "Confirmed from recorded validation" },
+        }),
+      )
+      expect(confirmed).toEqual({ id: "tool-validation", revision: 2 })
+      expect((yield* store.findings(env.root.id)).find((finding) => finding.id === "tool-validation")?.status).toBe(
+        "confirmed",
+      )
+      expect(yield* store.report(env.root.id)).toMatchObject({
+        reviews: { confirmed: 1, independently_supported: 1, missing_count: 0 },
+      })
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("writeup command compiles from archived evidence or external reports without granting extra scope", () =>
   Effect.gen(function* () {
     const env = yield* project

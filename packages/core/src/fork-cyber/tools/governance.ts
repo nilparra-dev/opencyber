@@ -486,7 +486,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "findings",
       options: { codemode: false },
       description:
-        "List findings or write a candidate, confirmed or discarded finding. Create a candidate first. Confirmation requires a completed supported cyber-validate task for the asset, its output evidence from the recorded authorized session/executor and explicit method, identity, expected/observed result, demonstrated impact, controls, reproduction and remediation. metadata may record severity, CWE, a CVSS vector and score, confidence, a dedupe key, remediation and references. A CVSS score must match its severity band (low 0.1-3.9, medium 4.0-6.9, high 7.0-8.9, critical 9.0-10); info findings carry no score. Direct primary validation retains the primary's real agent. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {\"write\":{\"revision\":0,\"title\":\"IDOR on item 42\",\"status\":\"candidate\",\"rationale\":\"reader retrieves another user's item\",\"evidence\":[\"output-artifact-id\"]}}.",
+        'List findings, write a candidate, confirmed or discarded finding, or record validation for a candidate. Create a candidate first. Validation binds to the candidate revision and its completed output evidence: include validation in a candidate or confirmed write, or call validate ({finding, revision, validation}) without creating any cyber_tasks task. A validation without task references existing completed execution ids (validation.executions) or derives them from the candidate evidence; its author session/agent, candidate revision, result and execution references are stored internally. Confirmation requires a supported validation result with demonstrated security impact, accepted output evidence from the recorded authorized validation author and an independent support review for the exact finding revision, validation and evidence. Evidence from another engagement, incomplete executions or invalid authors are refused. Legacy task-backed validation stays accepted. metadata may record severity, CWE, a CVSS vector and score, confidence, a dedupe key, remediation and references. A CVSS score must match its severity band (low 0.1-3.9, medium 4.0-6.9, high 7.0-8.9, critical 9.0-10); info findings carry no score. Direct primary validation retains the primary\'s real agent. These contracts establish provenance; reviewers still assess technical correctness and severity. Reporting agents may only read. Example: {"write":{"revision":0,"title":"IDOR on item 42","status":"candidate","rationale":"reader retrieves another user\'s item","evidence":["output-artifact-id"]}} then {"validate":{"finding":"finding-id","revision":1,"validation":{"asset":"app.example.test","method":"dynamic","identity":"peer account","expected":"denied","observed":"owner item returned","impact":"peer reads another account item","controls":"owner route allowed and anonymous denied","reproduction":"repeat the recorded request as the peer","remediation":"check object ownership"}}}.',
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
         write: Schema.optional(
@@ -505,10 +505,29 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             metadata: Schema.optional(ForkCyberFindings.Metadata),
           }),
         ),
+        validate: Schema.optional(
+          Schema.Struct({
+            finding: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+            revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+            validation: ForkCyberFindings.Validation,
+          }),
+        ),
       }),
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)
+          if (input.validate) {
+            if (input.write) return yield* new Tool.Error({ message: "Use either write or validate, not both." })
+            if (cyberMode !== "free" && context.agent === "cyber-report")
+              return yield* new Tool.Error({ message: "The reporting agent can only read findings." })
+            if (cyberMode !== "free" && context.agent === "cyber-critic")
+              return yield* new Tool.Error({
+                message: "The critic agent can only read findings; record a verdict with cyber_critic.",
+              })
+            return {
+              content: JSON.stringify(yield* store.validateFinding(owner, input.validate)),
+            }
+          }
           if (input.write) {
             if (cyberMode !== "free" && context.agent === "cyber-report")
               return yield* new Tool.Error({ message: "The reporting agent can only read findings." })
