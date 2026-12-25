@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 13 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 11 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 The native tool contract is explicit and versioned in `packages/core/test/plugin/fork-cyber-native-contract.test.ts`. It compares the real registry with its tool list and guards mode policy, roles, permissions, per-action risk decisions, direct Code Mode routes, input repair, tool hooks and the tools kept after compaction. Names in `ForkCyberNativeTools` are reserved: a plugin tool registration that would shadow one is skipped with a `Tool name collision` diagnostic and the native definition stays registered. The same suite verifies that an audit can be resumed, a candidate reviewed and the report exported with every other native catalog entry removed, while confirmation and coverage-integrity gates still hold.
 
@@ -33,15 +33,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. The jar stays sealed in the per-audit web session store; no credential tool is exposed. | [http sequence](http-sequence.md)   |
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
 | `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
-
-## Execution environment
-
-| Tool               | Risk | What it does                                                                                          | Guide                                                         |
-| ------------------ | ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `kali_run`         | R1   | Runs an allowlisted binary in a Kali container job (Docker or rootless Podman); free mode accepts any binary in the configured image. Other binaries, shells and interpreters are refused in hardened modes. The operator network is `host` by default on WSL2, which gives live access without Docker, or `none` for offline work; pass `network: "none"` to force offline. The tool content is the command's raw stdout and stderr; exit code and artifact IDs are in metadata. A callback option starts the Docker engagement-network SSRF listener and injects the harness-generated URL; free mode can fetch it with a network client in the image. | [kali](kali.md), [network controls](network.md) |
-| `kali_environment` | R0   | Shows this engagement's Kali containers, or stops them and clears stale locks.                        | [kali](kali.md)                                        |
-
-The toolbox image is installed and verified by the operator with `opencyber runtime install`; the model cannot choose the image, digest, signature or backend. See the [signed runtime](runtime.md).
 
 ## Errors
 

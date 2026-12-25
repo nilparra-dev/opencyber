@@ -48,7 +48,7 @@ describe("fork-cyber mode tools", () => {
   test("free leaves the catalog and every role unrestricted", () => {
     expect(ForkCyberPolicy.modeTools("free")).toBeUndefined()
     expect(ForkCyberPolicy.allowed("free", "build", "write")).toBe(true)
-    expect(ForkCyberPolicy.allowed("free", "cyber-recon", "kali_run")).toBe(true)
+    expect(ForkCyberPolicy.allowed("free", "cyber-recon", "http_request")).toBe(true)
   })
 
   test("retired modes are rejected and only public modes are selectable", () => {
@@ -83,8 +83,6 @@ describe("fork-cyber mode tools", () => {
       "http_replay",
       "http_sequence",
       "cyber_proxy",
-      "kali_run",
-      "kali_environment",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(ForkCyberPolicy.allowed("assessment", "build", "write")).toBe(true)
@@ -449,7 +447,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
         invocation: "direct",
         availability: "available",
       })
-      expect(enumeration.roles.find((role) => role.role === "cyber-enum")!.prohibited).toContain("kali_run")
+      expect(enumeration.current.tools.every((item) => item.availability !== "missing")).toBe(true)
       const retired = [
         "cyber_services",
         "cyber_surface",
@@ -459,14 +457,17 @@ it.live("assessment applies exclusions to primary and generic children and treat
         "cyber_cloud",
         "cyber_container",
         "cyber_supply_chain",
+        "kali_run",
+        "kali_environment",
       ]
       for (const tool of retired) expect(enumeration.current.tools.map((item) => item.name)).not.toContain(tool)
       const validation = yield* capabilities("cyber-validate")
       for (const tool of retired) expect(validation.current.tools.map((item) => item.name)).not.toContain(tool)
+      expect(validation.current.tools.every((item) => item.availability !== "missing")).toBe(true)
       expect(validation.current.tools).toContainEqual({
-        name: "kali_run",
+        name: "http_sequence",
         invocation: "direct",
-        availability: "missing",
+        availability: "available",
       })
       const proposal = yield* call(root.id, "engagement", { include: ["127.0.0.1"] })
       expect(proposal).toContain('"applied":false')

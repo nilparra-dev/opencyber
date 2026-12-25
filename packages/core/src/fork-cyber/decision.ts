@@ -2,7 +2,6 @@ export * as ForkCyberDecision from "./decision.js"
 
 import { createHash } from "node:crypto"
 import { Option, Schema } from "effect"
-import { ForkCyberKaliAllowlist } from "./kali-allowlist.js"
 import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberScope } from "./scope.js"
@@ -39,8 +38,6 @@ const declared: Readonly<Record<string, Declaration>> = {
   http_compare: "R0",
   http_replay: "R1",
   http_request: "R1",
-  kali_environment: "R0",
-  kali_run: "R1",
   notes: "R0",
 }
 
@@ -113,9 +110,6 @@ export function decide(request: {
   const risk = riskOf(governed, request.input)
   if (risk === undefined) return { decision: "deny", reason: "undeclared_action" }
   if (!permits(request.mode, request.agent, risk)) return { decision: "deny", reason: "above_ceiling", risk }
-  // kali_run takes free-form argv, so its binary is checked after the risk class.
-  if (request.tool === "kali_run" && !ForkCyberKaliAllowlist.allows(request.input))
-    return { decision: "deny", reason: "binary_not_allowlisted", risk }
   if (risk !== "R2") return { decision: "allow", reason: "allowed", risk }
   const action = actionID(request.tool, request.input)
   if (!request.declared?.includes(action)) return { decision: "deny", reason: "not_declared", risk, action }

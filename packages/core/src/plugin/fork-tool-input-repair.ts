@@ -8,9 +8,7 @@ const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unkno
 // it to the read action before validation. The schemas keep `action` required on purpose: a
 // lenient read branch would swallow partial payloads, while this only fires when the payload
 // carries read-shaped keys (or none), so every other mistake keeps the schema's own error.
-const READ_DEFAULTS: Record<string, { action: string; keep: string[] }> = {
-  kali_environment: { action: "status", keep: [] },
-}
+const READ_DEFAULTS: Record<string, { action: string; keep: string[] }> = {}
 
 export function normalize(tool: string, value: unknown) {
   const fallback = READ_DEFAULTS[tool]

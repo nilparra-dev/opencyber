@@ -166,7 +166,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_WEB +
       COORDINATION +
-      "\nUse HTTP and replay tools within scope. kali_run, network tools and host shell access are unavailable to this phase."
+      "\nUse HTTP and replay tools within scope. No native Kali runner or host shell access is exposed to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-web"))
   })
   editor.update(Agent.ID.make("cyber-exploit-net"), (agent) => {
@@ -177,7 +177,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_NET +
       COORDINATION +
-      "\nRun commands only through kali_run within its allowlist and network policy. Web tools and host shell access are unavailable to this phase."
+      "\nUse HTTP request and evidence tools within scope. Host shell access is unavailable to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-net"))
   })
   editor.update(Agent.ID.make("cyber-postex"), (agent) => {
@@ -196,7 +196,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.description =
       "Optional independent validation of a reported finding with raw evidence. Delegate when requested or authorized by the session policy; the primary can perform validation directly."
     agent.mode = "subagent"
-    agent.system = VALIDATE + COORDINATION + "\nRun commands only through kali_run. Host shell access is unavailable."
+    agent.system = VALIDATE + COORDINATION + "\nUse HTTP, evidence and findings tools within scope. No native Kali runner or host shell access is exposed."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-validate"))
   })
   editor.update(Agent.ID.make("cyber-report"), (agent) => {

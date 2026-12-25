@@ -86,7 +86,7 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 9,
+  version: 10,
   tools: [
     "cyber_capabilities",
     "cyber_proxy",
@@ -98,8 +98,6 @@ const contract = {
     "http_replay",
     "http_request",
     "http_sequence",
-    "kali_environment",
-    "kali_run",
     "notes",
   ],
   risks: {
@@ -124,8 +122,6 @@ const contract = {
     http_compare: "R0",
     http_replay: "R1",
     http_request: "R1",
-    kali_environment: "R0",
-    kali_run: "R1",
     notes: "R0",
   } as const,
 } as const
@@ -157,7 +153,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(9)
+      expect(contract.version).toBe(10)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -212,7 +208,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
             ? [["", declared, {}]]
             : Object.entries(declared).map(([key, risk]) => [key, risk, actionInput(key)] as const)
         for (const [, risk, rawInput] of actions) {
-          const input = tool === "kali_run" ? { argv: ["cat"] } : rawInput
+          const input = rawInput
           risks.push(risk)
           const action = ForkCyberDecision.actionID(tool, input)
           const declaredActions = risk === "R2" ? [action] : []
@@ -237,7 +233,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       }
       expect(risks).not.toContain("R3")
 
-      expect(ForkToolInputRepair.normalize("kali_environment", {})).toEqual({ action: "status" })
+      expect(ForkToolInputRepair.normalize("http_sequence", {})).toEqual({})
       expect(ForkToolInputRepair.normalize("findings", {})).toEqual({})
       expect(JSON.parse(yield* call(env.root.id, "notes", { before: "2" })).items).toEqual([])
       const rejected = yield* call(env.root.id, "notes", { before: "not-a-number" }).pipe(Effect.flip)
