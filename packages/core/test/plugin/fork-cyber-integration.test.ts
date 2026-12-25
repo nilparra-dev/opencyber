@@ -1471,13 +1471,33 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
         JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
       )
       expect(yield* call(env.root.id, "engagement", {})).toContain("No engagement recorded")
+      const global = yield* Global.Service
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        id: "seed-deny-artifact",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "http_request",
+        input: {},
+      })
+      const [deniedArtifact] = yield* store.artifact(
+        env.root.id,
+        "seed-deny-artifact",
+        "input",
+        Buffer.from("denied fixture text"),
+        "text/plain",
+      )
+      yield* store.finish(env.root.id, "seed-deny-artifact", "completed", {})
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_interact", resource: "*", effect: "deny" })
+          agent.permissions.push({ action: "cyber_artifacts", resource: "*", effect: "deny" })
         }),
       )
       expect(
-        Exit.isFailure(yield* call(env.root.id, "cyber_interact", { action: "list" }).pipe(Effect.exit)),
+        Exit.isFailure(
+          yield* call(env.root.id, "cyber_artifacts", { artifacts: [deniedArtifact!.id] }).pipe(Effect.exit),
+        ),
       ).toBe(true)
     }).pipe(env.provide)
   }),

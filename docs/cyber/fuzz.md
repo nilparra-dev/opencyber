@@ -1,5 +1,7 @@
 # Fuzz executors (A3)
 
+The `cyber_fuzz` tool is retired in Phase 3; no current native tool runs fuzz profiles or records new import/sequence actions. Stored fuzz executions, observations, imported scanner reports and provenance remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+
 This is the A3 deliverable of [coverage and runtime](coverage-runtime.md): operator-owned fuzz profiles, the
 `cyber_fuzz` tool, Schemathesis and Nuclei adapters, offline ZAP/Burp/RESTler imports, and a two-step
 confirmation. The model picks a profile id. It never supplies argv, a template path, an engine version, a flag or

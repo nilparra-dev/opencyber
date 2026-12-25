@@ -1,5 +1,7 @@
 # Discovery (`cyber_discover`)
 
+The `cyber_discover` tool is retired in Phase 3; no current native tool performs DNS, certificate transparency or host discovery. Stored discovery executions and observations remain readable through `evidence` and `cyber_report`, and their provenance is preserved. The mechanism record below is historical.
+
 `cyber_discover` gathers what an engagement may observe about its declared targets. It replaces `cyber_dns` in the catalog. Its four actions differ in risk and in what they require.
 
 | Action         | Risk | Target                     | Requires                                                                                        |

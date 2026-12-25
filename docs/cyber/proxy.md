@@ -2,7 +2,7 @@
 
 `cyber_proxy` is a local HTTP/1.1 intercepting proxy. It pauses an exchange, returns it to the model, and resumes it after the model edits, forwards, drops or answers it. It is the Burp-style loop built into the harness: request interception, response interception, match and replace, history, and the same scope, pacing and evidence path as `http_request`.
 
-The proxy does not replace the existing tools. `http_replay` is still the replay path for a captured exchange, `http_compare` compares two captures, `cyber_fuzz` runs operator profiles, and `cyber_interact` handles OAST callbacks.
+The proxy does not replace the remaining tools. `http_replay` is still the replay path for a captured exchange and `http_compare` compares two captures; the former `cyber_fuzz` and `cyber_interact` tools are retired, and their stored runs and callbacks remain readable as evidence.
 
 ## Start it
 
