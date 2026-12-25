@@ -225,25 +225,13 @@ jobs:
       - name: Unit tests (packages/core shard)
         run: GITHUB_ACTIONS=false bun turbo test --filter=./packages/core -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-  cyber-kali:
+  # Current native catalog contracts, evidence integrity/isolation and compiled CLI delivery.
+  # The retired Kali, Chromium, Semgrep and compiled surface labs were replaced by this
+  # clean-runner lab before their jobs were removed.
+  cyber-contracts:
     needs: changes
     if: needs.changes.outputs.cyber == 'true'
-    uses: ./.github/workflows/fork-kali.yml
-
-  cyber-browser:
-    needs: changes
-    if: needs.changes.outputs.cyber == 'true'
-    uses: ./.github/workflows/fork-browser.yml
-
-  cyber-code-review:
-    needs: changes
-    if: needs.changes.outputs.cyber == 'true'
-    uses: ./.github/workflows/fork-code-review.yml
-
-  cyber-surfaces:
-    needs: changes
-    if: needs.changes.outputs.cyber == 'true'
-    uses: ./.github/workflows/fork-surfaces.yml
+    uses: ./.github/workflows/fork-contracts.yml
 
   # Branch protection requires checks named `typecheck` and `test`; these jobs
   # report the combined result of the jobs above under those names.
@@ -258,7 +246,7 @@ jobs:
         run: exit 1
 
   test:
-    needs: [changes, unit, core, cyber-kali, cyber-browser, cyber-code-review, cyber-surfaces]
+    needs: [changes, unit, core, cyber-contracts]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -266,6 +254,6 @@ jobs:
       - name: Check test results
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
-      - name: Require all relevant cyber labs and compiled smokes
-        if: needs.changes.outputs.cyber == 'true' && (needs.cyber-kali.result != 'success' || needs.cyber-browser.result != 'success' || needs.cyber-code-review.result != 'success' || needs.cyber-surfaces.result != 'success')
+      - name: Require the current cyber contract lab
+        if: needs.changes.outputs.cyber == 'true' && needs.cyber-contracts.result != 'success'
         run: exit 1
