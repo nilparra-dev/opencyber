@@ -246,7 +246,7 @@ Error text from a transport or a target can echo a cookie, an extracted token or
 
 ## Integration
 
-Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` (migration 17) and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. The rest of this section is the original design record.
+Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` (migration 17) and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. `store-web-session.ts` owns the protected key path, loading and read-only availability probe; the tool does not import or expose the credential catalog. Each row is filtered by audit owner and its AES-GCM binding covers owner, label and origin, so an audit cannot read, copy or restore another audit's state. `cyber_capabilities` reports only `environment.web_session` availability (`available` or `blocked`) and a block reason when the key file is invalid or unreadable. The rest of this section is the original design record.
 
 ### `http.ts`
 
@@ -360,7 +360,7 @@ CREATE TABLE IF NOT EXISTS web_session (
 3. Attach the module at `store.ts` line 318 and expose it in the return object at line 330.
 4. Add the table to `store-archive.ts` export and purge, before `engagement`; a purge that leaves the jar behind lets a later read recover a session for a closed engagement.
 5. The provider maps a row to `Stored`, fails on `revoked_at` or `expires_at <= now`, and returns `undefined` only when no row exists.
-6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key.
+6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key. The applied implementation exposes this through `store-web-session.ts` (`keyFile`, `loadKey`, `status`) using the neutral `key-file.ts` helper, so `http_sequence` stays independent of `cyber_credentials` and existing sealed sessions remain readable.
 7. The operator registers a session label with its origin and expiry through an operator script, never the model. The model names the label only.
 
 The alternative, a `web_session` value in `engagement_credential`, also needs another CHECK rebuild (versions 11 and 12 show the pattern), an `origin` column and changes to the credential lease. A separate table keeps the credential lease's write-capable refusal and the web session's mutable jar separate.
