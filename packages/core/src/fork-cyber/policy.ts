@@ -36,7 +36,7 @@ const assessmentTools = [
   "request",
   "replay",
   "sequence",
-  "cyber_proxy",
+  "proxy",
 ] as const
 
 // Development and free leave the catalog unrestricted; assessment uses its explicit catalog.

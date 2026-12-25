@@ -108,6 +108,20 @@ test("legacy permission rules keep restrictions attached and never widen access"
     ).toBe("allow")
   }
 
+  const cyberWildcard = ForkCyberToolNames.permissionRules([
+    allowAll,
+    { action: "cyber_*", resource: "https://app.example.test/*", effect: "deny" },
+  ])
+  for (const name of ["report", "capabilities", "proxy"]) {
+    expect(
+      PermissionPolicy.evaluate(
+        PermissionPolicy.fromRules(cyberWildcard.rules),
+        name,
+        "https://app.example.test/api",
+      ).effect,
+    ).toBe("deny")
+  }
+
   const conflict = ForkCyberToolNames.permissionRules([
     { action: "http_request", resource: "*", effect: "allow" },
     { action: "request", resource: "*", effect: "deny" },
@@ -308,6 +322,47 @@ it.live("stored rows and persisted rules resolve activated HTTP names and merge 
       expect(
         yield* permission.allows({ action: "http_request", resources: ["*"], sessionID: env.root.id }),
       ).toBe(false)
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("stored rows and persisted rules resolve the activated proxy name", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const global = yield* Global.Service
+      const sessions = yield* Session.Service
+      const permission = yield* Permission.Service
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        id: "legacy-proxy-run",
+        tool: "cyber_proxy",
+        input: {},
+      })
+      yield* store.finish(env.root.id, "legacy-proxy-run", "completed", {})
+      const proxyRequest = { action: "proxy", resources: ["*"], sessionID: env.root.id }
+      expect(yield* permission.allows(proxyRequest)).toBe(true)
+      for (const tool of ["proxy", "cyber_proxy"]) {
+        const page = yield* store.executionsPage(env.root.id, { tool })
+        expect(page.items).toEqual([
+          expect.objectContaining({ id: "legacy-proxy-run", tool: "proxy", legacy_tool: "cyber_proxy" }),
+        ])
+      }
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
+      expect(capabilities.current.tools).toContainEqual({
+        name: "proxy",
+        invocation: "direct",
+        path: "proxy",
+        availability: "available",
+      })
+      yield* sessions.setPermissions({
+        sessionID: env.root.id,
+        permissions: [{ action: "cyber_proxy", resource: "*", effect: "deny" }],
+      })
+      expect(yield* permission.allows(proxyRequest)).toBe(false)
     }).pipe(env.provide)
   }),
 )

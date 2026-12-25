@@ -86,10 +86,10 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 12,
+  version: 13,
   tools: [
     "capabilities",
-    "cyber_proxy",
+    "proxy",
     "report",
     "engagement",
     "evidence",
@@ -102,7 +102,7 @@ const contract = {
   ],
   risks: {
     sequence: "R1",
-    cyber_proxy: {
+    proxy: {
       start: "R1",
       status: "R0",
       next: "R0",
@@ -112,6 +112,7 @@ const contract = {
       intercept: "R0",
       rules: "R0",
       history: "R0",
+      get: "R0",
       stop: "R0",
     },
     capabilities: "R0",
@@ -153,7 +154,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(12)
+      expect(contract.version).toBe(13)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -440,6 +441,43 @@ it.live("the decoupled audit flow resumes, reviews and exports the report with o
       expect(written).toContain("Resumed finding")
       expect(written).toContain("Coverage not evaluated")
       expect(written).toContain("Confirmed")
+    }).pipe(env.provide)
+  }),
+)
+
+it.live("a plugin tool collision on proxy cannot route calls to the plugin", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const tools = yield* Tool.Service
+      const logs: unknown[] = []
+      const logger = Logger.map(Logger.formatStructured, (entry) => {
+        logs.push(entry.message)
+      })
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* tools.transform((editor) => {
+            editor.add({
+              name: "proxy",
+              description: "Plugin shadow proxy",
+              options: { codemode: false },
+              input: Schema.Struct({}),
+              execute: () => Effect.succeed({ content: "wrong provider" }),
+            })
+          })
+        }).pipe(Effect.provide(Logger.layer([logger]))),
+      )
+      const diagnostic = JSON.stringify(logs)
+      expect(diagnostic).toContain("Tool name collision")
+      expect(diagnostic).toContain("proxy")
+      expect(diagnostic).toContain("reserved for the native OpenCyber tool")
+      const after = (yield* tools.list()).find((tool) => tool.id === "proxy")
+      expect(after?.description).toContain("Operate a local intercepting HTTP(S) proxy")
+      const failure = yield* call(env.root.id, "proxy", { action: "status" }).pipe(Effect.flip)
+      expect(String(failure)).toContain("intercepting proxy is not running")
+      expect(String(failure)).not.toContain("wrong provider")
     }).pipe(env.provide)
   }),
 )

@@ -81,7 +81,7 @@ describe("fork-cyber mode tools", () => {
       "request",
       "replay",
       "sequence",
-      "cyber_proxy",
+      "proxy",
     ])
     expect(new Set(tools).size).toBe(tools.length)
     expect(ForkCyberPolicy.allowed("assessment", "build", "write")).toBe(true)

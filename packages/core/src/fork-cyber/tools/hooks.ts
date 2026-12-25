@@ -16,7 +16,7 @@ const administrative = new Set([
   "request",
   "replay",
   "compare",
-  "cyber_proxy",
+  "proxy",
   "capabilities",
   "report",
 ])

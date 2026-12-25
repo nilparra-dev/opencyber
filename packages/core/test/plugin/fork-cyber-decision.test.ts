@@ -36,7 +36,7 @@ describe("risk ceilings", () => {
   })
 
   test("free mode allows actions without declarations and non-allowlisted Kali binaries", () => {
-    expect(verdict("free", "cyber-free", "cyber_proxy", { action: "status" })).toMatchObject({
+    expect(verdict("free", "cyber-free", "proxy", { action: "status" })).toMatchObject({
       decision: "allow",
     })
     expect(verdict("free", "build", "write", {})).toMatchObject({ decision: "allow" })
@@ -70,7 +70,7 @@ describe("declarations", () => {
 
 describe("decisions", () => {
   test("action identifiers name the tool and its variant", () => {
-    expect(ForkCyberDecision.actionID("cyber_proxy", { action: "history" })).toBe("cyber_proxy.history")
+    expect(ForkCyberDecision.actionID("proxy", { action: "history" })).toBe("proxy.history")
   })
 
   test("approval targets are endpoints without query strings", () => {

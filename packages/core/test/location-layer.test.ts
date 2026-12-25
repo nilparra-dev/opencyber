@@ -514,7 +514,7 @@ describe("LocationServiceMap", () => {
               "request",
               "replay",
               "compare",
-              "cyber_proxy",
+              "proxy",
               "capabilities",
               "report",
               "sequence",
