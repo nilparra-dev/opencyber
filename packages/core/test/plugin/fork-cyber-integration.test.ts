@@ -1391,6 +1391,59 @@ it.live("historical analysis evidence verifies stored bytes and keeps finding li
   }),
 )
 
+it.live("historical cloud and container reports open without their analyzers", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+    yield* Effect.gen(function* () {
+      for (const [id, tool, payload, title] of [
+        ["historical-cloud", "cyber_cloud", { format: "opencyber-cloud-analysis-v1", findings: [{ id: "I001" }] }, "Historical cloud candidate"],
+        [
+          "historical-container",
+          "cyber_container",
+          { format: "opencyber-container-review-v1", findings: [{ rule: "privileged" }] },
+          "Historical container candidate",
+        ],
+      ] as const) {
+        yield* store.start({
+          id,
+          owner: env.root.id,
+          session: env.root.id,
+          agent: "build",
+          tool,
+          input: { action: "config_audit" },
+        })
+        const [output] = yield* store.finish(env.root.id, id, "completed", payload)
+        yield* store.finding(env.root.id, {
+          id: `${id}-finding`,
+          revision: 0,
+          title,
+          status: "candidate",
+          rationale: "Historical analyzer output remains readable without the analyzer installed",
+          evidence: [output!.id],
+        })
+      }
+      const report = yield* call(env.root.id, "cyber_report", {})
+      expect(report).toContain("Historical cloud candidate")
+      expect(report).toContain("Historical container candidate")
+      expect(report).toContain('"tool":"cyber_cloud"')
+      expect(report).toContain('"tool":"cyber_container"')
+      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      expect(markdown).toContain("| Candidate | 2 |")
+      const bundle = JSON.parse(
+        yield* call(env.root.id, "cyber_report", {
+          format: "writeup",
+          writeup: { title: "Historical analyzers", render_pdf: false },
+        }),
+      )
+      const written = yield* Effect.promise(() => Bun.file(bundle.markdown).text())
+      expect(written).toContain("Historical cloud candidate")
+      expect(written).toContain("Historical container candidate")
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("phase restrictions reject direct tool calls even with permissive agent configuration", () =>
   Effect.gen(function* () {
     const env = yield* project

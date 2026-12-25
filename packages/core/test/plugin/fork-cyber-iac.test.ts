@@ -6,6 +6,7 @@ import { ForkCyberCodeReview } from "@opencode/core/fork-cyber/code-review"
 import { ForkCyberIacScan } from "@opencode/core/fork-cyber/iac-scan"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberKaliAllowlist } from "@opencode/core/fork-cyber/kali-allowlist"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -83,17 +84,7 @@ test("unsupported extensions and parent segments are refused before any job star
           files: [{ file: "infra/../main.tf", artifact: "artifact-id" }],
         }).pipe(Effect.flip)
         expect(String(traversal)).toContain("parent segments")
-        const outside = yield* ForkCyberIacScan.run(
-          store,
-          tmp.path,
-          kali,
-          { ...assessment, agent: "cyber-postex" },
-          {
-            action: "iac_scan",
-            files: [{ file: "infra/main.tf", artifact: "artifact-id" }],
-          },
-        ).pipe(Effect.flip)
-        expect(String(outside)).toContain("cannot execute cyber_cloud")
+        expect(ForkCyberRoles.allowed("cyber-postex", "cyber_cloud")).toBe(false)
       }),
     ),
   )

@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 16 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 13 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 The native tool contract is explicit and versioned in `packages/core/test/plugin/fork-cyber-native-contract.test.ts`. It compares the real registry with its tool list and guards mode policy, roles, permissions, per-action risk decisions, direct Code Mode routes, input repair, tool hooks and the tools kept after compaction. Names in `ForkCyberNativeTools` are reserved: a plugin tool registration that would shadow one is skipped with a `Tool name collision` diagnostic and the native definition stays registered. The same suite verifies that an audit can be resumed, a candidate reviewed and the report exported with every other native catalog entry removed, while confirmation and coverage-integrity gates still hold.
 
@@ -33,14 +33,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. The jar stays sealed in the per-audit web session store; no credential tool is exposed. | [http sequence](http-sequence.md)   |
 | `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
 | `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
-
-## Code, artifacts, cloud and containers
-
-| Tool                     | Risk                                                                     | What it does                                                                                                      | Guide                                |
-| ------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `cyber_cloud`            | `iam_analyze`, `iac_scan` R0. `inventory`, `config_audit`, `k8s_rbac` R1 | Offline IAM and Checkov analysis, and read-only GET requests to AWS S3 and Kubernetes RBAC endpoints.             | [cloud](cloud.md)             |
-| `cyber_container`        | `dockerfile_lint`, `runtime_review`, `image_scan` R0. `pull` R1          | Offline Dockerfile and `docker inspect` review, advisory matching, and pulling one image pinned by digest.        | [container](container.md)     |
-| `cyber_supply_chain`     | `osv`, `sbom`, `vex`, `image` R0                                | Offline OSV matching, CycloneDX SBOM, VEX statements and image inventory matching. | [supply chain](supply-chain.md) |
 
 ## Execution environment
 

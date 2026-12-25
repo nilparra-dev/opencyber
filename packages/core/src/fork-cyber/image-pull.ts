@@ -29,8 +29,6 @@ export const run = Effect.fn("ForkCyberImagePull.run")(function* (
   input: Action,
   docker: Docker = cli,
 ) {
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_container"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_container`))
   const image = ForkCyberScope.imageReference(input.image)
   if (image === undefined)
     return yield* Effect.fail(

@@ -6,7 +6,6 @@ import path from "node:path"
 import { ForkCyberAdvisory } from "./advisory.js"
 import { ForkCyberDependencyInventory } from "./dependency-inventory.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
-import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberStore } from "./store.js"
 
 const text = (maximum: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maximum))
@@ -154,8 +153,6 @@ export const run = Effect.fn("ForkCyberSupplyChain.run")(function* (
   assessment: Assessment,
   input: Action,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_supply_chain"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_supply_chain`))
   if (input.action === "osv") {
     const snapshot = yield* load(assessment.directory, input.snapshot, input.sha256, assessment.permission)
     const matched = match(snapshot, input.packages)

@@ -1,5 +1,7 @@
 # Container assessment
 
+The `cyber_container` tool is retired in Phase 3; no current native tool lints Dockerfiles, reviews container configuration, scans images or pulls digests. Historical reports and evidence remain readable through `evidence` and `cyber_report` without Docker analyzers installed. The mechanism record below is historical.
+
 `cyber_container` has four actions. `dockerfile_lint`, `runtime_review` and `image_scan` review captured artifacts offline (R0): they never pull, run, mount or inspect an image, and each call is a recorded execution with network `none`. `pull` (R1, assessment mode only) is the only action that contacts a registry; it fetches one image pinned by digest from a registry in the engagement.
 
 Findings from the review actions are candidates. An empty result does not prove that an image is hardened or free of known vulnerabilities.

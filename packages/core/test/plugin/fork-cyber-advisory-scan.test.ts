@@ -406,9 +406,11 @@ test("the retired code-review analysis has no declaration while container image_
   expect(
     ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input: sca }),
   ).toMatchObject({ decision: "deny" })
+  expect(ForkCyberDecision.declaration("cyber_container")).toBeUndefined()
   expect(
-    ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_container", input: image }),
-  ).toMatchObject({ decision: "allow", risk: "R0" })
+    ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool: "cyber_container", input: image })
+      .decision,
+  ).toBe("deny")
 })
 
 test("the code review and container actions decode their discriminators and reject unknown ones", () => {

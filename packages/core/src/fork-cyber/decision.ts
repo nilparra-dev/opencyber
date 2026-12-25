@@ -19,7 +19,6 @@ type Declaration = Risk | Readonly<Record<string, Risk>>
 // are not governed by risk; the role and mode rules still apply to them.
 const declared: Readonly<Record<string, Declaration>> = {
   http_sequence: "R1",
-  cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
   cyber_proxy: {
     start: "R1",
     status: "R0",
@@ -34,8 +33,6 @@ const declared: Readonly<Record<string, Declaration>> = {
   },
   cyber_capabilities: "R0",
   cyber_report: "R0",
-  cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
-  cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
   engagement: "R0",
   evidence: "R0",
   findings: "R0",

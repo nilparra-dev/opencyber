@@ -80,11 +80,8 @@ describe("fork-cyber mode tools", () => {
       "cyber_capabilities",
       "cyber_report",
       "http_request",
-      "cyber_cloud",
-      "cyber_container",
       "http_replay",
       "http_sequence",
-      "cyber_supply_chain",
       "cyber_proxy",
       "kali_run",
       "kali_environment",
@@ -459,6 +456,9 @@ it.live("assessment applies exclusions to primary and generic children and treat
         "cyber_host",
         "cyber_directory",
         "cyber_database",
+        "cyber_cloud",
+        "cyber_container",
+        "cyber_supply_chain",
       ]
       for (const tool of retired) expect(enumeration.current.tools.map((item) => item.name)).not.toContain(tool)
       const validation = yield* capabilities("cyber-validate")

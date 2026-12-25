@@ -86,14 +86,11 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 8,
+  version: 9,
   tools: [
     "cyber_capabilities",
-    "cyber_cloud",
-    "cyber_container",
     "cyber_proxy",
     "cyber_report",
-    "cyber_supply_chain",
     "engagement",
     "evidence",
     "findings",
@@ -107,7 +104,6 @@ const contract = {
   ],
   risks: {
     http_sequence: "R1",
-    cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
     cyber_proxy: {
       start: "R1",
       status: "R0",
@@ -122,8 +118,6 @@ const contract = {
     },
     cyber_capabilities: "R0",
     cyber_report: "R0",
-    cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
-    cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
     engagement: "R0",
     evidence: "R0",
     findings: "R0",
@@ -140,7 +134,6 @@ const nativeSet: ReadonlySet<string> = new Set(contract.tools)
 const readNative = [
   "cyber_capabilities",
   "cyber_report",
-  "cyber_supply_chain",
   "engagement",
   "evidence",
   "findings",
@@ -164,7 +157,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(8)
+      expect(contract.version).toBe(9)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -304,30 +297,13 @@ it.live("native tool hooks record decisions and executions for offline tools", (
       expect(yield* hooks.has("tool", "execute.before")).toBe(true)
       expect(yield* hooks.has("tool", "execute.after")).toBe(true)
       const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
-      yield* store.start({
-        id: "seed-hook-artifact",
-        owner: env.root.id,
-        session: env.root.id,
-        agent: "build",
-        tool: "http_request",
-        input: {},
-      })
-      const [artifact] = yield* store.artifact(
-        env.root.id,
-        "seed-hook-artifact",
-        "input",
-        Buffer.from(`FROM node:22-alpine@sha256:${"a".repeat(64)}\nUSER app\nHEALTHCHECK CMD true\n`),
-        "text/plain",
-      )
-      yield* store.finish(env.root.id, "seed-hook-artifact", "completed", {})
-      const result = JSON.parse(
-        yield* call(env.root.id, "cyber_container", { action: "dockerfile_lint", artifact: artifact!.id }),
-      )
-      expect(result).toHaveProperty("execution")
+      const fixture = path.join(env.directory, "hook-proof.txt")
+      yield* Effect.promise(() => Bun.write(fixture, "hook proof"))
+      expect(yield* call(env.root.id, "read", { path: fixture })).toContain("hook proof")
       const executions = yield* store.executions(env.root.id)
-      expect(executions.some((row) => row.tool === "cyber_container" && row.status === "completed")).toBe(true)
+      expect(executions.some((row) => row.tool === "read" && row.status === "completed")).toBe(true)
       const decisions = yield* store.decisions(env.root.id)
-      expect(decisions.some((row) => row.tool === "cyber_container" && row.decision === "allow")).toBe(true)
+      expect(decisions.some((row) => row.tool === "read" && row.decision === "allow")).toBe(true)
     }).pipe(env.provide)
   }),
 )

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import path from "node:path"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberDiagnostics } from "@opencode/core/fork-cyber/diagnostics"
 import { ForkCyberImagePull } from "@opencode/core/fork-cyber/image-pull"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
@@ -68,50 +69,14 @@ async function refusal(image: string, options: { manifest?: ForkCyberScope.Manif
 describe("pull decisions", () => {
   const pull = { action: "pull", image: reference }
 
-  test("pull is R1 and runs only in assessment mode", () => {
+  test("retired cyber_container has no native decision declaration", () => {
     expect(ForkCyberDecision.actionID("cyber_container", pull)).toBe("cyber_container.pull")
+    expect(ForkCyberDecision.declaration("cyber_container")).toBeUndefined()
     expect(
-      ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool: "cyber_container", input: pull }),
-    ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-    // The code-review phase lacks cyber_container, so assessment denies the action by role.
-    expect(
-      ForkCyberDecision.decide({
-        mode: "assessment",
-        agent: "cyber-code-review",
-        tool: "cyber_container",
-        input: pull,
-      }),
-    ).toEqual({
-      decision: "deny",
-      reason: "outside_role_or_mode",
-    })
-  })
-
-  test("offline container review stays R0 in assessment mode", () => {
-    const lint = { action: "dockerfile_lint", artifact: "output" }
-    expect(
-      ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool: "cyber_container", input: lint }),
-    ).toEqual({ decision: "allow", reason: "allowed", risk: "R0" })
-  })
-
-  test("phase ceilings allow a pull for recon and refuse it for code review", () => {
-    expect(
-      ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-recon", tool: "cyber_container", input: pull }),
-    ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-    expect(
-      ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_container", input: pull })
+      ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool: "cyber_container", input: pull })
         .decision,
     ).toBe("deny")
-  })
-
-  test("the code-review phase cannot use containers at all", () => {
-    const verdict = ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-code-review",
-      tool: "cyber_container",
-      input: pull,
-    })
-    expect(verdict.decision).toBe("deny")
+    expect(ForkCyberRoles.allowed("cyber-code-review", "cyber_container")).toBe(false)
   })
 })
 
@@ -160,10 +125,8 @@ describe("pull scope", () => {
     expect(calls).toEqual([])
   })
 
-  test("phases outside the container role cannot pull", async () => {
-    const { error, calls } = await refusal(reference, { agent: "cyber-code-review" })
-    expect(String(error)).toContain("cannot execute cyber_container")
-    expect(calls).toEqual([])
+  test("retired container role grants are absent", () => {
+    expect(ForkCyberRoles.allowed("cyber-code-review", "cyber_container")).toBe(false)
   })
 })
 
