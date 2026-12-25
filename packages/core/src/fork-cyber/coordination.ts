@@ -168,8 +168,7 @@ export function make(sql: SqlClient.SqlClient) {
   const run = Effect.fn(function* (actor: Actor, input: typeof Action.Type, options: { reserved?: boolean } = {}) {
     if (input.action === "list") return yield* listPage(actor.owner, input.offset)
     if (input.action === "get") return yield* get(actor.owner, input.key, input.offset)
-    // Obligation tasks are compiled, reserved and completed through cyber_obligations. A model-created task with
-    // this prefix could otherwise impersonate coverage work or bypass the authz summary gate on completion.
+    // Reserved task keys cannot be created by current tools; historical reservation remains enforced in storage.
     if (!options.reserved && reserved(input.key))
       return yield* Effect.fail(
         new ForkCyberDiagnostics.Failure({
@@ -179,7 +178,7 @@ export function make(sql: SqlClient.SqlClient) {
           target_started: false,
           effects: "not_started",
           recovery:
-            "Use cyber_obligations to compile, claim, complete or block an obligation; model-created tasks cannot use the reserved key.",
+            "Reserved task keys are historical; model-created tasks cannot use the reserved key.",
           details: { task: input.key },
         }),
       )

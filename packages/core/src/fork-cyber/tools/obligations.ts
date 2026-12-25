@@ -1,12 +1,12 @@
 export * as ForkCyberObligationsTools from "./obligations.js"
 
+// Legacy storage helper for reading and building historical obligation rows. It is not registered as a native tool.
+
 import { Effect, Schema } from "effect"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberLanguage } from "../language.js"
-import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberRulePacks } from "../rule-packs.js"
 import { ForkCyberStore } from "../store.js"
-import { ForkCyberToolRuntime } from "./runtime.js"
 
 const text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000), Schema.isPattern(/\S/)).annotate({
   description: ForkCyberLanguage.prose,
@@ -127,10 +127,6 @@ export const run = Effect.fn("ForkCyberObligationsTools.run")(function* (
   assessment: Assessment,
   input: Action,
 ) {
-  if (!ForkCyberRoles.allowed(assessment.agent, "cyber_obligations"))
-    return yield* Effect.fail(
-      refuse(`Phase ${assessment.agent} cannot execute cyber_obligations`, "Use a role that lists cyber_obligations."),
-    )
   if (assessment.agent === "cyber-report" && !["list", "get", "report"].includes(input.action))
     return yield* Effect.fail(
       refuse("The reporting agent can only read obligations", "Read obligations and report their compiled coverage."),
@@ -201,36 +197,4 @@ export const run = Effect.fn("ForkCyberObligationsTools.run")(function* (
       source: "execution",
     })
   return result
-})
-
-export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
-  const context = runtime.context
-  const permission = runtime.permission
-  const store = runtime.store
-  const topLevel = runtime.topLevel
-
-  yield* context.tool.transform((editor) => {
-    editor.add({
-      name: "cyber_obligations",
-      options: { codemode: false },
-      input: Action,
-      description:
-        'Compile and work the deterministic coverage obligations from the attack surface graph and the reviewed rule packs. compile registers the frozen packs, creates or reuses one cyber_task per obligation with key obligation:<id>, and records not_started unknowns; it is idempotent and sends no traffic. list/get/report page obligations with derived state, rule hashes, coverage by asset and class, and explicit unknowns; report accepts offset for the paginated unknown register. claim/complete/block manage the obligation task with revision checks. complete requires completed output evidence from the task; authorization classes also require a passing opencyber-authz-v1 summary whose oracle matches the outcome. Inconclusive and block append coverage unknowns. The model cannot choose a rule pack, edit coverage, or create an obligation: task. Example: {"action":"compile"} then {"action":"list"}, then claim the obligation revision and run its procedure.',
-      execute: (input, tool) =>
-        Effect.gen(function* () {
-          const owner = yield* topLevel(tool.sessionID)
-          yield* permission.assert({
-            action: "cyber_obligations",
-            resources: [owner],
-            save: [owner],
-            sessionID: tool.sessionID,
-            agent: tool.agent,
-            source: { type: "tool", messageID: tool.messageID, id: tool.id },
-          })
-          return {
-            content: JSON.stringify(yield* run(store, { owner, session: tool.sessionID, agent: tool.agent }, input)),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_obligations"))),
-    })
-  })
 })

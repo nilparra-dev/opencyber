@@ -172,16 +172,21 @@ test("migration 15 adds rule packs, obligations, inputs, unknown history and the
   )
 }, 15000)
 
-test("obligations are R0 and never create target traffic", () => {
-  expect(ForkCyberDecision.declaration("cyber_obligations")).toBe("R0")
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-report",
-      tool: "cyber_obligations",
-      input: { action: "report" },
-    }),
-  ).toEqual({ decision: "allow", reason: "allowed", risk: "R0" })
+test("retired cyber_obligations has no native decision declaration and reports stay read-only", async () => {
+  expect(ForkCyberDecision.declaration("cyber_obligations")).toBeUndefined()
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { store } = yield* laboratory
+        yield* store.obligations.compile(owner)
+        expect(yield* store.obligations.report(owner)).toMatchObject({
+          status: "evaluated",
+          evaluated: true,
+          total_obligations: 5,
+        })
+      }),
+    ),
+  )
 })
 
 test("reviewed rule packs are frozen, versioned and hashed", () => {

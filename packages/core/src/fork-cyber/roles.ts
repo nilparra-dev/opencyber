@@ -32,8 +32,6 @@ const read = [
   "cyber_capabilities",
   "cyber_credentials",
   "cyber_report",
-  "cyber_surface_map",
-  "cyber_obligations",
   "cyber_interact",
   "cyber_supply_chain",
 ]
@@ -57,8 +55,6 @@ const observe = [
 const enumerate = [...observe, "cyber_host"]
 const assess = [
   ...observe,
-  "cyber_variants",
-  "cyber_chain",
   "http_replay",
   "finding_retest",
   "cyber_browser",

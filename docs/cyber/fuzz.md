@@ -19,8 +19,8 @@ This page is a mechanism description, not a capability claim for any target.
 - It does not execute RESTler. RESTler reports are an offline import.
 - It does not chain findings. The sequence action is one recorded observation plus one bodyless GET. The general
   chain engine is A4; see [advice](advice.md).
-- It does not write coverage cells or findings. `cyber_obligations.complete` decides whether an execution is enough
-  for an obligation.
+- It does not write coverage cells or findings. Historical `cyber_obligations.complete` rows remain readable;
+  no current tool completes obligations.
 
 ## Operator profiles
 
@@ -263,13 +263,12 @@ The model can pass an artifact id to `evidence` and read the raw report.
 All three actions accept an optional `obligation` id. When it is present:
 
 1. The obligation must exist and be current.
-2. This session and role must already hold the normal `cyber_obligations.claim` for its reserved task. The tool
-   refuses otherwise.
-3. The execution attaches to that task through the existing coordination path.
-4. `cyber_obligations.complete` may use the completed summary output as evidence for the matching class.
+2. If a historical active task exists for it, the execution attaches through the existing coordination path;
+   otherwise the id is refused. Current tools do not compile or claim obligations.
+3. Stored obligation and coverage rows remain readable through `cyber_report`.
 
-The tool never completes the obligation, writes a coverage cell or creates a finding. A refuted or inconclusive run
-is not a completed obligation until the operator or model records the outcome through `cyber_obligations`.
+The tool never completes an obligation, writes a coverage cell or creates a finding. A refuted or inconclusive run
+is not a completed obligation; no current tool records an obligation outcome.
 
 ## Limits
 

@@ -76,7 +76,7 @@ The tool records one `cyber_authz` execution with `operation_class: "validation"
 }
 ```
 
-The summary contains no request headers and no response bodies; the URLs are origin and path only (no query string). `cyber_obligations.complete` accepts an authorization completion only when the evidence includes one of these summaries from a completed `cyber_authz` execution, the class matches, the healthy control passed, and the summary's oracle equals the completion outcome. A control failure therefore cannot be completed as supported or refuted; the task must be blocked with the missing capability.
+The summary contains no request headers and no response bodies; the URLs are origin and path only (no query string). Historically, `cyber_obligations.complete` accepted an authorization completion only when the evidence included one of these summaries from a completed `cyber_authz` execution, the class matched, the healthy control passed, and the summary's oracle equaled the completion outcome. `cyber_obligations` is now retired; stored completions remain readable through `cyber_report`, and new checks record their outcomes in findings and evidence.
 
 ## Laboratory result
 
@@ -102,7 +102,7 @@ A real crAPI check must be a documented operator procedure, not a fixture:
 1. Start the pinned crAPI compose stack and record its base URL in the engagement scope.
 2. Register two ordinary users (owner and peer), a privileged/admin identity and a lower-privileged identity. Record their sessions with `http_request` or `http_replay` so the tokens stay in private evidence artifacts.
 3. Choose one owned object route (for example a vehicle or order endpoint) and its protected control, and one admin function and its protected control. Record their real paths, response markers and the identity mapping in the engagement notes.
-4. Ingest an OpenAPI/HAR capture with `cyber_surface_map`, run `cyber_obligations.compile`, claim the matching `authz_object` or `authz_function` obligation, and run `cyber_authz.matrix` with source artifacts.
+4. Run `cyber_authz.matrix` with the OpenAPI/HAR source artifacts. Historical steps ingested with the retired `cyber_surface_map` and compiled with the retired `cyber_obligations.compile` remain readable in stored reports.
 5. Accept a result only when the summary has `healthy_control.passed: true`; compare the target's own protected control, and keep anonymous access separate.
 6. Record `complete` with the summary artifact only after the result matches the oracle. A control failure is blocked, not reported.
 

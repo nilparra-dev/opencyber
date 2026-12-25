@@ -86,14 +86,13 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 2,
+  version: 3,
   tools: [
     "cyber_artifacts",
     "cyber_authz",
     "cyber_binary",
     "cyber_browser",
     "cyber_capabilities",
-    "cyber_chain",
     "cyber_cloud",
     "cyber_code_review",
     "cyber_container",
@@ -105,14 +104,11 @@ const contract = {
     "cyber_host",
     "cyber_interact",
     "cyber_local_validation",
-    "cyber_obligations",
     "cyber_proxy",
     "cyber_report",
     "cyber_services",
     "cyber_supply_chain",
     "cyber_surface",
-    "cyber_surface_map",
-    "cyber_variants",
     "cyber_web_test",
     "engagement",
     "evidence",
@@ -149,7 +145,6 @@ const contract = {
       stop: "R0",
     },
     cyber_capabilities: "R0",
-    cyber_chain: "R0",
     cyber_code_review: "R0",
     cyber_credentials: "R0",
     cyber_discover: { passive_dns: "R0", certificates: "R0", host_sweep: "R1", fingerprint: "R1" },
@@ -165,10 +160,8 @@ const contract = {
       crack: "R2",
     },
     cyber_local_validation: "R2",
-    cyber_obligations: "R0",
     cyber_report: "R0",
     cyber_services: { procedures: "R0", scan: "R1", version: "R1", udp_top: "R1", probe: "R1" },
-    cyber_surface_map: { ingest: "R0", list: "R0", get: "R0", gaps: "R0", report: "R0" },
     cyber_surface: {
       procedures: "R0",
       import: "R0",
@@ -183,7 +176,6 @@ const contract = {
       "binary.execute": "R2",
       "ot.modbus": "R1",
     },
-    cyber_variants: "R0",
     cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
     cyber_database: { unauth_check: "R1", config_review: "R0", auth_test: "R2" },
     cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
@@ -207,10 +199,8 @@ const readNative = [
   "cyber_capabilities",
   "cyber_credentials",
   "cyber_interact",
-  "cyber_obligations",
   "cyber_report",
   "cyber_supply_chain",
-  "cyber_surface_map",
   "engagement",
   "evidence",
   "findings",
@@ -234,7 +224,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(2)
+      expect(contract.version).toBe(3)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -309,7 +299,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       expect(risks).not.toContain("R3")
 
       expect(ForkToolInputRepair.normalize("kali_environment", {})).toEqual({ action: "status" })
-      expect(ForkToolInputRepair.normalize("cyber_surface_map", {})).toEqual({})
+      expect(ForkToolInputRepair.normalize("findings", {})).toEqual({})
       expect(JSON.parse(yield* call(env.root.id, "notes", { before: "2" })).items).toEqual([])
       const rejected = yield* call(env.root.id, "notes", { before: "not-a-number" }).pipe(Effect.flip)
       expect(String(rejected)).toContain("before")

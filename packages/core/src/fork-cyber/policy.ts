@@ -58,10 +58,6 @@ const assessmentTools = [
   "kali_environment",
   "cyber_code_review",
   "cyber_surface",
-  "cyber_surface_map",
-  "cyber_obligations",
-  "cyber_variants",
-  "cyber_chain",
   "cyber_host",
   "cyber_local_validation",
 ] as const

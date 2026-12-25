@@ -395,6 +395,11 @@ test("variant analysis links same-rule siblings and excludes other rules and cla
         ])
         const again = yield* ForkCyberAdviceTools.variants(store, primary, { action: "siblings", finding: "items-finding" })
         expect(again.available && again.counts).toEqual({ siblings: 1, linked: 0, existing: 1 })
+        const report = yield* store.report(owner)
+        expect(report.finding_variants).toMatchObject([
+          { owner, finding: "items-finding", obligation: linked!.obligation, rule_id: source.rule_id, class: "authz_object" },
+        ])
+        expect(report.limitations.join(" ")).toContain("chain links record provenance")
       }),
     ),
   )
@@ -612,18 +617,34 @@ test("chains validate only matched conditions with endpoint evidence and never b
         expect(degraded.chains[0]).toMatchObject({ status: "described" })
         expect(String(degraded.chains[0]!.reason)).toContain("not confirmed")
         expect((yield* store.findings(owner)).filter((finding) => finding.status === "confirmed")).toHaveLength(2)
+        const report = yield* store.report(owner)
+        expect(report.finding_conditions).toHaveLength(4)
+        expect(report.finding_conditions).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ owner, finding: "finding-credential", kind: "precondition", predicate: "object_read" }),
+            expect.objectContaining({ owner, finding: "finding-credential", kind: "postcondition", predicate: "credentials" }),
+            expect.objectContaining({ owner, finding: "finding-read", kind: "postcondition", predicate: "object_read" }),
+            expect.objectContaining({ owner, finding: "finding-pricing", kind: "precondition", predicate: "credentials" }),
+          ]),
+        )
+        expect(report.finding_chains.map((chain) => chain.title)).toEqual(
+          expect.arrayContaining(["Read object to credentials", "Credentials to pricing"]),
+        )
+        expect(report.finding_chain_links).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ owner, chain: defined.id, from_finding: "finding-read", to_finding: "finding-credential", evidence: first.output }),
+            expect.objectContaining({ owner, chain: late.id, from_finding: "finding-credential", to_finding: "finding-pricing", evidence: second.output }),
+          ]),
+        )
+        expect(report.limitations.join(" ")).toContain("chain links record provenance")
       }),
     ),
   )
 }, 40000)
 
-test("advice tools are R0 and limited to the roles that own them", () => {
+test("retired advice tools have no native decision declarations and keep subject stability", () => {
   for (const tool of ["cyber_variants", "cyber_chain"])
-    expect(ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool, input: { action: "read" } })).toEqual({
-      decision: "allow",
-      reason: "allowed",
-      risk: "R0",
-    })
+    expect(ForkCyberDecision.declaration(tool)).toBeUndefined()
   expect(ForkCyberAdvice.subject({ finding: "a", revision: 1, validation: { b: 2, a: 1 }, evidence: ["y", "x", "x"] })).toBe(
     ForkCyberAdvice.subject({ finding: "a", revision: 1, validation: { a: 1, b: 2 }, evidence: ["x", "y"] }),
   )
