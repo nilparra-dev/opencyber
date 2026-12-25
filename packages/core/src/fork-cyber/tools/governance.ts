@@ -41,15 +41,14 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "cyber_capabilities",
       options: { codemode: false },
       input: Schema.Struct({
-        runtime: Schema.optional(Schema.Boolean),
         // Defaults to the calling agent. Use it only to inspect another role before delegating.
         role: Schema.optional(Schema.String),
       }),
       description:
-        "Diagnose operator configuration and effective role capabilities without contacting targets or reading service credentials. runtime optionally inspects the configured container engine (Docker or rootless Podman), the pinned image and the network using read-only commands; doctor may start one disposable capability container and reports that local effect. A valid configuration is not a successful runtime check. Returns one compact tool catalog for the current role, a role matrix, the runtime network mode, the browser state, web_session availability (only status and a block reason, never identities or credential values) and workspace_permissions: the active folder, permitted destinations, actions requiring approval and the distinction between OpenCyber denials and operating-system permission failures. Set role to inspect another role before delegating. MCP namespaces unrelated to cyber (nightmail, rea) are summarized by count instead of repeated. The browse MCP is external: call browse.status inside execute for its live state.",
+        "Diagnose effective role capabilities without contacting targets, reading service credentials or installing components. Returns one compact tool catalog for the current role, a role matrix, the optional browser configuration used for PDF rendering, web_session availability (only status and a block reason, never identities or credential values) and workspace_permissions: the active folder, permitted destinations, actions requiring approval and the distinction between OpenCyber denials and operating-system permission failures. Set role to inspect another role before delegating. MCP namespaces unrelated to cyber (nightmail, rea) are summarized by count instead of repeated. External MCP servers, when configured, are counted apart; no MCP is installed automatically.",
       execute: (input, context) =>
         Effect.gen(function* () {
-          const environment = yield* ForkCyberEnvironment.doctor(global.config, input.runtime)
+          const environment = yield* ForkCyberEnvironment.doctor(global.config)
           const webSession = yield* ForkCyberStoreWebSession.status(global.state)
           const auditWorkspace = yield* workspace(context.sessionID)
           const workspacePermissions = ForkCyberExport.summary({ mode: cyberMode, workspace: auditWorkspace })
@@ -97,51 +96,13 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           const currentRole = input.role ?? context.agent
           const currentTools = toolsFor(currentRole)
           const currentExecute = currentTools.filter((tool) => tool.invocation === "execute").map((tool) => tool.name)
-          const { browser: cyberBrowser, ...environmentRest } = environment
-          const networkKind = environment.kali.network.kind
-          const networkStatus = environment.kali.network.status
-          const network = networkKind ?? networkStatus
-          const liveKali =
-            (networkKind === "host" && cyberMode === "free") ||
-            ((networkKind === "scoped" || networkKind === "engagement") &&
-              (networkStatus === "available" || networkStatus === "on_demand"))
-          // Keep the environment summary compact; the full check list only matters when the runtime is not ready.
-          const kaliEnvironment = {
-            status: environment.kali.status,
-            backend: environment.kali.backend,
-            engine: environment.kali.engine,
-            ready: environment.kali.ready,
-            image: environment.kali.image,
-            network: environment.kali.network,
-            limits: environment.kali.limits,
-            ...(environment.kali.ready
-              ? {}
-              : { checks: environment.kali.checks, repair: environment.kali.repair }),
-          }
+          const { browser: cyberBrowser, target_contacted, local_effects } = environment
           return {
             content: JSON.stringify({
               mode: cyberMode,
               profile: global.config,
               workspace: auditWorkspace,
               workspace_permissions: workspacePermissions,
-              runtime: {
-                backend: environment.kali.backend,
-                network,
-                network_status: networkStatus,
-                live_kali: liveKali,
-                note:
-                  networkKind === "host"
-                    ? cyberMode === "free"
-                      ? "host networking: live Kali tools can reach the target in free mode; no scope guard, byte budget or callback"
-                      : "host networking is configured but is only available in free mode; hardened modes refuse Kali jobs"
-                    : networkKind === "none"
-                      ? "network none: Kali jobs are offline; use http_request, http_sequence and browse for target traffic"
-                      : liveKali
-                        ? "scoped networking: Kali live tools use the configured network budget and destination policy"
-                        : networkKind === "scoped" || networkKind === "engagement"
-                          ? "the configured scoped or engagement network is not available on this backend"
-                          : "runtime network was not checked",
-              },
               current: {
                 role: currentRole,
                 tools: currentTools.map((tool) => ({
@@ -157,11 +118,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 },
               },
               environment: {
-                ...environmentRest,
-                kali: kaliEnvironment,
+                target_contacted,
+                local_effects,
                 browser: cyberBrowser,
                 web_session: webSession,
-                browse: "external MCP: call browse.status inside execute for its live state",
+                browse: "external MCP when configured: call browse.status inside execute for its live state",
               },
               roles: roles.map((role) => {
                 const tools = toolsFor(role)
@@ -176,7 +137,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               restrictions:
                 cyberMode === "free"
                   ? "Free mode has no scope, role, risk, approval or rate gates beyond the operator's own limits. The operator's target authorization and explicit instructions still apply."
-                  : "Role and process policy are enforced at execution. Request and resource permissions may narrow this inventory. Setup is performed by the operator; readiness does not grant authorization.",
+                  : "Role and process policy are enforced at execution. Request and resource permissions may narrow this inventory.",
             }),
           }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_capabilities"))),
@@ -193,7 +154,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         render_pdf: Schema.optional(Schema.Boolean),
         writeup: Schema.optional(ForkCyberWriteup.Input),
       }),
-      description: `Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. Opt-in coverage is historical: when task coverage exists it is read as recorded; when absent the report states coverage_status: not_evaluated and deliberate "Coverage not evaluated" text, never treating missing tasks as complete coverage. validation_coverage and obligation_coverage each carry their own status, evaluated flag and reason; missing validation or obligation tables or an uncompiled obligation register is also reported as not_evaluated. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Writeup export works offline from archived evidence without a browser, new captures or target traffic; PDF rendering is optional and a headless browser is used only when available. ${cyberMode === "free" ? "Write the report in the operator's language unless they ask for another language." : "Write the resulting assessment report in English."} The writeup object accepts title, target, author, executive_summary, output_dir, finding_screenshots, extra_findings and render_pdf. ${cyberMode === "free" ? "" : "In assessment mode, output_dir outside the audit workspace asks the operator for approval for that concrete destination. If declined, the result is {\"status\":\"rejected\",\"requested\":...,\"alternative\":...,\"reason\":...}, nothing is written, and the same destination must not be retried unchanged. "}Do not claim that directory listing is disabled because a path returned 403; state which paths returned 403. An empty CAA record is an observation, not a finding. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.`,
+      description: `Read a report projection with exact task, execution-class and finding counts. format markdown returns a human-readable summary; format writeup exports a complete vulnerability report bundle (report.md, report.html, report.pdf when a headless browser is available, and assets/ with real screenshots plus rendered evidence cards); json is the default. blocked predecessors and successors, pending coverage and evidence references. obligation_coverage is the compiled unknown register by asset and class: tested, refuted, supported, observed, inconclusive, blocked and not_started, with paginated unknowns and their blocker and next action. Opt-in coverage is historical: when task coverage exists it is read as recorded; when absent the report states coverage_status: not_evaluated and deliberate "Coverage not evaluated" text, never treating missing tasks as complete coverage. validation_coverage and obligation_coverage each carry their own status, evaluated flag and reason; missing validation or obligation tables or an uncompiled obligation register is also reported as not_evaluated. coverage_gate applies deterministic report-integrity gates (cell and total sums, an explicit compiled empty state, dispositions and independent confirmed reviews) and never measures recall. The existing coverage field remains the task page. unattached_executions reports completed work that no task claimed, so free investigation stays visible outside planned coverage. Writeup export works offline from archived evidence without a browser, new captures or target traffic; PDF rendering is optional and a headless browser is used only when already available, never downloaded or installed by the tool. ${cyberMode === "free" ? "Write the report in the operator's language unless they ask for another language." : "Write the resulting assessment report in English."} The writeup object accepts title, target, author, executive_summary, output_dir, finding_screenshots, extra_findings and render_pdf. ${cyberMode === "free" ? "" : "In assessment mode, output_dir outside the audit workspace asks the operator for approval for that concrete destination. If declined, the result is {\"status\":\"rejected\",\"requested\":...,\"alternative\":...,\"reason\":...}, nothing is written, and the same destination must not be retried unchanged. "}Do not claim that directory listing is disabled because a path returned 403; state which paths returned 403. An empty CAA record is an observation, not a finding. Lists have explicit continuation. Read every asset/class cell; no aggregate percentage replaces a zero. Counts do not prove complete security coverage; preserve observed ports, families, hashes, controls and limitations in conclusions.`,
       execute: (input, context) =>
         Effect.gen(function* () {
           const owner = yield* topLevel(context.sessionID)

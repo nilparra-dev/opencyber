@@ -50,7 +50,7 @@ export const categories = {
 
 export const recoveries = {
   not_configured:
-    "Run the operator setup for the missing capability. cyber_capabilities with runtime: true names the missing file, image or executable.",
+    "Check the operator configuration and workspace permissions. cyber_capabilities reports the effective capabilities; continue independent available work when blocked.",
   invalid_input:
     "Read the referenced record again and correct the input: identifiers, revisions and evidence references. Then retry.",
   outside_scope:

@@ -53,10 +53,10 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
 
 function engagementStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>, mode: string) {
   if (mode === "free")
-    return "Free mode is active. Export works offline from archived evidence without a browser, new captures or target traffic. Live screenshot backfill with browse MCP is optional only when a browser is available and the operator requested it; never block export on it."
+    return "Free mode is active. Export works offline from archived evidence without a browser, new captures or target traffic. Live screenshot backfill with an external browse MCP already configured is optional only when a browser is available and the operator requested it; never block export on it and never install components for it."
   if (manifest.status === "ready")
     return [
-      `Mode: ${mode}. Export works offline from archived evidence without a browser, new captures or target traffic. Optional live screenshot backfill, only when a browser is available and it is explicitly requested, must stay strictly within the approved engagement scope below.`,
+      `Mode: ${mode}. Export works offline from archived evidence without a browser, new captures or target traffic. Optional live screenshot backfill with an external browse MCP already configured, only when a browser is available and it is explicitly requested, must stay strictly within the approved engagement scope below. Never install components for export.`,
       ForkCyberScope.render(manifest.value),
     ].join("\n\n")
   if (manifest.status === "invalid")

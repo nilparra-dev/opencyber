@@ -24,9 +24,9 @@ For HTTPS, the proxy terminates TLS with a per-host certificate signed by its ow
 
 ### Dedicated Chrome profile
 
-`start` also returns a `browser` object with the profile directory, the Chrome arguments and a ready-to-run `command`. It opens a dedicated Chrome with the proxy and the proxy CA pinned. Install the browse extension once in that profile, then pair it with `browse`. This keeps the proxy CA out of your personal browser.
+`start` also returns a `browser` object with the profile directory, the Chrome arguments and a ready-to-run `command`. It opens a dedicated Chrome with the proxy and the proxy CA pinned. If you already use an external Browse MCP, install its extension once in that profile and pair it with `browse`; OpenCyber does not download or register Browse automatically. This keeps the proxy CA out of your personal browser.
 
-Before running `browser.command`, run `browser.pair_command` (`browse pair`) and capture the pairing code. Give the code to the operator before or while the extension page opens. The code is valid for 10 minutes. Set `intercept` to `off` while installing and pairing the extension; the Chrome Web Store page otherwise pauses in the proxy. Turning interception off now releases any flow that was already paused.
+Before running `browser.command`, run `browser.pair_command` (`browse pair`) and capture the pairing code. Give the code to the operator before or while the extension page opens. The code is valid for 10 minutes. Set `intercept` to `off` while pairing the extension; the Chrome Web Store page otherwise pauses in the proxy. Turning interception off now releases any flow that was already paused.
 
 ```json
 {
@@ -45,9 +45,9 @@ Before running `browser.command`, run `browser.pair_command` (`browse pair`) and
 }
 ```
 
-Run `browser.command` from the start result. It opens Chrome with the dedicated profile and the extension page. Add the browse extension once. From then on, that Chrome profile sends HTTP and HTTPS through `cyber_proxy`, and the proxy accepts its own CA without touching the Windows certificate store.
+Run `browser.command` from the start result. It opens Chrome with the dedicated profile and the extension page. If you use the optional external Browse MCP, add its extension once. From then on, that Chrome profile sends HTTP and HTTPS through `cyber_proxy`, and the proxy accepts its own CA without touching the Windows certificate store.
 
-The profile and the browse pairing persist across OpenCyber sessions. The proxy port and leaf key change on every start, so relaunch the dedicated Chrome with the new `browser.command`. Close the old dedicated Chrome first; Chrome reuses an existing process with the same profile and ignores the new proxy arguments. You do not need to install the extension or enter a pairing code again unless you delete the profile, remove the extension or unpair the browser.
+The profile and any external Browse pairing persist across OpenCyber sessions. The proxy port and leaf key change on every start, so relaunch the dedicated Chrome with the new `browser.command`. Close the old dedicated Chrome first; Chrome reuses an existing process with the same profile and ignores the new proxy arguments. You do not need to install the extension or enter a pairing code again unless you delete the profile, remove the extension or unpair the browser.
 
 `--ignore-certificate-errors-spki-list` is scoped to that Chrome process and the proxy's leaf public key. Chromium checks the leaf certificate, not the CA, so the proxy uses one leaf key for every host and `leaf_spki` identifies it. The CA still signs each host certificate and the proxy still verifies the real upstream certificate. Do not use `--ignore-certificate-errors`, which disables verification for every certificate. The dedicated profile has no personal logins unless you add them. The bypass list keeps the local browse relay out of the proxy, and `--disable-quic` keeps Chrome from sending HTTP/3 outside it. WebSockets still fail because the proxy rejects upgrades.
 
@@ -55,7 +55,7 @@ If the proxy restarts, its leaf key changes. Relaunch the dedicated Chrome with 
 
 Because loopback is bypassed, a local target that must reach the proxy needs a non-loopback hostname. `localtest.me` resolves to `127.0.0.1`: keep the target on `127.0.0.1:8787` and browse to `http://localtest.me:8787/...`. The proxy resolves that name to `127.0.0.1` and captures the request.
 
-The browse extension is installed from the Chrome Web Store (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`). The extension is a one-time setup in the dedicated profile. `browse` itself is currently enabled in free mode only; using it in assessment mode requires the policy change described in the roadmap.
+The external browse extension is installed from the Chrome Web Store (`mfnicocicmmlkpjnaffgihfjhdgjkdjg`) by the operator when they choose to use it; it is not downloaded by OpenCyber. External MCP servers, including Browse, are counted apart from the 11 native tools and are available only when the operator configures them.
 
 ### Personal browser
 

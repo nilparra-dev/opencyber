@@ -17,7 +17,7 @@ $ENGAGEMENT_STATUS
 2. Reuse archived visual proof; live capture is optional
    - Export must work offline from archived evidence without a browser, new captures or target traffic. Never make export wait for live screenshots or send requests just to complete the report.
    - Always prefer real screenshots of the real surface already recorded (`browser.screenshot` artifacts or local image files in workspace/attachments) over generated visuals, and link them to findings with `finding_screenshots`.
-   - If a web or UI finding lacks a real screenshot, live backfill with `browse` MCP is optional and only when a browser is available, the active mode permits target traffic within the recorded engagement scope and the operator requested live capture. Screenshots returned by `browse` MCP are archived automatically as `browser.screenshot` artifacts in `evidence.sqlite` (check `screenshot_artifacts` in tool metadata or `evidence`). Historical `browser.screenshot` and `browser.state` artifacts remain readable through `evidence` and are exported without a browser installed.
+   - If a web or UI finding lacks a real screenshot, live backfill is optional and only when an external `browse` MCP is already configured and paired, a browser is already available, the active mode permits target traffic within the recorded engagement scope and the operator requested live capture. Never install or download a browser, browser extension, runtime or other component to complete this prompt. Screenshots returned by a configured `browse` MCP are archived automatically as `browser.screenshot` artifacts in `evidence.sqlite` (check `screenshot_artifacts` in tool metadata or `evidence`). Historical `browser.screenshot` and `browser.state` artifacts remain readable through `evidence` and are exported without a browser installed.
    - If a finding cannot be screenshotted live or live capture is unavailable, forbidden or offline (for example CLI, network protocol, source-only review, raw API exchange, unreachable target, no browser or read-only mode), do not fabricate a fake browser screenshot and do not send traffic. Ensure its exact raw command output, HTTP request/response or source snippet is already preserved so the exporter renders a clean visual evidence card directly from the verified artifact.
 
 3. Compile and export the final report bundle offline
@@ -29,7 +29,7 @@ $ENGAGEMENT_STATUS
    - The exporter reads archived evidence and writes the bundle without network access:
      - `report.md` (full Markdown writeup with embedded `assets/` references)
      - `report.html` (print-ready, professionally styled vulnerability report)
-     - `report.pdf` (rendered only when a headless Chromium/Chrome/Edge binary is already available on the host; otherwise report.html is print-ready and `pdf_note` explains the fallback. Set `render_pdf: false` to avoid even checking for a local browser.)
+     - `report.pdf` (rendered only when a headless Chromium/Chrome/Edge binary is already available on the host; never download or install one for export. Otherwise report.html is print-ready and `pdf_note` explains the fallback. Set `render_pdf: false` to avoid even checking for a local browser.)
      - `assets/` (all archived real PNG/JPEG captures plus generated SVG evidence cards for findings without screenshots)
 
 4. Deliver the summary

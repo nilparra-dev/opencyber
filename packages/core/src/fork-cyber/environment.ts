@@ -63,7 +63,7 @@ export const doctor = Effect.fn(function* (directory: string, runtime = false) {
       ...browser,
       installed,
       launch: "not_checked",
-      repair: `Configure ${browser.path} with an installed Chromium executable, or a cdp endpoint for an operator-provided browser sidecar. For an isolated checkout profile, run bun packages/core/script/fork-cyber-setup.ts --profile <absolute-profile> --chromium <executable>. Browser launching is an explicit assessment action.`,
+      repair: `Optional PDF export uses an existing Chrome, Edge or Chromium executable when already available; it never downloads or installs one. Markdown and HTML export work offline without a browser. Historical ${browser.path} entries remain readable but are not required for the 11 native tools.`,
     },
     target_contacted: false,
     local_effects: report.checked
@@ -80,7 +80,7 @@ export function unavailable(operation: string, config: { status: string; path: s
     target_started: false,
     effects: "not_started",
     recovery:
-      "Call cyber_capabilities with runtime: true, then use the operator setup flow to repair the reported cause. Continue independent available work.",
+      "Historical runtime configuration is unavailable. Current native tools do not require it; continue with the available HTTP and evidence tools.",
     details: { status: config.status, path: config.path },
   })
 }

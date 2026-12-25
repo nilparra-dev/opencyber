@@ -39,16 +39,13 @@ bun script/fork-cyber-profile.ts --assessment C:/labs/assessment -- opencyber ru
 
 The CLI-local equivalent is `bun packages/cli/script/fork-cyber-assess.ts --profile C:/labs/assessment -- opencyber <arguments>`. Both isolate data, configuration and temporary paths. An explicitly selected or inherited review/assessment mode survives child startup. Setup scripts require a checkout; they are operator actions, outside the assessment tool registry.
 
-Diagnose first without runtime effects, then optionally inspect the configured container engine, image and network:
+Diagnose the profile configuration before starting a session:
 
 ```powershell
 bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/assessment
-bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/assessment --runtime
-bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/assessment --image sha256:<installed-image-digest>
-bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/assessment --chromium C:/path/to/chromium.exe
 ```
 
-`--network <dedicated-network>` selects scoped networking when an explicit image digest is supplied. Setup writes the requested configuration and returns diagnosis; installing Docker/Chromium, building or pulling an image and creating a network are separate operator actions. The version 5 Kali recipe adds Node.js for local JavaScript reproduction. Rebuild and pin the resulting image rather than changing an existing image silently.
+The 11 native tools run without Kali, Docker, Podman, WSL or browser setup. Earlier runtime, image and Chromium flags are retired and no component is downloaded on first run; historical configuration files remain readable. Inside a session, `cyber_capabilities` reports the role catalog, workspace permissions and optional browser configuration used only for PDF export when a browser is already installed.
 
 Generate a service-only web scope proposal, then use the existing authorization workflow:
 

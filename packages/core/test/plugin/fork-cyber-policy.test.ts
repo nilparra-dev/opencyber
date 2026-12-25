@@ -4,7 +4,6 @@ import path from "node:path"
 import { symlink } from "node:fs/promises"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
-import { Command } from "@opencode/core/command"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Environment } from "@opencode/core/environment/index"
@@ -255,17 +254,8 @@ it.live("free mode skips source roots, engagement and approval gates", () =>
   }),
 )
 
-it.live("Browse registers as a full local MCP server only in free mode", () =>
+it.live("Browse is not installed or added automatically in any mode", () =>
   Effect.gen(function* () {
-    const previous = process.env.OPENCYBER_BROWSE_BIN
-    process.env.OPENCYBER_BROWSE_BIN = path.join(process.cwd(), "missing-browse-fixture")
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        if (previous === undefined) delete process.env.OPENCYBER_BROWSE_BIN
-        else process.env.OPENCYBER_BROWSE_BIN = previous
-      }),
-    )
-
     const tmp = yield* tmpdirScoped()
     const sessions = yield* Session.Service
     const locations = yield* LocationServiceMap.Service
@@ -278,11 +268,10 @@ it.live("Browse registers as a full local MCP server only in free mode", () =>
       yield* Effect.gen(function* () {
         const plugins = yield* Plugin.Service
         yield* plugins.awaitActivation
-        const commands = yield* Command.Service
+        expect((yield* plugins.list()).some((plugin) => plugin.id === "opencyber.browse")).toBe(false)
         const mcp = yield* Mcp.Service
         const servers = yield* mcp.servers()
-        expect(yield* commands.get("browse")).toBeUndefined()
-        expect(servers.some((server) => server.name === "browse")).toBe(mode === "free")
+        expect(servers.some((server) => server.name === "browse")).toBe(false)
       }).pipe(Effect.provide(locations.get(session.location)))
     }
   }),

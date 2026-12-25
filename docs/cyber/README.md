@@ -2,13 +2,13 @@
 
 OpenCyber records scope, runs bounded tests, stores evidence and writes findings. The [root README](../../README.md) covers install and quick start; [FORK.md](../../FORK.md) covers how the fork is maintained.
 
-Start with [getting started](getting-started.md) to run a first scoped assessment, or [architecture](architecture.md) to change the code. The [active roadmap](roadmap.md) lists the next tracks; the [implementation plan](plan.md) and [toolset design](toolset.md) are the historical records they replace. Every guide states its verified limits. Laboratory fixtures are not capability claims.
+Start with [getting started](getting-started.md) to run a first scoped assessment, or [architecture](architecture.md) to change the code. Phase 3 leaves 11 native HTTP and API assessment tools that run from a clean install without Kali, Docker, Podman, WSL or browser downloads. Guides for retired tools document historical data compatibility and are not installation instructions. The [active roadmap](roadmap.md) lists the next tracks; the [implementation plan](plan.md) and [toolset design](toolset.md) are the historical records they replace. Every guide states its verified limits. Laboratory fixtures are not capability claims.
 
 ## Reference
 
 | Document | What it covers |
 | --- | --- |
-| [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, optional backends and exports |
+| [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, clean-install workflow and exports |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Attack surface](attack-surface.md) | ASG node and edge kinds, static ingestion, gaps and the A1 corpus benchmark |
@@ -17,7 +17,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Authorization](authz.md) | The bodyless BOLA/BFLA matrix, its oracle, controls and the crAPI procedure |
 | [Fuzz](fuzz.md) | Operator profiles, Schemathesis and Nuclei adapters, offline imports and the two-step sequence |
 | [Advice](advice.md) | Critic reviews, variant analysis, finding conditions and the chain engine |
-| [Signed runtime](runtime.md) | One-command setup without Docker, digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and opt-in remote SSH backends, TUI `/runtime` status, Docker per-engagement network and runtime callback (B5), cosign identity, status and doctor, daemonless CI, publishing and rollback; the microVM tier is not implemented |
+| [Signed runtime](runtime.md) | Historical record of the retired managed Kali runtime: digest-pinned toolbox installation, Docker, rootless Podman, Windows WSL2, macOS Lima and remote SSH backends, cosign identity, status and doctor, publishing and rollback. No current native tool requires it and the TUI `/runtime` install prompt is removed |
 | [Tool reference](tools.md) | The 11 native tools with their risk class per action and the guide for each |
 | [Roadmap](roadmap.md) | Active architecture decisions, triage outcomes and Tracks 0 to 5 |
 
@@ -46,14 +46,14 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | [Proxy](proxy.md) | Intercepting HTTP(S) proxy, request and response editing, drops, synthetic responses and rules |
 | [HTTP sequence](http-sequence.md) | Leased web identities, cookie jar, multi-step extraction and assertions |
 | [Interact](interact.md) | OAST tokens, callbacks and polling |
-| [Browser](browser.md) | Isolated Chromium identities, checkpoints and traffic capture |
+| [Browser](browser.md) | Historical isolated Chromium identities, checkpoints and traffic capture; historical screenshots remain readable without a browser |
 | [Web validation](web-validation.md) | R2 validators, oracles and validation records |
 
 ## Execution
 
 | Guide | What it covers |
 | --- | --- |
-| [Kali](kali.md) | Container jobs, image builds, artifacts and resource limits |
+| [Kali](kali.md) | Historical container jobs, image builds, artifacts and resource limits; retired in Phase 3 |
 | [Host](host.md) | Linux host audit and privilege configuration review |
 | [Container](container.md) | Dockerfile, runtime and image review |
 | [Database](database.md) | Unauthenticated, configuration and credential tests |
