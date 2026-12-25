@@ -44,6 +44,7 @@ import { CodeModeSnapshotFile } from "./codemode/snapshot-file.js"
 import { CodeModeSnapshots } from "./codemode/snapshots.js"
 import { Database } from "./database/database.js"
 import { CodeModeTool } from "./codemode/tool.js"
+import { ForkCyberNativeTools } from "./fork-cyber/native-tools.js" // fork: protect native tool names from plugin collisions (F-047).
 import { Flag } from "./flag.js"
 import { waitOffered } from "./tool/wait-guidance.js"
 import { Image } from "./image.js"
@@ -927,6 +928,19 @@ function commit(editor: Data, id: string, input: RegisteredTool) {
     ...input,
     input: input.input === undefined || input.input === null ? {} : input.input,
     options: cloneOptions(input.options),
+  }
+  // fork: reject plugin tools that collide with the reserved native OpenCyber names (F-047).
+  if (ForkCyberNativeTools.names.has(id) && editor.tools.has(id)) {
+    editor.errors.push({
+      kind: "tool",
+      name: tool.name,
+      namespace: tool.options?.namespace,
+      error: new RegistrationError({
+        name: id,
+        message: `Tool name collision: "${id}" is reserved for the native OpenCyber tool and cannot be replaced by another plugin`,
+      }),
+    })
+    return
   }
   const registered = register(id, tool)
   if (Result.isFailure(registered)) {
