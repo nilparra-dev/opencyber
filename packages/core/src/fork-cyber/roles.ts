@@ -41,12 +41,12 @@ const enumerate = [...observe]
 const assess = [
   ...observe,
   "replay",
-  "cyber_proxy",
+  "proxy",
   "sequence",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
-const web = ["replay", "cyber_proxy", "sequence"]
+const web = ["replay", "proxy", "sequence"]
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return assess

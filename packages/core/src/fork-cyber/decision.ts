@@ -18,7 +18,7 @@ type Declaration = Risk | Readonly<Record<string, Risk>>
 // are not governed by risk; the role and mode rules still apply to them.
 const declared: Readonly<Record<string, Declaration>> = {
   sequence: "R1",
-  cyber_proxy: {
+  proxy: {
     start: "R1",
     status: "R0",
     next: "R0",
@@ -28,6 +28,7 @@ const declared: Readonly<Record<string, Declaration>> = {
     intercept: "R0",
     rules: "R0",
     history: "R0",
+    get: "R0",
     stop: "R0",
   },
   capabilities: "R0",

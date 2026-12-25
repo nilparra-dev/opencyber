@@ -220,8 +220,8 @@ test("refuses a remaining tool outside the agent's role even when its risk class
       Effect.gen(function* () {
         const env = yield* environment
         yield* register(env)
-        yield* approve(env, [declared({ actions: ["cyber_proxy.status"] })])
-        expect(yield* outcome(env, { agent: "cyber-recon", action: "cyber_proxy.status" })).toBe(
+        yield* approve(env, [declared({ actions: ["proxy.status"] })])
+        expect(yield* outcome(env, { agent: "cyber-recon", action: "proxy.status" })).toBe(
           "refused_by_policy",
         )
         expect(leaseRows(env).map((row) => row.reason)).toEqual(["outside_role_or_mode"])

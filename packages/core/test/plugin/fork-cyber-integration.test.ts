@@ -1313,9 +1313,9 @@ it.live("the eleven native tools work in a clean install without Kali, Docker, P
           evidence: [first.evidence],
         },
       })
-      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      const started = JSON.parse(yield* call(env.root.id, "proxy", { action: "start" }))
       expect(started.running).toBe(true)
-      expect(JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "stop" }))).toEqual({ running: false })
+      expect(JSON.parse(yield* call(env.root.id, "proxy", { action: "stop" }))).toEqual({ running: false })
       expect(yield* call(env.root.id, "report", {})).toContain("Clean install finding")
       const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       const names = capabilities.current.tools.map((tool: { name: string }) => tool.name)
@@ -1330,7 +1330,7 @@ it.live("the eleven native tools work in a clean install without Kali, Docker, P
         "replay",
         "compare",
         "sequence",
-        "cyber_proxy",
+        "proxy",
       ])
         expect(names).toContain(name)
       for (const retired of ["kali_run", "kali_environment"])
@@ -1549,7 +1549,7 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
             agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
           }),
         )
-        for (const tool of ["shell", "sequence", "cyber_proxy", "replay", "webfetch", "subagent"]) {
+        for (const tool of ["shell", "sequence", "proxy", "replay", "webfetch", "subagent"]) {
           expect(String(yield* call(env.child.id, tool, {}, role).pipe(Effect.flip))).toContain(
             `Role ${role} cannot execute ${tool}`,
           )
@@ -1655,12 +1655,12 @@ it.live("shares explicit scope with children and keeps reads free of writes", ()
   }),
 )
 
-it.live("cyber_proxy starts a local listener and stops it", () =>
+it.live("proxy starts a local listener and stops it", () =>
   Effect.gen(function* () {
     const env = yield* project
     yield* Effect.gen(function* () {
       yield* call(env.root.id, "engagement", { manifest })
-      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      const started = JSON.parse(yield* call(env.root.id, "proxy", { action: "start" }))
       expect(started).toMatchObject({ running: true, intercept: "request" })
       expect(started.proxy_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
       expect(started.ca_file.replaceAll("\\", "/")).toEndWith("/opencyber/proxy/ca.pem")
@@ -1675,15 +1675,15 @@ it.live("cyber_proxy starts a local listener and stops it", () =>
       expect(started.browser.profile.replaceAll("\\", "/")).toEndWith("/opencyber/assessment-chrome")
       expect(started.browser.command).toContain("--proxy-server=")
       expect(started.browser.command).toContain("--ignore-certificate-errors-spki-list=")
-      const status = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "status" }))
+      const status = JSON.parse(yield* call(env.root.id, "proxy", { action: "status" }))
       expect(status).toMatchObject({ running: true, pending: 0 })
-      expect(JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "stop" }))).toEqual({ running: false })
-      expect(Exit.isFailure(yield* call(env.root.id, "cyber_proxy", { action: "status" }).pipe(Effect.exit))).toBe(true)
+      expect(JSON.parse(yield* call(env.root.id, "proxy", { action: "stop" }))).toEqual({ running: false })
+      expect(Exit.isFailure(yield* call(env.root.id, "proxy", { action: "status" }).pipe(Effect.exit))).toBe(true)
     }).pipe(env.provide)
   }),
 )
 
-it.live("cyber_proxy reports a transport-header mistake and forwards the corrected flow", () =>
+it.live("proxy reports a transport-header mistake and forwards the corrected flow", () =>
   Effect.gen(function* () {
     const env = yield* project
     const lab = yield* Effect.acquireRelease(
@@ -1705,23 +1705,23 @@ it.live("cyber_proxy reports a transport-header mistake and forwards the correct
       const agents = yield* Agent.Service
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_proxy", resource: "*", effect: "allow" })
+          agent.permissions.push({ action: "proxy", resource: "*", effect: "allow" })
         }),
       )
       yield* call(env.root.id, "engagement", { manifest: scoped })
-      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      const started = JSON.parse(yield* call(env.root.id, "proxy", { action: "start" }))
       const pending = throughProxy(started.proxy_url, `http://127.0.0.1:${lab.port}/hello`)
       const flow = JSON.parse(
-        yield* call(env.root.id, "cyber_proxy", { action: "next", phase: "request", timeout_ms: 5000 }),
+        yield* call(env.root.id, "proxy", { action: "next", phase: "request", timeout_ms: 5000 }),
       )
-      const failure = yield* call(env.root.id, "cyber_proxy", {
+      const failure = yield* call(env.root.id, "proxy", {
         action: "forward",
         flow: flow.id,
         request: { headers: [{ name: "Content-Length", value: "5" }] },
       }).pipe(Effect.flip)
       expect(String(failure)).toContain("Content-Length")
       expect(String(failure)).not.toContain("UnknownError")
-      yield* call(env.root.id, "cyber_proxy", {
+      yield* call(env.root.id, "proxy", {
         action: "forward",
         flow: flow.id,
         request: { headers: [{ name: "x-smoke", value: "after" }], body: "after" },
@@ -1729,7 +1729,7 @@ it.live("cyber_proxy reports a transport-header mistake and forwards the correct
       const reply = yield* Effect.promise(() => pending)
       expect(reply).toEqual({ status: 200, body: "ok after after" })
       const history = JSON.parse(
-        yield* call(env.root.id, "cyber_proxy", { action: "history", limit: 1, detail: "full" }),
+        yield* call(env.root.id, "proxy", { action: "history", limit: 1, detail: "full" }),
       )
       expect(history.items[0]).toMatchObject({
         edited: true,
@@ -1739,7 +1739,7 @@ it.live("cyber_proxy reports a transport-header mistake and forwards the correct
       })
       expect(history.items[0].headers).toContainEqual({ name: "x-smoke", value: "after" })
       expect(history.items[0].edited_artifact).toBeTruthy()
-      yield* call(env.root.id, "cyber_proxy", { action: "stop" })
+      yield* call(env.root.id, "proxy", { action: "stop" })
     }).pipe(env.provide)
   }),
 )

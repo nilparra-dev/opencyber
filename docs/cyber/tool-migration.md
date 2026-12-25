@@ -12,7 +12,7 @@ Phase 4 shortens the seven native tool names that carried a `cyber_` or `http_` 
 | `http_replay` | `replay` | `replay` | old rows and rules resolve to `replay` |
 | `http_request` | `request` | `request` | old rows and rules resolve to `request` |
 | `http_sequence` | `sequence` | `sequence` | old rows and rules resolve to `sequence` |
-| `cyber_proxy` | `proxy` | `cyber_proxy` | mapped once `proxy` is registered |
+| `cyber_proxy` | `proxy` | `proxy` | old rows and rules resolve to `proxy` |
 
 Retired tools from earlier phases have no replacement. Their stored records remain readable under their historical names and no role or mode offers them again.
 

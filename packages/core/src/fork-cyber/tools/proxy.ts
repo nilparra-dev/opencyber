@@ -66,16 +66,16 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const unavailable = () =>
     new ForkCyberDiagnostics.Failure({
       category: "configuration",
-      operation: "cyber_proxy",
+      operation: "proxy",
       message: "The intercepting proxy is not running",
       target_started: false,
       effects: "not_started",
-      recovery: "Call cyber_proxy with action start first. The proxy stops when the plugin shuts down.",
+      recovery: "Call proxy with action start first. The proxy stops when the plugin shuts down.",
     })
 
   yield* runtime.context.tool.transform((editor) => {
     editor.add({
-      name: "cyber_proxy",
+      name: "proxy",
       options: { codemode: false },
       input: Action,
       description:
@@ -86,12 +86,12 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             if (running)
               return yield* Effect.fail(new Error("The intercepting proxy is already running; stop it first"))
             // Validate scope and role before binding a listener. The same assessment resolver runs for every hop.
-            yield* runtime.httpAssessment(context, "cyber_proxy")
+            yield* runtime.httpAssessment(context, "proxy")
             const server = yield* attempt(() =>
               ForkCyberProxy.start({
                 directory: path.join(global.data, "opencyber", "proxy"),
                 store,
-                resolve: () => runtime.httpAssessment(context, "cyber_proxy"),
+                resolve: () => runtime.httpAssessment(context, "proxy"),
                 intercept: input.intercept ?? "request",
                 pause: input.pause,
                 port: input.port,
@@ -184,7 +184,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               return yield* Effect.fail(
                 new ForkCyberDiagnostics.Failure({
                   category: "input",
-                  operation: "cyber_proxy",
+                  operation: "proxy",
                   message: `Flow ${input.flow} is not in history`,
                   target_started: false,
                   effects: "not_started",
@@ -229,7 +229,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             }),
           )
           return { content: JSON.stringify({ flow: input.flow, synthetic: true, status: input.status }) }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_proxy"))),
+        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "proxy"))),
     })
   })
 })

@@ -21,10 +21,10 @@ describe("phase ceilings", () => {
     const web = ForkCyberRoles.tools("cyber-exploit-web") ?? []
     const network = ForkCyberRoles.tools("cyber-exploit-net") ?? []
     expect(web).toContain("sequence")
-    expect(web).toContain("cyber_proxy")
+    expect(web).toContain("proxy")
     expect(network).toContain("request")
     expect(network).not.toContain("sequence")
-    expect(network).not.toContain("cyber_proxy")
+    expect(network).not.toContain("proxy")
     expect(web.join()).not.toBe(network.join())
   })
 

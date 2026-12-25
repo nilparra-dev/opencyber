@@ -601,7 +601,7 @@ export async function start(options: Options): Promise<Server> {
           },
           undefined,
           {
-            tool: "cyber_proxy",
+            tool: "proxy",
             provenance: {
               capture: "proxy-mitm-v1",
               operation_class: "validation",
@@ -716,7 +716,7 @@ export async function start(options: Options): Promise<Server> {
         owner,
         session,
         agent,
-        tool: "cyber_proxy",
+        tool: "proxy",
         input: {
           flow: flow.id,
           phase: flow.phase,
@@ -1072,7 +1072,7 @@ function parseUrl(value: string) {
 function invalid(message: string, recovery?: string) {
   return new ForkCyberDiagnostics.Failure({
     category: "input",
-    operation: "cyber_proxy",
+    operation: "proxy",
     message,
     target_started: false,
     effects: "not_started",

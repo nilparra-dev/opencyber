@@ -1,6 +1,6 @@
 # Intercepting proxy
 
-`cyber_proxy` is a local HTTP/1.1 intercepting proxy. It pauses an exchange, returns it to the model, and resumes it after the model edits, forwards, drops or answers it. It is the Burp-style loop built into the harness: request interception, response interception, match and replace, history, and the same scope, pacing and evidence path as `request`.
+`proxy` is a local HTTP/1.1 intercepting proxy. It pauses an exchange, returns it to the model, and resumes it after the model edits, forwards, drops or answers it. It is the Burp-style loop built into the harness: request interception, response interception, match and replace, history, and the same scope, pacing and evidence path as `request`.
 
 The proxy does not replace the remaining tools. `replay` is still the replay path for a captured exchange and `compare` compares two captures; the former `cyber_fuzz` and `cyber_interact` tools are retired, and their stored runs and callbacks remain readable as evidence.
 
@@ -45,7 +45,7 @@ Before running `browser.command`, run `browser.pair_command` (`browse pair`) and
 }
 ```
 
-Run `browser.command` from the start result. It opens Chrome with the dedicated profile and the extension page. If you use the optional external Browse MCP, add its extension once. From then on, that Chrome profile sends HTTP and HTTPS through `cyber_proxy`, and the proxy accepts its own CA without touching the Windows certificate store.
+Run `browser.command` from the start result. It opens Chrome with the dedicated profile and the extension page. If you use the optional external Browse MCP, add its extension once. From then on, that Chrome profile sends HTTP and HTTPS through `proxy`, and the proxy accepts its own CA without touching the Windows certificate store.
 
 The profile and any external Browse pairing persist across OpenCyber sessions. The proxy port and leaf key change on every start, so relaunch the dedicated Chrome with the new `browser.command`. Close the old dedicated Chrome first; Chrome reuses an existing process with the same profile and ignores the new proxy arguments. You do not need to install the extension or enter a pairing code again unless you delete the profile, remove the extension or unpair the browser.
 

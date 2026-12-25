@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberNativeTools } from "@opencode/core/fork-cyber/native-tools"
 import { ForkCyberPolicy } from "@opencode/core/fork-cyber/policy"
 import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 
@@ -98,6 +99,14 @@ describe("fork-cyber architecture", () => {
     expect(declared.length).toBe(11)
     const registered = new Set(registeredTools())
     expect(declared.filter((tool) => !registered.has(tool))).toEqual([])
+  })
+
+  test("the tool reference documents exactly the registered native tools", () => {
+    const reference = readFileSync(path.resolve(import.meta.dir, "../../../../docs/cyber/tools.md"), "utf8")
+    const tables = reference.slice(reference.indexOf("## Engagement and governance"), reference.indexOf("## Errors"))
+    const documented = [...tables.matchAll(/^\|\s*`([^`]+)`/gm)].map((match) => match[1]!)
+    expect(documented.sort()).toEqual(registeredTools().sort())
+    expect(documented.sort()).toEqual([...ForkCyberNativeTools.names].sort())
   })
 
   test("fork-cyber modules have no internal import cycles", () => {
