@@ -15,7 +15,8 @@ operate on recorded obligations and findings only; the real Schemathesis/Nuclei 
 - It does not create findings. A chain is a graph of existing confirmed findings; a sibling is an existing
   compiled obligation.
 - It does not change finding status, severity or scope.
-- It does not auto-confirm and does not auto-review. The model delegates the critic and records the verdict.
+- It does not auto-confirm and does not auto-review. The model delegates the critic and records the verdict with
+  `findings` (`review`). The validation author cannot review its own validation.
 - It does not make chain evidence semantic proof that one finding enables the next. Evidence proves the link's
   provenance, not the attacker's transfer of impact.
 
@@ -26,7 +27,9 @@ The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the prompts in
 | Agent | Ceiling | Job | Notes |
 | --- | --- | --- | --- |
 | primary | By mode | Delegate, confirm findings, run variants and chains | Needs an independent critic support review before confirmation |
-| `cyber-critic` | R0 | Try to falsify a supported finding; record `cyber_critic` | Read-only and observe-only; different session from validation; never confirms findings |
+| `cyber-critic` | R0 | Try to falsify a supported finding; record a verdict with `findings` `review` | Read-only and observe-only; different session from validation; never confirms findings |
+
+`findings` review requires the `findings_review` permission, separate from the permission used to write findings, and `cyber-critic` is granted that permission by its role permissions. It cannot claim or complete tasks, send requests, confirm findings or change scope. The store independence check is the real gate; the role only narrows the catalog. The legacy `cyber_critic` tool remains available during the transition, but new reviews use `findings` so the reviewer names only the finding, revision, verdict, reasons and optional control instead of copying validation or evidence.
 | `cyber-validate` | R2 | Reproduce, then run variants and chains | Confirmation still needs an independent review |
 | `cyber-exploit-web`, `cyber-exploit-net` | R2 | Assessment lanes with variants and chains | Their findings stay candidates until validation and review |
 
@@ -36,8 +39,7 @@ findings or change scope. The store independence check is the real gate; the rol
 ## The critic gate
 
 A confirmed finding now requires an **independent support review for its exact current subject**.
-Confirmation inserts the validation record and evidence in the same write, so `cyber_critic.review` takes the
-proposed validation object and evidence ids that the confirmation will use. The store hashes them; a model never supplies a subject. The subject is computed by the store:
+`findings` `review` loads the candidate's recorded validation and evidence, checks that the candidate revision matches, and hashes them with the finding id and revision; a model never supplies a subject or copies validation/evidence. The store computes the subject:
 
 ```
 sha256(canonical JSON [
@@ -51,7 +53,7 @@ sha256(canonical JSON [
 Canonical JSON sorts object keys recursively. The evidence ids are deduplicated and sorted, so the subject is
 stable regardless of construction order.
 
-`cyber_critic.review` records one verdict:
+`findings` `review` records one verdict:
 
 | Verdict | Meaning |
 | --- | --- |
@@ -61,9 +63,15 @@ stable regardless of construction order.
 
 Rules enforced by the store:
 
-- The reviewer session must differ from the validation task's session. The top-level session can review only
-  when validation was delegated to another session; a delegated `cyber-critic` child is the normal path. A review
-  from the validation session is refused when recorded and ignored by the gate if a row exists.
+- The reviewer session must differ from the validation author session. A delegated `cyber-critic` child is the
+  normal path; the top-level primary can review only when validation was performed by another session. The
+  reviewer also needs the `findings_review` permission, separate from the author's finding-write permission. A
+  review from the validation session is refused when recorded and ignored by the gate if a row exists.
+- A review requires a candidate with recorded validation and evidence; a missing validation, stale candidate
+  revision or record from another revision is refused.
+- Changing the candidate revision, evidence or validation invalidates earlier reviews (candidate writes clear
+  prior review rows and the subject gate refuses stale rows). A concurrent edit leaves a confirmation from the
+  old revision refused.
 - A `support` review requires non-empty control text describing the healthy behavior that was checked.
 - `control_evidence` is optional, but every id must be a completed output artifact in this engagement. It is never
   required for refute or inconclusive.
@@ -74,8 +82,9 @@ Rules enforced by the store:
   sessions are separate rows.
 
 The finding write checks the gate inside its transaction, before inserting the validation record and evidence. A
-stale revision, changed validation text or changed evidence list produces a different subject and refuses with a
-diagnostic that names the subject and asks for an independent `cyber_critic.review` of the current content.
+stale revision, changed validation text, changed evidence list or changed validation invalidates the review and
+refuses with a diagnostic that names the subject and asks for an independent `findings` `review` of the current
+candidate content.
 
 The latest review and the current conditions are included in `findingsPage` and `cyber_report` as `review`,
 `preconditions` and `postconditions`. Existing fields are unchanged.

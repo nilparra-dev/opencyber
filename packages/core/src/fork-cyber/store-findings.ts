@@ -516,6 +516,9 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           )
         yield* sql`DELETE FROM finding_evidence WHERE owner = ${owner} AND finding = ${input.id}`
         yield* sql`DELETE FROM finding_validation WHERE owner = ${owner} AND finding = ${input.id}`
+        // A candidate revision/evidence/validation change invalidates earlier reviewer decisions.
+        if (input.status !== "confirmed")
+          yield* sql`DELETE FROM finding_review WHERE owner = ${owner} AND finding = ${input.id}`
         if (input.metadata)
           yield* sql`INSERT INTO finding_metadata (owner, finding, severity, cwe, cvss, cvss_score, confidence, dedupe_key, remediation, references_json)
             VALUES (${owner}, ${input.id}, ${input.metadata.severity ?? null}, ${input.metadata.cwe ?? null}, ${input.metadata.cvss ?? null},
@@ -663,6 +666,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           yield* sql<{ artifact: string }>`SELECT artifact FROM finding_evidence
             WHERE owner = ${owner} AND finding = ${input.finding} ORDER BY artifact`
         ).map((row) => row.artifact)
+        const previous = yield* storedValidation(owner, input.finding)
         const validation = ForkCyberFindings.stripRecord(
           input.validation as ForkCyberFindings.StoredValidation,
         )
@@ -676,8 +680,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           validation,
           operation: "findings.validate",
         })
+        const unchanged =
+          Option.isSome(previous) && JSON.stringify(previous.value) === JSON.stringify(resolved.details)
         yield* sql`INSERT INTO finding_validation VALUES (${owner}, ${input.finding}, ${JSON.stringify(resolved.details)})
           ON CONFLICT(owner, finding) DO UPDATE SET details = excluded.details`
+        if (!unchanged)
+          yield* sql`DELETE FROM finding_review WHERE owner = ${owner} AND finding = ${input.finding}`
         return { finding: input.finding, revision: input.revision, validation: resolved.details }
       }),
     )

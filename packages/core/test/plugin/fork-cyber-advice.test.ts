@@ -656,3 +656,245 @@ test("advice tools are R0 and limited to the roles that own them", () => {
     ForkCyberAdvice.subject({ finding: "a", revision: 1, validation: { a: 1, b: 2 }, evidence: ["x", "y"] }),
   )
 })
+
+test("findings candidate reviews accept support, reject refute, refuse self-review and invalidate on concurrent edits", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const file = path.join(tmp.path, "evidence.sqlite")
+        const store = yield* ForkCyberStore.open(file)
+        const actor = { owner, session: "owner", agent: "build" }
+        yield* store.start({ ...actor, id: "review-run", tool: "http_request", input: {} })
+        const output = (yield* store.finish(owner, "review-run", "completed", { status: 200 }))[0]!.id
+        yield* store.start({ ...actor, id: "review-run-2", tool: "http_request", input: {} })
+        const second = (yield* store.finish(owner, "review-run-2", "completed", { status: 403 }))[0]!.id
+        const validation = {
+          executions: ["review-run"],
+          result: "supported" as const,
+          asset: "fixture",
+          method: "dynamic" as const,
+          identity: "peer identity",
+          expected: "denied",
+          observed: "owner item returned",
+          impact: "peer reads another account object",
+          controls: "healthy control denied access",
+          reproduction: "repeat recorded request",
+          remediation: "check ownership",
+        }
+        const failure = <A, E>(effect: Effect.Effect<A, E>) =>
+          Effect.map(Effect.flip(effect), (error) => String(error instanceof Error ? error.message : error))
+        const prepare = (id: string, evidence: readonly string[] = [output]) =>
+          Effect.gen(function* () {
+            yield* store.finding(owner, {
+              id,
+              revision: 0,
+              title: `Candidate ${id}`,
+              status: "candidate",
+              rationale: "Candidate for independent review",
+              evidence,
+            })
+            yield* store.validateFinding(owner, { finding: id, revision: 1, validation })
+          })
+
+        // Missing validation cannot be reviewed; support without a healthy control is refused.
+        yield* store.finding(owner, {
+          id: "no-validation",
+          revision: 0,
+          title: "Unvalidated candidate",
+          status: "candidate",
+          rationale: "No validation record yet",
+          evidence: [output],
+        })
+        expect(
+          yield* failure(
+            store.reviewFinding(
+              owner,
+              { session: "critic", agent: "cyber-critic" },
+              {
+                finding: "no-validation",
+                revision: 1,
+                verdict: "support",
+                reasons: "Should require validation",
+                control: "Control denied",
+              },
+            ),
+          ),
+        ).toContain("requires a recorded validation")
+        yield* prepare("control-required")
+        expect(
+          yield* failure(
+            store.reviewFinding(
+              owner,
+              { session: "critic", agent: "cyber-critic" },
+              {
+                finding: "control-required",
+                revision: 1,
+                verdict: "support",
+                reasons: "Support without a control must fail",
+              },
+            ),
+          ),
+        ).toContain("healthy control")
+
+        // Acceptance through findings.review; the validation author cannot review its own validation.
+        yield* prepare("accepted")
+        expect(
+          yield* failure(
+            store.reviewFinding(
+              owner,
+              { session: "owner", agent: "build" },
+              {
+                finding: "accepted",
+                revision: 1,
+                verdict: "support",
+                reasons: "Self review",
+                control: "Healthy control denied access",
+              },
+            ),
+          ),
+        ).toContain("not independent")
+        const accepted = yield* store.reviewFinding(
+          owner,
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "accepted",
+            revision: 1,
+            verdict: "support",
+            reasons: "Reproduced the fixture read and checked the control",
+            control: "Healthy control denied access",
+          },
+        )
+        expect(accepted).toMatchObject({ finding: "accepted", verdict: "support", reviewer_session: "critic" })
+        yield* store.finding(owner, {
+          id: "accepted",
+          revision: 1,
+          title: "Candidate accepted",
+          status: "confirmed",
+          rationale: "Confirmed through independent findings review",
+          evidence: [output],
+        })
+        expect((yield* store.report(owner)).reviews).toMatchObject({
+          confirmed: 1,
+          independently_supported: 1,
+          missing_count: 0,
+        })
+
+        // A refute verdict is recorded but does not satisfy confirmation.
+        yield* prepare("refuted")
+        const refuted = yield* store.reviewFinding(
+          owner,
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "refuted",
+            revision: 1,
+            verdict: "refute",
+            reasons: "The healthy control behaved the same way",
+            control: "Control also returned the item",
+          },
+        )
+        expect(refuted.verdict).toBe("refute")
+        expect(
+          yield* failure(
+            store.finding(owner, {
+              id: "refuted",
+              revision: 1,
+              title: "Candidate refuted",
+              status: "confirmed",
+              rationale: "Should not confirm after refute",
+              evidence: [output],
+            }),
+          ),
+        ).toContain("independent support review")
+
+        // Updating the candidate revision or evidence invalidates the prior review and validation.
+        yield* prepare("edited")
+        yield* store.reviewFinding(
+          owner,
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "edited",
+            revision: 1,
+            verdict: "support",
+            reasons: "Original evidence and validation",
+            control: "Healthy control denied access",
+          },
+        )
+        yield* store.finding(owner, {
+          id: "edited",
+          revision: 1,
+          title: "Candidate edited",
+          status: "candidate",
+          rationale: "Evidence changed concurrently",
+          evidence: [second],
+        })
+        expect((yield* store.findings(owner)).find((finding) => finding.id === "edited")?.review).toBeNull()
+        expect((yield* store.exportArchive(owner)).finding_reviews.some((row) => row.finding === "edited")).toBe(false)
+        expect(
+          yield* failure(
+            store.reviewFinding(
+              owner,
+              { session: "critic", agent: "cyber-critic" },
+              {
+                finding: "edited",
+                revision: 1,
+                verdict: "support",
+                reasons: "Stale revision",
+                control: "Healthy control denied access",
+              },
+            ),
+          ),
+        ).toContain("stale")
+        expect(
+          yield* failure(
+            store.finding(owner, {
+              id: "edited",
+              revision: 2,
+              title: "Candidate edited",
+              status: "confirmed",
+              rationale: "Old review/validation must be invalid",
+              evidence: [second],
+            }),
+          ),
+        ).toContain("validation record")
+
+        // A concurrent writer advances the candidate while another store still holds the old revision.
+        yield* prepare("concurrent")
+        yield* store.reviewFinding(
+          owner,
+          { session: "critic", agent: "cyber-critic" },
+          {
+            finding: "concurrent",
+            revision: 1,
+            verdict: "support",
+            reasons: "Reviewed current revision",
+            control: "Healthy control denied access",
+          },
+        )
+        const other = yield* ForkCyberStore.open(file)
+        yield* other.finding(owner, {
+          id: "concurrent",
+          revision: 1,
+          title: "Candidate concurrently edited",
+          status: "candidate",
+          rationale: "Concurrent writer changed evidence",
+          evidence: [second],
+        })
+        expect(
+          yield* failure(
+            store.finding(owner, {
+              id: "concurrent",
+              revision: 1,
+              title: "Candidate concurrently edited",
+              status: "confirmed",
+              rationale: "Stale concurrent confirm",
+              evidence: [output],
+              validation,
+            }),
+          ),
+        ).toContain("Finding changed concurrently")
+      }),
+    ),
+  )
+}, 25000)
+
