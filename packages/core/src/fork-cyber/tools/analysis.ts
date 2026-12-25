@@ -2,22 +2,15 @@ export * as ForkCyberAnalysisTools from "./analysis.js"
 
 import { Effect, Schema } from "effect"
 import path from "path"
-import { ForkCyberArtifacts } from "../artifacts.js"
-import { ForkCyberBinary } from "../binary.js"
 import { ForkCyberCloudAnalysis } from "../cloud-analysis.js"
 import { ForkCyberCloudLive } from "../cloud-live.js"
-import { ForkCyberCodeReview } from "../code-review.js"
 import { ForkCyberContainerReview } from "../container-review.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberIacScan } from "../iac-scan.js"
 import { ForkCyberImagePull } from "../image-pull.js"
-import { ForkCyberLocalValidation } from "../local-validation.js"
-import { ForkCyberRedaction } from "../redaction.js"
-import { ForkCyberSast } from "../sast.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
-  const ctx = runtime.context
   const cyberMode = runtime.cyberMode
   const engagement = runtime.engagement
   const global = runtime.global
@@ -27,40 +20,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const topLevel = runtime.topLevel
 
   yield* runtime.context.tool.transform((editor) => {
-    editor.add({
-      name: "cyber_artifacts",
-      options: { codemode: false },
-      input: ForkCyberArtifacts.Action,
-      description:
-        "Analyze engagement-owned captured bodies/source by artifact ID without network or source execution. Search literals and bounded secret patterns, extract literal relative asset URLs, and return hashes, positions, detector versions and partial-coverage limits. Original private bytes are analyzed beyond previews; matches are redacted. More than 16 inputs produce batch manifests, preserving Kali transfer limits.",
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          const owner = yield* topLevel(context.sessionID)
-          yield* permission.assert({
-            action: "cyber_artifacts",
-            resources: input.artifacts,
-            save: ["*"],
-            sessionID: context.sessionID,
-            agent: context.agent,
-            source: { type: "tool", messageID: context.messageID, id: context.id },
-          })
-          return {
-            content: JSON.stringify(
-              yield* ForkCyberArtifacts.run(
-                store,
-                {
-                  owner,
-                  session: context.sessionID,
-                  agent: context.agent,
-                  unrestricted: cyberMode === "free",
-                },
-                input,
-              ),
-            ),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_artifacts"))),
-    })
-
     editor.add({
       name: "cyber_cloud",
       options: { codemode: false },
@@ -155,92 +114,5 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_container"))),
     })
 
-    editor.add({
-      name: "cyber_binary",
-      options: { codemode: false },
-      input: ForkCyberBinary.Action,
-      description:
-        'Analyze one engagement artifact offline in a network-disabled Kali job. The sample is never executed. pe parses a Windows PE with pefile (version in tool.version) and returns sections with entropy and hashes, imports, overlay bytes and anomaly candidates. firmware runs a binwalk signature scan with single-level extraction and returns signatures and extracted file hashes, never extracted contents. Import the sample first with cyber_surface (module binary, action import). Needs an engagement and Kali. Page long results with offset and next_offset; the full report is in report_artifact. Anomalies and signatures are candidates, not verdicts. Example: {"action":"pe","artifact":"<artifact ID>"}.',
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          const runtime = yield* kali(context, "cyber_binary")
-          return {
-            content: ForkCyberRedaction.text(
-              JSON.stringify(
-                yield* ForkCyberBinary.run(store, global.data, runtime.configuration, runtime.assessment, input),
-              ),
-            ),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_binary"))),
-    })
-
-    editor.add({
-      name: "cyber_local_validation",
-      options: { codemode: false },
-      input: ForkCyberLocalValidation.Action,
-      description:
-        "Reproduce a reviewed minimal CommonJS fixture with synthetic healthy and candidate inputs in separate bounded, network-disabled Kali jobs. Only cyber-validate with a claim may execute it. Returns expected/observed results, hashes and completion evidence; local reproduction does not prove deployment or remote exploitability.",
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          const runtime = yield* kali(context, "cyber_local_validation")
-          return {
-            content: ForkCyberRedaction.text(
-              JSON.stringify(
-                yield* ForkCyberLocalValidation.run(
-                  store,
-                  global.data,
-                  runtime.configuration,
-                  runtime.assessment,
-                  input,
-                ),
-              ),
-            ),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_local_validation"))),
-    })
-
-    editor.add({
-      name: "cyber_code_review",
-      options: { codemode: false },
-      input: Schema.Union([ForkCyberCodeReview.Action, ForkCyberSast.Action]),
-      description:
-        'Read local review procedures, snapshot explicit project-relative UTF-8 files with hashes and line counts, scan explicit files offline for credential patterns (secrets; findings are redacted and carry a fingerprint, never the value), match explicit package-lock.json or requirements*.txt pins against the pinned advisory snapshot (sca; reports the snapshot version), import a local SARIF 2.1.0 report with source evidence, or run sast: the pinned Semgrep 1.178.0 from the Kali image over up to 16 explicit snapshot files with network none and the curated rules shipped in that image, storing the SARIF as an artifact. sast needs the Kali profile and an explicit engagement. sca executes no scanner or project code. Imported, sast and sca observations are candidates, not confirmed findings. Examples: {"action":"sast","files":["src/accounts.py"]} or {"action":"sca","files":["package-lock.json"]}.',
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          const review = {
-            owner: yield* topLevel(context.sessionID),
-            session: context.sessionID,
-            agent: context.agent,
-            directory: ctx.location.directory,
-            permission: (file: string) =>
-              Effect.forEach(["cyber_code_review", "read"], (action) =>
-                permission.assert({
-                  action,
-                  resources: [file],
-                  save: [file],
-                  sessionID: context.sessionID,
-                  agent: context.agent,
-                  source: { type: "tool", messageID: context.messageID, id: context.id },
-                }),
-              ).pipe(
-                Effect.asVoid,
-                Effect.mapError((error) => new Error(String(error))),
-              ),
-          }
-          if (input.action === "sast") {
-            const runtime = yield* kali(context, "cyber_code_review")
-            const result = yield* ForkCyberSast.run(
-              store,
-              global.data,
-              runtime.configuration,
-              { ...review, manifest: runtime.assessment.manifest },
-              input,
-            )
-            return { content: ForkCyberRedaction.text(JSON.stringify(result)) }
-          }
-          const result = yield* ForkCyberCodeReview.run(store, review, input)
-          return { content: JSON.stringify(result) }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_tool"))),
-    })
   })
 })

@@ -19,7 +19,7 @@ Findings are candidates for review, not proof of over-privilege. Documents large
 
 ## iac_scan
 
-Runs Checkov 3.3.26 over up to 16 infrastructure files from a code review snapshot. Each source names a file label and an artifact that a completed `cyber_code_review` snapshot recorded together. An HTTP response, an operator import or a label the snapshot did not record is refused before a job starts. The job never reads a host path, so a file is scanned only if it was captured first.
+Runs Checkov 3.3.26 over up to 16 infrastructure files from a historical code review snapshot. Each source names a file label and an artifact that a completed `cyber_code_review` snapshot recorded together; the capture tool is retired, while stored snapshots remain readable. An HTTP response, an operator import or a label the snapshot did not record is refused before a job starts. The job never reads a host path, so a file is scanned only if it was captured first.
 
 - Accepted extensions: `.tf`, `.yaml`, `.yml`, `.json`. Other extensions and parent segments (`..`) are refused before a job starts.
 - The staged files total at most 2 MiB. The job runs in `opencyber-kali:9` with `network: none`. The execution's provenance records that policy, so a reviewer can confirm it.

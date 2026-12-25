@@ -35,8 +35,8 @@ describe("risk ceilings", () => {
     expect(ForkCyberDecision.ceiling("free")).toContain("R3")
   })
 
-  test("free mode allows undeclared validation and non-allowlisted Kali binaries", () => {
-    expect(verdict("free", "cyber-free", "cyber_local_validation", {})).toMatchObject({
+  test("free mode allows actions without declarations and non-allowlisted Kali binaries", () => {
+    expect(verdict("free", "cyber-free", "cyber_proxy", { action: "status" })).toMatchObject({
       decision: "allow",
     })
     expect(verdict("free", "cyber-free", "kali_run", { argv: ["bash", "-c", "id"] })).toMatchObject({
@@ -58,7 +58,7 @@ describe("declarations", () => {
     expect(classes).not.toContain("R3")
   })
 
-  test("R2 actions are exactly local validation", () => {
+  test("no native action declares R2 after local validation retirement", () => {
     const r2 = [...granted].flatMap((tool) => {
       const governed = ForkCyberDecision.declaration(tool)
       if (governed === undefined) return []
@@ -67,54 +67,12 @@ describe("declarations", () => {
         .filter(([, risk]) => risk === "R2")
         .map(([action]) => `${tool}:${action}`)
     })
-    expect(r2.sort()).toEqual(["cyber_local_validation"])
+    expect(r2.sort()).toEqual([])
   })
 })
 
 describe("decisions", () => {
-  test("R2 local validation is denied above the ceiling in development", () => {
-    expect(verdict("development", "cyber-validate", "cyber_local_validation")).toEqual({
-      decision: "deny",
-      reason: "above_ceiling",
-      risk: "R2",
-    })
-  })
-
-  test("R2 local validation is denied in assessment until the engagement declares it", () => {
-    expect(verdict("assessment", "cyber-validate", "cyber_local_validation")).toEqual({
-      decision: "deny",
-      reason: "not_declared",
-      risk: "R2",
-      action: "cyber_local_validation",
-    })
-  })
-
-  test("a declared R2 action waits for approval", () => {
-    expect(
-      ForkCyberDecision.decide({
-        mode: "assessment",
-        agent: "cyber-validate",
-        tool: "cyber_local_validation",
-        input: {},
-        declared: ["cyber_local_validation"],
-      }),
-    ).toEqual({ decision: "ask", reason: "approval_required", risk: "R2", action: "cyber_local_validation" })
-  })
-
-  test("a declaration never lifts the mode ceiling", () => {
-    expect(
-      ForkCyberDecision.decide({
-        mode: "development",
-        agent: "cyber-validate",
-        tool: "cyber_local_validation",
-        input: {},
-        declared: ["cyber_local_validation"],
-      }),
-    ).toEqual({ decision: "deny", reason: "above_ceiling", risk: "R2" })
-  })
-
   test("action identifiers name the tool and its variant", () => {
-    expect(ForkCyberDecision.actionID("cyber_local_validation", {})).toBe("cyber_local_validation")
     expect(ForkCyberDecision.actionID("cyber_proxy", { action: "history" })).toBe("cyber_proxy.history")
   })
 
@@ -134,9 +92,8 @@ describe("decisions", () => {
     expect(ForkCyberDecision.approvalTarget({ source: "artifact-2" })).not.toBe(first)
   })
 
-  test("R0 code-review tools stay available in development mode, including offline HTTP comparison", () => {
-    expect(verdict("development", "cyber-code-review", "cyber_code_review").decision).toBe("allow")
-    expect(verdict("development", "cyber-code-review", "cyber_artifacts").decision).toBe("allow")
+  test("R0 read and offline comparison tools stay available in development mode", () => {
+    expect(verdict("development", "cyber-code-review", "cyber_supply_chain", { action: "osv" }).decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_compare").decision).toBe("allow")
     expect(verdict("development", "cyber-code-review", "http_request")).toEqual({
       decision: "deny",
@@ -174,11 +131,15 @@ describe("decision targets", () => {
 })
 
 describe("catalog availability", () => {
-  test("a tool whose only action is above the mode ceiling is withheld from the catalog", () => {
-    expect(ForkCyberDecision.available("development", "cyber-validate", "cyber_local_validation")).toBe(false)
+  test("retired analysis tools have no declaration and are not offered", () => {
+    for (const tool of ["cyber_artifacts", "cyber_binary", "cyber_code_review", "cyber_local_validation"]) {
+      expect(ForkCyberDecision.declaration(tool)).toBeUndefined()
+      expect(ForkCyberDecision.available("assessment", "cyber-validate", tool)).toBe(false)
+    }
   })
 
-  test("an R2 tool is offered in assessment, and each declared action is still decided separately", () => {
-    expect(ForkCyberDecision.available("assessment", "cyber-validate", "cyber_local_validation")).toBe(true)
+  test("remaining analysis tools are offered in assessment to permitted roles", () => {
+    expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_cloud")).toBe(true)
+    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_cloud")).toBe(false)
   })
 })

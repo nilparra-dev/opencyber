@@ -68,7 +68,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             availability:
               tool.options?.namespace === "browse"
                 ? "external"
-                : ["kali_run", "kali_environment", "cyber_local_validation"].includes(tool.id)
+                : ["kali_run", "kali_environment"].includes(tool.id)
                   ? environment.kali.status
                   : "available",
           }))
@@ -363,7 +363,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       name: "evidence",
       options: { codemode: false },
       description:
-        "Read this engagement's captured executions (25 per page), artifact metadata, or a redacted artifact preview. Raw bytes remain in the private evidence database. A running record without a result is not proof of success. Tool versions and environment details are unknown unless the tool output records them.",
+        "Read this engagement's captured executions (25 per page), artifact metadata, or a redacted artifact preview. Artifact reads verify the stored bytes against the recorded length and SHA-256 before returning a preview; a mismatch is refused as an integrity failure. Raw bytes remain in the private evidence database. A running record without a result is not proof of success. Tool versions and environment details are unknown unless the tool output records them.",
       input: Schema.Struct({
         execution: Schema.optional(Schema.String),
         artifact: Schema.optional(Schema.String),
@@ -392,6 +392,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             return {
               content: JSON.stringify({
                 sha256: result.sha256,
+                integrity: "verified",
                 sha256_basis: "private_original_bytes",
                 preview_sha256: ForkCyberStore.digest(Buffer.from(preview)),
                 bytes: result.bytes.byteLength,

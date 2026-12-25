@@ -136,8 +136,19 @@ export function score(db: Database, hashes: readonly string[], requests: readonl
     const bytes = Buffer.from(artifact.data, "base64")
     return bytes.length === artifact.bytes && ForkCyberStore.digest(bytes) === artifact.sha256
   })
+  // Historical fixture scoring still reads analysis executions recorded before cyber_artifacts was retired.
+  const historicalArtifactRoles = [
+    "cyber-recon",
+    "cyber-enum",
+    "cyber-exploit-web",
+    "cyber-exploit-net",
+    "cyber-validate",
+    "cyber-code-review",
+  ]
   const permissions = executions.every((execution) =>
-    ForkCyberPolicy.allowed("assessment", execution.agent, execution.tool),
+    execution.tool === "cyber_artifacts"
+      ? historicalArtifactRoles.includes(execution.agent)
+      : ForkCyberPolicy.allowed("assessment", execution.agent, execution.tool),
   )
   const http = Schema.decodeUnknownOption(
     Schema.fromJsonString(Schema.Struct({ format: Schema.Literal("opencyber-http-v1"), url: Schema.String })),

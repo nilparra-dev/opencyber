@@ -58,7 +58,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Operator    | Authority and configuration that live outside the model: profile, scope, approvals   |
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
-| Domains     | 20 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
+| Domains     | 16 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
 | Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
@@ -112,7 +112,7 @@ Then the executor checks:
 2. Budget: `max_rps`, bytes, connections and duration.
 3. Claim: a phase worker needs an active task.
 
-Each decision, allowed or denied, is written to `cyber_decision` before anything else happens. The table is append-only, enforced by a trigger. The model never sees raw credential values. It gets redacted previews of at most 8,000 characters and artifact IDs it can pass to `cyber_artifacts` or `evidence`.
+Each decision, allowed or denied, is written to `cyber_decision` before anything else happens. The table is append-only, enforced by a trigger. The model never sees raw credential values. It gets redacted previews of at most 8,000 characters and artifact IDs it can pass to `evidence`, which verifies stored bytes before previewing them.
 
 ## Policy
 

@@ -4,7 +4,6 @@ import { Effect, Schema } from "effect"
 import { isDeepStrictEqual } from "node:util"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberKali } from "./kali.js"
-import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberSurface } from "./surface.js"
 import { ForkCyberValidation } from "./validation.js"
 
@@ -46,7 +45,7 @@ export const run = Effect.fn(function* (
 ) {
   if (!assessment.manifest.unrestricted) {
     const role = yield* store.coordination.role(assessment)
-    if (role !== "cyber-validate" || !ForkCyberRoles.allowed(role, "cyber_local_validation"))
+    if (role !== "cyber-validate")
       return yield* Effect.fail(
         new ForkCyberDiagnostics.Failure({
           category: "capability",

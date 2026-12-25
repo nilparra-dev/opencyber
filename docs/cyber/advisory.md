@@ -1,6 +1,6 @@
 # Pinned advisory snapshots
 
-The `sca` action of [`cyber_code_review`](code-review.md) and the `image_scan` action of [`cyber_container`](container.md) match package versions against an advisory snapshot. The snapshot is a JSON file that an operator chooses and pins by SHA-256 digest. The tools never download advisory data, never query a registry and never contact a service.
+The retired `sca` action of [`cyber_code_review`](code-review.md) and the `image_scan` action of [`cyber_container`](container.md) matched package versions against an advisory snapshot; historical results remain readable. The snapshot is a JSON file that an operator chooses and pins by SHA-256 digest. The tools never download advisory data, never query a registry and never contact a service.
 
 ## Snapshot contract
 

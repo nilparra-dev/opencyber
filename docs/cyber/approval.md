@@ -21,7 +21,7 @@ R2 actions are intrusive validation: test payloads, exploitability confirmation 
 }
 ```
 
-The retired `cyber_web_test.validate.*` actions remain accepted in stored manifests for historical readability; no current tool executes them. `environment` accepts only `laboratory` until an approval model exists for other environments. The list of actions is closed: `cyber_local_validation`, `cyber_surface.binary.execute`, `cyber_web_test.validate.open_redirect`, `cyber_web_test.validate.path_traversal`, `cyber_web_test.validate.sql_injection`, `cyber_web_test.validate.command_injection`, `cyber_web_test.validate.xss` and `cyber_web_test.validate.ssrf` today. Later validators add their identifiers to the same list.
+The retired `cyber_web_test.validate.*`, `cyber_surface.binary.execute` and `cyber_local_validation` actions remain accepted in stored manifests for historical readability; no current tool executes them. `environment` accepts only `laboratory` until an approval model exists for other environments. The list of actions is closed: `cyber_local_validation`, `cyber_surface.binary.execute`, `cyber_web_test.validate.open_redirect`, `cyber_web_test.validate.path_traversal`, `cyber_web_test.validate.sql_injection`, `cyber_web_test.validate.command_injection`, `cyber_web_test.validate.xss` and `cyber_web_test.validate.ssrf` today. Later validators add their identifiers to the same list.
 
 ## Approval scope
 

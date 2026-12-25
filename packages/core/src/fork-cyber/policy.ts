@@ -34,8 +34,6 @@ const assessmentTools = [
   "cyber_capabilities",
   "cyber_report",
   "http_request",
-  "cyber_artifacts",
-  "cyber_binary",
   "cyber_cloud",
   "cyber_container",
   "http_replay",
@@ -44,8 +42,6 @@ const assessmentTools = [
   "cyber_proxy",
   "kali_run",
   "kali_environment",
-  "cyber_code_review",
-  "cyber_local_validation",
 ] as const
 
 // Development and free leave the catalog unrestricted; assessment uses its explicit catalog.

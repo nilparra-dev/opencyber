@@ -28,12 +28,14 @@ test("sast takes explicit files only, at most sixteen per job", () => {
   expect(Option.isNone(decode({ action: "sast" }))).toBe(true)
 })
 
-test("sast is an R0 code-review action named by its discriminator", () => {
+test("retired cyber_code_review keeps historical action identifiers but has no declaration", () => {
   const input = { action: "sast", files: ["src/accounts.py"] }
   expect(ForkCyberDecision.actionID("cyber_code_review", input)).toBe("cyber_code_review.sast")
+  expect(ForkCyberDecision.declaration("cyber_code_review")).toBeUndefined()
   expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input }),
-  ).toEqual({ decision: "allow", reason: "allowed", risk: "R0" })
+    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_code_review", input })
+      .decision,
+  ).toBe("deny")
 })
 
 test("the recipe pins the Semgrep version the tool requires and copies the rules it runs", async () => {

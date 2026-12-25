@@ -86,15 +86,11 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 7,
+  version: 8,
   tools: [
-    "cyber_artifacts",
-    "cyber_binary",
     "cyber_capabilities",
     "cyber_cloud",
-    "cyber_code_review",
     "cyber_container",
-    "cyber_local_validation",
     "cyber_proxy",
     "cyber_report",
     "cyber_supply_chain",
@@ -110,8 +106,6 @@ const contract = {
     "notes",
   ],
   risks: {
-    cyber_artifacts: "R0",
-    cyber_binary: { pe: "R0", firmware: "R0" },
     http_sequence: "R1",
     cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
     cyber_proxy: {
@@ -127,8 +121,6 @@ const contract = {
       stop: "R0",
     },
     cyber_capabilities: "R0",
-    cyber_code_review: "R0",
-    cyber_local_validation: "R2",
     cyber_report: "R0",
     cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
     cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
@@ -172,7 +164,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(7)
+      expect(contract.version).toBe(8)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -293,9 +285,7 @@ it.live("native tools use direct Code Mode routes and keep filtered tools after 
         })
         return Object.keys(event.tools ?? {}).sort()
       })
-      expect(yield* compact("build")).toEqual(
-        contract.tools.filter((name) => name !== "cyber_local_validation").sort(),
-      )
+      expect(yield* compact("build")).toEqual([...contract.tools].sort())
       expect(yield* compact("cyber-report")).toEqual(readNative)
       expect(yield* compact("cyber-critic")).toEqual(readNative)
       expect(yield* compact("cyber-postex")).toEqual([])
@@ -326,16 +316,18 @@ it.live("native tool hooks record decisions and executions for offline tools", (
         env.root.id,
         "seed-hook-artifact",
         "input",
-        Buffer.from("offline artifact text"),
+        Buffer.from(`FROM node:22-alpine@sha256:${"a".repeat(64)}\nUSER app\nHEALTHCHECK CMD true\n`),
         "text/plain",
       )
       yield* store.finish(env.root.id, "seed-hook-artifact", "completed", {})
-      const result = JSON.parse(yield* call(env.root.id, "cyber_artifacts", { artifacts: [artifact!.id] }))
+      const result = JSON.parse(
+        yield* call(env.root.id, "cyber_container", { action: "dockerfile_lint", artifact: artifact!.id }),
+      )
       expect(result).toHaveProperty("execution")
       const executions = yield* store.executions(env.root.id)
-      expect(executions.some((row) => row.tool === "cyber_artifacts" && row.status === "completed")).toBe(true)
+      expect(executions.some((row) => row.tool === "cyber_container" && row.status === "completed")).toBe(true)
       const decisions = yield* store.decisions(env.root.id)
-      expect(decisions.some((row) => row.tool === "cyber_artifacts" && row.decision === "allow")).toBe(true)
+      expect(decisions.some((row) => row.tool === "cyber_container" && row.decision === "allow")).toBe(true)
     }).pipe(env.provide)
   }),
 )

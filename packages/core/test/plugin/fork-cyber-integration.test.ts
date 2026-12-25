@@ -15,7 +15,6 @@ import { Plugin } from "@opencode/core/plugin"
 import { ForkCyberPlugin } from "@opencode/core/plugin/fork-cyber"
 import { ForkCyberAsg } from "@opencode/core/fork-cyber/asg"
 import { ForkCyberCoordination } from "@opencode/core/fork-cyber/coordination"
-import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
 import { ForkCyberExport } from "@opencode/core/fork-cyber/export"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
@@ -1338,82 +1337,56 @@ it.live("exposes English write-boundary guidance while retaining literal evidenc
   }),
 )
 
-it.live("local code review is native, enforces read permissions and keeps candidates evidence-linked", () =>
+it.live("historical analysis evidence verifies stored bytes and keeps finding links", () =>
   Effect.gen(function* () {
     const env = yield* project
-    yield* Effect.promise(() =>
-      Bun.write(path.join(env.directory, "source.ts"), "export const marker = 'review proof'\n"),
-    )
-    const review = Schema.decodeUnknownSync(
-      Schema.fromJsonString(
-        Schema.Struct({
-          output: Schema.String,
-          files: Schema.Array(Schema.Struct({ artifact: Schema.String, sha256: Schema.String })),
-        }),
-      ),
-    )
+    const global = yield* Global.Service
+    const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+    const source = "export const marker = 'review proof'\n"
     yield* Effect.gen(function* () {
-      expect(yield* call(env.child.id, "cyber_code_review", { action: "procedures" }, "cyber-code-review")).toContain(
-        "local-code-review-v1",
+      yield* store.start({
+        id: "historical-review",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "cyber_code_review",
+        input: { action: "snapshot" },
+      })
+      const [artifact] = yield* store.artifact(
+        env.root.id,
+        "historical-review",
+        "source",
+        Buffer.from(source),
+        "text/typescript",
       )
-      const captured = review(
-        yield* call(
-          env.child.id,
-          "cyber_code_review",
-          { action: "snapshot", files: ["source.ts"] },
-          "cyber-code-review",
-        ),
-      )
-      expect(
-        yield* call(env.child.id, "evidence", { artifact: captured.files[0]!.artifact }, "cyber-report"),
-      ).toContain("review proof")
-      expect(yield* call(env.root.id, "engagement", {})).toContain("No engagement recorded")
-      const write = {
+      yield* store.finish(env.root.id, "historical-review", "completed", { files: [{ artifact: artifact!.id }] })
+      yield* store.finding(env.root.id, {
+        id: "historical-finding",
         revision: 0,
-        title: "Local candidate",
+        title: "Historical source candidate",
         status: "candidate",
-        rationale: "Needs controlled validation",
-        evidence: [captured.output],
-      }
-      yield* call(env.child.id, "findings", { write }, "cyber-code-review")
-      expect(
-        String(
-          yield* call(env.child.id, "findings", { write: { ...write, status: "confirmed" } }, "cyber-code-review").pipe(
-            Effect.flip,
-          ),
-        ),
-      ).toContain("cannot confirm")
-      expect(yield* context(env.child.id, "compaction", "cyber-code-review")).toContain("cyber_code_review")
-      expect(yield* call(env.child.id, "findings", {}, "cyber-report")).toContain(captured.output)
-      const agents = yield* Agent.Service
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "read", resource: path.join(env.directory, "source.ts"), effect: "deny" })
-        }),
+        rationale: "Linked to a historical source review artifact",
+        evidence: [artifact!.id],
+      })
+      const read = JSON.parse(yield* call(env.root.id, "evidence", { artifact: artifact!.id }))
+      expect(read).toMatchObject({
+        integrity: "verified",
+        sha256_basis: "private_original_bytes",
+        bytes: Buffer.byteLength(source),
+      })
+      expect(read.preview).toContain("review proof")
+      expect(read.sha256).toBe(ForkCyberStore.digest(Buffer.from(source)))
+      expect(yield* call(env.root.id, "findings", {})).toContain("historical-finding")
+      const report = yield* call(env.root.id, "cyber_report", {})
+      expect(report).toContain("historical-finding")
+      expect(report).toContain(artifact!.id)
+      const { Database: SqliteDatabase } = yield* Effect.tryPromise(() => import("bun:sqlite"))
+      using database = new SqliteDatabase(path.join(global.data, "opencyber", "evidence.sqlite"))
+      database.run(
+        `UPDATE artifact SET data = '${Buffer.from("tampered bytes").toString("base64")}' WHERE owner = '${env.root.id}' AND id = '${artifact!.id}'`,
       )
-      expect(
-        yield* call(env.root.id, "cyber_code_review", { action: "snapshot", files: ["source.ts"] }).pipe(
-          Effect.isFailure,
-        ),
-      ).toBe(true)
-      const plugins = yield* Plugin.Service
-      const global = yield* Global.Service
-      const permission = yield* Permission.Service
-      yield* plugins.activate([
-        {
-          id: ForkCyberPlugin.Plugin.id,
-          revision: "review-reload",
-          effect: (ctx) =>
-            ForkCyberPlugin.Plugin.effect(ctx).pipe(
-              Effect.provideService(Global.Service, global),
-              Effect.provideService(Permission.Service, permission),
-            ),
-        },
-      ])
-      expect(
-        yield* call(env.child.id, "evidence", { artifact: captured.files[0]!.artifact }, "cyber-report"),
-      ).toContain(captured.files[0]!.sha256)
-      expect(yield* call(env.root.id, "cyber_report", {})).toContain('"finding_records"')
+      const failed = yield* call(env.root.id, "evidence", { artifact: artifact!.id }).pipe(Effect.flip)
+      expect(String(failed)).toContain("Artifact integrity check failed")
     }).pipe(env.provide)
   }),
 )
@@ -1442,34 +1415,6 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
         JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
       )
       expect(yield* call(env.root.id, "engagement", {})).toContain("No engagement recorded")
-      const global = yield* Global.Service
-      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
-      yield* store.start({
-        id: "seed-deny-artifact",
-        owner: env.root.id,
-        session: env.root.id,
-        agent: "build",
-        tool: "http_request",
-        input: {},
-      })
-      const [deniedArtifact] = yield* store.artifact(
-        env.root.id,
-        "seed-deny-artifact",
-        "input",
-        Buffer.from("denied fixture text"),
-        "text/plain",
-      )
-      yield* store.finish(env.root.id, "seed-deny-artifact", "completed", {})
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_artifacts", resource: "*", effect: "deny" })
-        }),
-      )
-      expect(
-        Exit.isFailure(
-          yield* call(env.root.id, "cyber_artifacts", { artifacts: [deniedArtifact!.id] }).pipe(Effect.exit),
-        ),
-      ).toBe(true)
     }).pipe(env.provide)
   }),
 )
@@ -1971,97 +1916,6 @@ it.live("registers HTTP tools with inherited scope, replay, comparison and read-
       expect(requests).toHaveLength(2)
     }).pipe(env.provide)
   }),
-)
-
-it.live(
-  "R2 validation waits for an operator approval per action and target, and reuses one only until it expires",
-  () =>
-    Effect.gen(function* () {
-      // The mode is read when the plugin activates, so it is selected before the Location boots.
-      const previous = process.env.OPENCYBER_MODE
-      process.env.OPENCYBER_MODE = "assessment"
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (previous === undefined) delete process.env.OPENCYBER_MODE
-          else process.env.OPENCYBER_MODE = previous
-        }),
-      )
-      const env = yield* project
-      const global = yield* Global.Service
-      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
-      const validated: ForkCyberScope.Manifest = {
-        ...manifest,
-        rules_of_engagement: {
-          ...manifest.rules_of_engagement,
-          validation: { environment: "laboratory", actions: ["cyber_local_validation"] },
-        },
-      }
-      yield* store.saveManifest(env.root.id, validated, 0)
-      yield* store.approveManifest(env.root.id, validated, 1)
-      yield* Effect.gen(function* () {
-        const permission = yield* Permission.Service
-        const validationCase = { input: { value: 1 }, expected: { kind: "value", value: 1 } }
-        const validation = (source: string) => ({ source, healthy: validationCase, candidate: validationCase })
-        const attempt = (input: unknown, agent = "cyber-validate") =>
-          call(env.root.id, "cyber_local_validation", input, agent).pipe(Effect.exit, Effect.forkChild)
-        const answer = Effect.fn(function* (reply: "once" | "reject") {
-          for (let tries = 0; tries < 500; tries++) {
-            const [request] = yield* permission.forSession(env.root.id)
-            if (request) {
-              yield* permission.reply({ requestID: request.id, reply })
-              return request
-            }
-            yield* Effect.sleep("10 millis")
-          }
-          return yield* Effect.die(new Error("No approval was requested"))
-        })
-
-        const declined = yield* attempt(validation("fixture.txt"))
-        const declinedRequest = yield* answer("reject")
-        const declinedExit = yield* Fiber.join(declined)
-        expect(declinedRequest.metadata).toMatchObject({
-          action: "cyber_local_validation",
-          target: ForkCyberDecision.approvalTarget(validation("fixture.txt")),
-        })
-        expect(Exit.isFailure(declinedExit) && Cause.pretty(declinedExit.cause)).toContain("did not approve")
-
-        const approved = yield* attempt(validation("fixture.txt"))
-        yield* answer("once")
-        const approvedExit = yield* Fiber.join(approved)
-        // The validator itself may then fail for local reasons; the approval must not be the refusal.
-        expect(Exit.isFailure(approvedExit) && Cause.pretty(approvedExit.cause)).not.toContain("did not approve")
-
-        // Within the expiry window the same action and target runs without asking again.
-        const reused = yield* attempt(validation("fixture.txt"))
-        const reusedExit = yield* Fiber.join(reused)
-        expect(yield* permission.forSession(env.root.id)).toEqual([])
-        expect(Exit.isFailure(reusedExit) && Cause.pretty(reusedExit.cause)).not.toContain("did not approve")
-
-        // A different input is a different target, so it asks again.
-        const other = yield* attempt(validation("fixture-other.txt"))
-        yield* answer("reject")
-        expect(Exit.isFailure(yield* Fiber.join(other))).toBe(true)
-
-        // The primary agent has no phase ceiling, but it still needs an approval for each R2 action.
-        const primary = yield* attempt(validation("fixture-primary.txt"), "build")
-        yield* answer("reject")
-        expect(Exit.isFailure(yield* Fiber.join(primary))).toBe(true)
-
-        const reasons = (yield* store.decisions(env.root.id))
-          .filter((row) => row.tool === "cyber_local_validation")
-          .map((row) => (row.reason.startsWith("approved:") ? "approved" : row.reason))
-        expect(reasons).toEqual(["approval_declined", "approved", "approved", "approval_declined", "approval_declined"])
-        const active = yield* store.activeApproval({
-          owner: env.root.id,
-          action: "cyber_local_validation",
-          target: ForkCyberDecision.approvalTarget(validation("fixture.txt")),
-          now: Date.now(),
-        })
-        expect(active).toHaveLength(1)
-        expect(active[0]?.approver).toBe("operator")
-        expect(active[0]?.expires_at).toBeGreaterThan(Date.now())
-      }).pipe(env.provide)
-    }),
 )
 
 it.live("cyber_report marks missing coverage as not evaluated and exports writeups offline without a browser", () =>
