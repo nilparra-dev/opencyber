@@ -26,7 +26,7 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
           owner,
           session: owner,
           agent: "cyber-free",
-          tool: "browse_screenshot",
+          tool: "cyber_browser",
           input: { url: "https://app.example.test/admin" },
         })
         const [pngRow] = yield* store.artifact(owner, "exec-web", "browser.screenshot", PNG_1X1, "image/png")

@@ -60,7 +60,7 @@ type Page = { url: string; text: string; completed: boolean; evidence: string }
 const RenderedPage = Schema.Struct({ url: Schema.String, text: Schema.String })
 
 // Browser classes need the operator's browser configuration; the other classes never call it.
-const unconfigured: Browse = () => Effect.fail(new Error("cyber_browser must be configured to validate XSS"))
+const unconfigured: Browse = () => Effect.fail(new Error("Browser automation must be configured to validate XSS"))
 
 export const run = Effect.fn(function* (
   store: Store,

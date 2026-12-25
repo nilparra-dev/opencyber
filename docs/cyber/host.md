@@ -63,7 +63,7 @@ The operator pipes the private key on stdin. The key never appears in argv:
 bun script/fork-cyber-credential.ts add <absolute profile> <owner> lab-audit --kind host_login --expires-days 7 < audit
 ```
 
-`--kind` also accepts `database_login`, `directory_bind` and `cloud_key`. Registration is an operator step, and `cyber_credentials list` shows the model the label's status.
+`--kind` also accepts `database_login`, `directory_bind` and `cloud_key`. Registration is an operator step; the retired `cyber_credentials` tool no longer lists labels, and remaining domain tools resolve the declared label internally.
 
 ### Execution
 

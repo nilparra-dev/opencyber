@@ -66,7 +66,9 @@ A captured stream stops at 2 MiB. When a capture reaches that limit, the last by
 
 ## Model-facing tool
 
-`cyber_credentials` has one action, `list`, and no add, revoke or value action. It lists the credentials the approved engagement declares: label, kind, `read_only`, targets, actions, `expires_at` and a status, which is `available`, `not_registered`, `revoked` or `expired`. Registration is the operator's step, so a model that sees `not_registered` knows to ask the operator rather than retry.
+The `cyber_credentials` tool is retired in Phase 3; no current tool lists credential labels or values. Credential declarations and lease records remain stored for operator registration and the remaining tools that request leases. Historically, the list action was described below.
+
+`cyber_credentials` had one action, `list`, and no add, revoke or value action. It listed the credentials the approved engagement declares: label, kind, `read_only`, targets, actions, `expires_at` and a status, which is `available`, `not_registered`, `revoked` or `expired`. Registration is the operator's step, so a model that saw `not_registered` knew to ask the operator rather than retry.
 
 The list reads the approved revision, the same one a lease reads, so the model never sees a credential that the lease would refuse for lack of approval. The result is read-only metadata and runs without an engagement execution record. The key of the list is `declared`, not `credentials`: the redaction layer replaces any value under a `credential` or `credentials` key, which would hide the list.
 

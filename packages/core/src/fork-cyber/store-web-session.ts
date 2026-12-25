@@ -11,7 +11,7 @@ import { ForkCyberWebSession } from "./web-session.js"
 const DEFAULT_LIFETIME_MS = 24 * 60 * 60 * 1000
 
 // The existing operator key protects web session state without involving the credential catalog or exposing
-// cyber_credentials. Keep this path stable so previously sealed sessions remain readable across upgrades.
+// the retired cyber_credentials tool. Keep this path stable so previously sealed sessions remain readable across upgrades.
 export const keyFile = (stateDirectory: string) => path.join(stateDirectory, "opencyber", "credential.key")
 export const loadKey = (stateDirectory: string) => ForkCyberKeyFile.loadKey(keyFile(stateDirectory))
 export const status = (stateDirectory: string) => ForkCyberKeyFile.status(keyFile(stateDirectory))

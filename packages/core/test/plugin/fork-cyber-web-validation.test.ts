@@ -463,7 +463,7 @@ test("XSS without a configured browser is refused, never judged by the response 
           url: `http://127.0.0.1:${server.port}/xss`,
           parameter: "name",
         }).pipe(Effect.flip)
-        expect(String(refused)).toContain("cyber_browser must be configured")
+        expect(String(refused)).toContain("Browser automation must be configured")
       }),
     ),
   )

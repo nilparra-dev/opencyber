@@ -18,7 +18,6 @@ const administrative = new Set([
   "http_compare",
   "kali_run",
   "kali_environment",
-  "cyber_browser",
   "cyber_proxy",
   "cyber_code_review",
   "cyber_services",
@@ -28,7 +27,6 @@ const administrative = new Set([
   "cyber_binary",
   "cyber_discover",
   "cyber_report",
-  "cyber_credentials",
   "cyber_local_validation",
   "cyber_authz",
 ])
