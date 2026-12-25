@@ -20,7 +20,7 @@ difference between OpenCyber policy denials (`denied_by: "opencyber"`) and opera
 
 In assessment mode, authorized agents can use the existing `write`, `edit` and `patch` tools inside their own audit
 workspace without external-directory approval, and `cyber_report` format `writeup` defaults to
-`reports/writeup-<timestamp>` inside that workspace. An explicit `output_dir` is validated before any file is written.
+`reports/writeup-<timestamp>` inside that workspace. Writeup exports read archived evidence and notes offline without a browser, new screenshots or target traffic; `report.md`, `report.html` and `assets/` are always written, while `report.pdf` is added only when an existing headless browser renders it. An explicit `output_dir` is validated before any file is written.
 A destination outside the audit workspace triggers a `cyber_export` approval request for that concrete resolved
 path; if the operator declines, nothing is written and the tool returns `status: "rejected"` with `requested`,
 `alternative`, `reason` and `retry_same_request: false` rather than silently redirecting elsewhere or repeating the

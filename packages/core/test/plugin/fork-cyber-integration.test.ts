@@ -805,7 +805,9 @@ it.live("writeup command compiles from archived evidence or external reports wit
       expect(writeup.payload.description).toBe("Writeup: existing-notes.md")
       expect(writeup.payload.text).toContain("No approved engagement scope is recorded")
       expect(writeup.payload.text).toContain("existing-notes.md")
-      expect(writeup.payload.text).toContain("prioritize real screenshots of the real surface")
+      expect(writeup.payload.text).toContain("Always prefer real screenshots of the real surface")
+      expect(writeup.payload.text).toContain("without a browser")
+      expect(writeup.payload.text).toContain("without network access")
     }).pipe(env.provide)
   }),
 )
@@ -2320,6 +2322,87 @@ it.live(
         expect(active[0]?.expires_at).toBeGreaterThan(Date.now())
       }).pipe(env.provide)
     }),
+)
+
+it.live("cyber_report marks missing coverage as not evaluated and exports writeups offline without a browser", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    const previousBrowser = process.env.OPENCYBER_TEST_BROWSER
+    process.env.OPENCYBER_TEST_BROWSER = path.join(env.directory, "missing-browser")
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (previousBrowser === undefined) delete process.env.OPENCYBER_TEST_BROWSER
+        else process.env.OPENCYBER_TEST_BROWSER = previousBrowser
+      }),
+    )
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        id: "offline-run",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "read",
+        input: {},
+      })
+      const output = (yield* store.finish(env.root.id, "offline-run", "completed", { note: "archived proof" }))[0]!.id
+      yield* store.finding(env.root.id, {
+        id: "offline-finding",
+        revision: 0,
+        title: "Archived candidate",
+        status: "candidate",
+        rationale: "Exported without tool coverage records",
+        evidence: [output],
+      })
+      const report = JSON.parse(yield* call(env.root.id, "cyber_report", {}))
+      expect(report).toMatchObject({
+        coverage_status: "not_evaluated",
+        coverage_evaluated: false,
+        coverage: {
+          status: "not_evaluated",
+          evaluated: false,
+          reason: expect.stringContaining("Coverage not evaluated"),
+          items: [],
+          has_more: false,
+        },
+        validation_coverage: {
+          status: "not_evaluated",
+          evaluated: false,
+          reason: expect.stringContaining("Coverage not evaluated"),
+          total_tasks: 0,
+        },
+        obligation_coverage: {
+          status: "not_evaluated",
+          evaluated: false,
+          reason: expect.stringContaining("Coverage not evaluated"),
+          compiled: false,
+        },
+        coverage_gate: { passed: true },
+      })
+      expect(report.limitations.join(" ")).toContain("Coverage not evaluated")
+      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      expect(markdown).toContain("Coverage not evaluated")
+      expect(markdown).toContain("Absence of tasks is not complete coverage")
+      expect(markdown).toContain("Absence of obligations is not complete coverage")
+      expect(markdown).not.toContain("- Total validation tasks: 0")
+      const bundle = JSON.parse(
+        yield* call(env.root.id, "cyber_report", {
+          format: "writeup",
+          writeup: { title: "Offline report", render_pdf: true },
+        }),
+      )
+      expect(bundle.pdf).toBeNull()
+      expect(bundle.pdf_note).toContain("No headless")
+      const written = yield* Effect.promise(() => Bun.file(bundle.markdown).text())
+      expect(written).toContain("Offline report")
+      expect(written).toContain("Coverage not evaluated")
+      expect(written).toContain("Absence of obligations is not complete coverage")
+      expect(written).toContain("Archived candidate")
+    }).pipe(env.provide)
+  }),
 )
 
 it.live("cyber_report carries the compiled unknown register and a passing coverage gate", () =>

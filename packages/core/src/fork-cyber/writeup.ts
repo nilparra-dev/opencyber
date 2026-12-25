@@ -460,6 +460,25 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   const limitations = Array.isArray(report.limitations)
     ? report.limitations.filter((item): item is string => typeof item === "string")
     : []
+  const reportRow = (value: unknown) =>
+    value && typeof value === "object" ? (value as Record<string, unknown>) : undefined
+  const reportCoverage = reportRow(report.coverage)
+  const coverageNotEvaluated =
+    report.coverage_status === "not_evaluated" ||
+    report.coverage_evaluated === false ||
+    reportCoverage?.status === "not_evaluated" ||
+    reportCoverage?.evaluated === false
+  const obligationCoverage = reportRow(report.obligation_coverage)
+  const obligationNotEvaluated =
+    obligationCoverage?.status === "not_evaluated" || obligationCoverage?.evaluated === false
+  if (coverageNotEvaluated && !limitations.some((item) => item.startsWith("Coverage not evaluated")))
+    limitations.push(
+      "Coverage not evaluated: no historical task coverage was recorded for this engagement. Absence of tasks is not complete coverage.",
+    )
+  if (obligationNotEvaluated && !limitations.some((item) => item.includes("obligations")))
+    limitations.push(
+      "Coverage not evaluated: no compiled obligations are recorded for this engagement. Absence of obligations is not complete coverage.",
+    )
 
   const markdownPath = path.join(outputDir, "report.md")
   const htmlPath = path.join(outputDir, "report.html")
@@ -1012,14 +1031,19 @@ function renderHtml(data: {
 }
 
 const findBrowserExecutable = Effect.fnUntraced(function* (configDir: string) {
-  const fromEnv = process.env.OPENCYBER_TEST_BROWSER?.trim()
-  if (fromEnv && existsSync(fromEnv)) return fromEnv
+  if (process.env.OPENCYBER_TEST_BROWSER !== undefined) {
+    const fromEnv = process.env.OPENCYBER_TEST_BROWSER.trim()
+    return fromEnv && existsSync(fromEnv) ? fromEnv : undefined
+  }
 
   const configFile = path.join(configDir, "opencyber-browser.jsonc")
   if (existsSync(configFile)) {
     const raw = yield* Effect.promise(() => Bun.file(configFile).text()).pipe(Effect.orElseSucceed(() => ""))
-    const match = /"executable"\s*:\s*"([^"]+)"/.exec(raw)
-    if (match?.[1] && existsSync(match[1])) return match[1]
+    const match = /"executable"\s*:\s*"([^"]*)"/.exec(raw)
+    if (match) {
+      const configured = match[1]!.trim()
+      return configured && existsSync(configured) ? configured : undefined
+    }
   }
 
   const candidates =

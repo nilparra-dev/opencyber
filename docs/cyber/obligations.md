@@ -80,13 +80,13 @@ Risk class **R0**. It sends no target traffic.
 | `claim` | `id`, `revision` | Delegates to `cyber_tasks.claim` for the reserved task |
 | `complete` | `id`, `revision`, `outcome`, `rationale`, `evidence` | Requires task-owned completed output evidence; authz classes also require a passing `opencyber-authz-v1` summary whose oracle matches the outcome |
 | `block` | `id`, `revision`, `reason` | Delegates to `cyber_tasks.block` and appends a blocked unknown |
-| `report` | optional `offset` | `compiled`, `total_obligations`, totals, by-class aggregates, asset/class cells, rule packs and hashes, current unknowns with page offsets |
+| `report` | optional `offset` | `status`, `evaluated`, optional `reason`, `compiled`, `total_obligations`, totals, by-class aggregates, asset/class cells, rule packs and hashes, current unknowns with page offsets |
 
 Completion is transactional. A stale revision, another session's claim, a running execution, missing evidence, evidence from another task, a summary without a passing healthy control, or an outcome that disagrees with the authorization oracle all fail without changing the task. The model cannot write a coverage cell or choose a pack.
 
 ## Unknown register and report gate
 
-`cyber_report` merges this report as `obligation_coverage` and adds `coverage_gate`. The existing `cyber_report.coverage` field remains the `cyber_task` coverage page; the obligation register is a separate projection. The gate checks cell and total sums, an explicit compiled empty state anchored to `total_obligations`, unknown dispositions and the independent review of every confirmed finding. It never measures recall and never replaces the [scoreboard](scoreboard.md) gates. See [coverage gates](coverage.md) for the field list, gate definitions, fixture and CLI.
+`cyber_report` merges this report as `obligation_coverage` and adds `coverage_gate`. The existing `cyber_report.coverage` field remains the `cyber_task` coverage page; the obligation register is a separate projection. When no obligations are compiled or the historical coverage tables are absent, the report returns `status: "not_evaluated"`, `evaluated: false` and a `reason` (`Coverage not evaluated: ...`); its `limitations` and Markdown/export output say the same. Absence of obligations is not complete coverage. The gate checks cell and total sums, an explicit compiled empty state anchored to `total_obligations`, unknown dispositions and the independent review of every confirmed finding. It never measures recall and never replaces the [scoreboard](scoreboard.md) gates. See [coverage gates](coverage.md) for the field list, gate definitions, fixture and CLI.
 
 ## Limits
 

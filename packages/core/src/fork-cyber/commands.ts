@@ -53,15 +53,15 @@ export function register(ctx: Context, runtime: ForkCyberToolRuntime.Runtime) {
 
 function engagementStatus(manifest: ForkCyberToolRuntime.Document<ForkCyberScope.Manifest>, mode: string) {
   if (mode === "free")
-    return "Free mode is active: you may use the browse MCP, cyber_browser and local tools to backfill missing real screenshots on live targets before exporting."
+    return "Free mode is active. Export works offline from archived evidence without a browser, new captures or target traffic. Live screenshot backfill with browse MCP or cyber_browser is optional only when a browser is available and the operator requested it; never block export on it."
   if (manifest.status === "ready")
     return [
-      `Mode: ${mode}. Active traffic for screenshot backfill must stay strictly within the approved engagement scope below.`,
+      `Mode: ${mode}. Export works offline from archived evidence without a browser, new captures or target traffic. Optional live screenshot backfill, only when a browser is available and it is explicitly requested, must stay strictly within the approved engagement scope below.`,
       ForkCyberScope.render(manifest.value),
     ].join("\n\n")
   if (manifest.status === "invalid")
-    return `Mode: ${mode}. The stored engagement configuration is invalid; compile from archived evidence only without sending target traffic.`
-  return `Mode: ${mode}. No approved engagement scope is recorded; compile from archived evidence or user-supplied files without sending target traffic.`
+    return `Mode: ${mode}. The stored engagement configuration is invalid; compile from archived evidence only without a browser, new captures or sending target traffic.`
+  return `Mode: ${mode}. No approved engagement scope is recorded; compile from archived evidence or user-supplied files without a browser, new captures or sending target traffic.`
 }
 
 // One pass, so a target that contains a placeholder is not expanded again.

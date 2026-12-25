@@ -89,6 +89,9 @@ export type Reviews = typeof Reviews.Type
 
 export const Report = Schema.Struct({
   format: Schema.Literal(reportFormat),
+  status: Schema.optional(Schema.Literals(["evaluated", "not_evaluated"])),
+  evaluated: Schema.optional(Schema.Boolean),
+  reason: Schema.optional(Text),
   compiled: Schema.Boolean,
   total_obligations: Count,
   coverage: Schema.Struct({

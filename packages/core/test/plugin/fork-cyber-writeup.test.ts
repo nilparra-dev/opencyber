@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
+import { mkdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import path from "node:path"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
@@ -365,6 +366,55 @@ test("an empty audit reports consistent zero counts in JSON, Markdown and HTML",
         expect(html).toContain('<p class="muted">No findings recorded.</p>')
         expect(html).toContain("<tr><td>Imported</td><td>0</td></tr>")
         expect(html).toContain("<tr><td>Rendered evidence representations</td><td>0</td></tr>")
+      }),
+    ),
+  )
+})
+
+test("writeup exports from archived evidence with network disabled and no browser", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const config = path.join(tmp.path, "config")
+        yield* Effect.promise(() => mkdir(config, { recursive: true }))
+        yield* Effect.promise(() =>
+          Bun.write(
+            path.join(config, "opencyber-browser.jsonc"),
+            JSON.stringify({ executable: path.join(tmp.path, "missing-browser") }),
+          ),
+        )
+        const env = { ...process.env }
+        delete env.OPENCYBER_TEST_BROWSER
+        const child = Bun.spawn(
+          [
+            process.execPath,
+            "--preload",
+            path.resolve(import.meta.dir, "../fixture/fork-cyber-disable-network.ts"),
+            path.resolve(import.meta.dir, "../fixture/fork-cyber-offline-export.ts"),
+            tmp.path,
+          ],
+          { stdout: "pipe", stderr: "pipe", env },
+        )
+        const [stdout, stderr, exitCode] = yield* Effect.promise(() =>
+          Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]),
+        )
+        if (exitCode !== 0) throw new Error(`offline export failed with exit ${exitCode}: ${stderr}`)
+        expect(stderr).not.toContain("network disabled")
+        const result = JSON.parse(stdout.trim().split("\n").at(-1)!)
+        expect(result).toMatchObject({
+          pdf: null,
+          coverage: "not_evaluated",
+          obligation: "not_evaluated",
+          findings_count: 1,
+        })
+        expect(result.pdf_note).toContain("No headless")
+        const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        expect(md).toContain("Offline report")
+        expect(md).toContain("Archived candidate")
+        expect(md).toContain("Coverage not evaluated: no historical task coverage")
+        expect(md).toContain("Absence of obligations is not complete coverage.")
+        expect(md).not.toContain("SECRET")
       }),
     ),
   )

@@ -8,6 +8,7 @@ import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberObligations } from "./obligations.js"
 import { ForkCyberPagination } from "./pagination.js"
 import { ForkCyberRulePacks } from "./rule-packs.js"
+import { ForkCyberSqlTables } from "./sql-tables.js"
 
 type Coordination = ReturnType<typeof ForkCyberCoordination.make>
 
@@ -458,6 +459,57 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
   })
 
   const report = Effect.fnUntraced(function* (owner: string, offset = 0) {
+    const tablePresence = yield* ForkCyberSqlTables.present(sql, [
+      "coverage_cell",
+      "obligation",
+      "coverage_unknown",
+      "rule_pack",
+      "surface_asset",
+      "cyber_task",
+    ])
+    const hasCoverageTables = Object.values(tablePresence).every(Boolean)
+    const emptyCounts: CoverageCount = {
+      applicable: 0,
+      tested: 0,
+      supported: 0,
+      refuted: 0,
+      observed: 0,
+      inconclusive: 0,
+      unknown: 0,
+      blocked: 0,
+      not_started: 0,
+    }
+    if (!hasCoverageTables)
+      return {
+        format: "opencyber-obligations-report-v1" as const,
+        status: "not_evaluated" as const,
+        evaluated: false,
+        reason:
+          "Coverage not evaluated: historical obligation coverage tables are not present for this engagement. Absence of coverage records is not complete coverage.",
+        compiled: false,
+        total_obligations: 0,
+        coverage: { totals: emptyCounts, by_class: {} as Record<string, CoverageCount>, cells: [] as CellRow[] },
+        rule_packs: [] as Array<{
+          id: string
+          version: number
+          sha256: string
+          reviewed_by: string
+          reviewed_at: string
+        }>,
+        unknowns: {
+          total: 0,
+          by_reason: {} as Record<string, number>,
+          items: [] as UnknownRow[],
+          offset,
+          limit: 25,
+          has_more: false,
+          next_offset: null,
+        },
+        limitations: [
+          "Coverage not evaluated because historical obligation coverage tables are not present for this engagement.",
+          "Absence of coverage records is not evidence that testing is complete.",
+        ],
+      }
     const cells = yield* sql<CellRow>`SELECT c.*, a.locator, a.label FROM coverage_cell c
       JOIN surface_asset a ON a.owner = c.owner AND a.id = c.asset
       WHERE c.owner = ${owner} ORDER BY a.locator, c.class`
@@ -469,17 +521,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
     const totalObligations = Number(counted[0]?.total ?? 0)
     const byClass = new Map<string, CoverageCount>()
     for (const cell of cells) {
-      const current = byClass.get(cell.class) ?? {
-        applicable: 0,
-        tested: 0,
-        supported: 0,
-        refuted: 0,
-        observed: 0,
-        inconclusive: 0,
-        unknown: 0,
-        blocked: 0,
-        not_started: 0,
-      }
+      const current = byClass.get(cell.class) ?? { ...emptyCounts }
       for (const key of [
         "applicable",
         "tested",
@@ -499,20 +541,19 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
         for (const key of Object.keys(total) as Array<keyof typeof total>) total[key] += value[key]
         return total
       },
-      {
-        applicable: 0,
-        tested: 0,
-        supported: 0,
-        refuted: 0,
-        observed: 0,
-        inconclusive: 0,
-        unknown: 0,
-        blocked: 0,
-        not_started: 0,
-      },
+      { ...emptyCounts },
     )
+    const evaluated = totalObligations > 0
     return {
       format: "opencyber-obligations-report-v1" as const,
+      status: evaluated ? ("evaluated" as const) : ("not_evaluated" as const),
+      evaluated,
+      ...(evaluated
+        ? {}
+        : {
+            reason:
+              "Coverage not evaluated: no compiled obligations are recorded for this engagement. Absence of obligations is not complete coverage.",
+          }),
       // compiled is explicit even when the report is empty; total_obligations anchors the cell projection to the
       // current obligation rows. The coverage gate checks both.
       compiled: totalObligations > 0,
@@ -547,6 +588,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: { coordination: Coo
         next_offset: page.next_offset,
       },
       limitations: [
+        ...(evaluated
+          ? []
+          : [
+              "Coverage not evaluated because no compiled obligations are recorded for this engagement. Absence of obligations is not complete coverage.",
+            ]),
         "Coverage counts derive from compiled obligations and their cyber_task records. Applicable is not the whole attack surface.",
         "Tested means the oracle returned supported, refuted or observed with accepted evidence. It is not proof that the asset is secure.",
         "Unknown includes planned, claimed, running, blocked and inconclusive obligations. Hidden cells remain unknown.",

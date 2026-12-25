@@ -3,6 +3,8 @@ import { Database } from "bun:sqlite"
 import { Effect } from "effect"
 import path from "node:path"
 import { ForkCyberStore } from "@opencode/core/fork-cyber/store"
+import { ForkCyberCoverageGate } from "@opencode/core/fork-cyber/coverage-gate"
+import { ForkCyberReportExport } from "@opencode/core/fork-cyber/report-export"
 import { ForkCyberSurface } from "@opencode/core/fork-cyber/surface"
 import { ForkCyberNotes } from "@opencode/core/fork-cyber/notes"
 import { ForkCyberDiagnostics } from "@opencode/core/fork-cyber/diagnostics"
@@ -685,6 +687,111 @@ test("internal validation binds authorship, revision, result and execution refer
             }),
           ),
         ).toContain("Confirmation requires a prior candidate and an explicit validation record")
+      }),
+    ),
+  )
+}, 25000)
+
+test("reports read historical coverage when present and mark it not evaluated when optional tables are absent", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const file = path.join(tmp.path, "evidence.sqlite")
+        const store = yield* ForkCyberStore.open(file)
+        const actor = { owner: "owner", session: "owner", agent: "build" }
+        yield* store.coordination.run(actor, {
+          action: "create",
+          key: "historical",
+          asset: "fixture",
+          procedure: "Check historical coverage",
+          phase: "cyber-recon",
+        })
+        yield* store.start({ ...actor, id: "archive-run", tool: "read", input: {} })
+        const output = (yield* store.finish("owner", "archive-run", "completed", { note: "archived proof" }))[0]!.id
+        yield* store.finding("owner", {
+          id: "archive-finding",
+          revision: 0,
+          title: "Archived candidate",
+          status: "candidate",
+          rationale: "Report should survive absent optional coverage tables",
+          evidence: [output],
+        })
+        const historical = yield* store.report("owner")
+        expect(historical.coverage).toMatchObject({ status: "evaluated", evaluated: true })
+        expect(historical.coverage.items).toHaveLength(1)
+        expect(historical.validation_coverage).toMatchObject({ status: "evaluated", evaluated: true })
+        expect(
+          ForkCyberCoverageGate.evaluate({
+            ...(yield* store.obligations.report("owner")),
+            reviews: historical.reviews,
+          }),
+        ).toMatchObject({ passed: true })
+        const uncompiled = yield* store.obligations.report("owner")
+        expect(uncompiled).toMatchObject({ status: "not_evaluated", evaluated: false, compiled: false })
+        expect(uncompiled.reason).toContain("Coverage not evaluated")
+        expect(uncompiled.reason).toContain("Absence of obligations is not complete coverage")
+
+        using database = new Database(file)
+        database.run("PRAGMA foreign_keys = OFF")
+        database.run("DROP VIEW coverage_cell")
+        for (const table of [
+          "coverage_unknown",
+          "obligation_input",
+          "obligation",
+          "rule_pack",
+          "surface_gap",
+          "surface_ingest",
+          "surface_edge",
+          "surface_input",
+          "surface_asset",
+          "cyber_task_evidence",
+          "cyber_task_execution",
+          "cyber_task_retry",
+          "cyber_task",
+        ])
+          database.run(`DROP TABLE ${table}`)
+
+        const report = yield* store.report("owner")
+        expect(report).toMatchObject({
+          coverage: { status: "not_evaluated", evaluated: false, items: [], has_more: false },
+          validation_coverage: { status: "not_evaluated", evaluated: false, total_tasks: 0 },
+          tasks: [],
+          recovered_work: [],
+          findings: [{ status: "candidate", count: 1 }],
+        })
+        expect(report.coverage.reason).toContain("Coverage not evaluated: no historical task coverage")
+        expect(report.coverage.reason).toContain("Absence of tasks is not complete coverage")
+        expect(report.validation_coverage.reason).toContain("Coverage not evaluated")
+        expect(report.observations.items).toMatchObject([{ id: output, task: null, tool: "read" }])
+        expect(report.executions.items).toMatchObject([{ id: "archive-run", tool: "read" }])
+        expect(report.limitations.join(" ")).toContain("Coverage not evaluated")
+        const obligations = yield* store.obligations.report("owner")
+        expect(obligations).toMatchObject({
+          status: "not_evaluated",
+          evaluated: false,
+          compiled: false,
+          total_obligations: 0,
+          coverage: { totals: { applicable: 0 }, cells: [] },
+          unknowns: { total: 0, items: [] },
+        })
+        expect(obligations.reason).toContain("Coverage not evaluated")
+        expect(obligations.reason).toContain("historical obligation coverage tables are not present")
+        expect(obligations.reason).toContain("Absence of coverage records is not complete coverage")
+        expect(
+          ForkCyberCoverageGate.evaluate({ ...obligations, reviews: report.reviews }),
+        ).toMatchObject({ passed: true })
+        const markdown = ForkCyberReportExport.markdown({
+          ...report,
+          coverage_status: "not_evaluated",
+          obligation_coverage: obligations,
+        })
+        expect(markdown).toContain("**Coverage not evaluated.**")
+        expect(markdown).not.toContain("Coverage not evaluated.** Coverage not evaluated")
+        expect(markdown).toContain("Absence of coverage records is not complete coverage")
+        expect(markdown).toContain("| Candidate | 1 |")
+        expect(markdown).not.toContain("- Total validation tasks: 0")
+        expect((yield* store.findings("owner"))[0]).toMatchObject({ id: "archive-finding", status: "candidate" })
       }),
     ),
   )

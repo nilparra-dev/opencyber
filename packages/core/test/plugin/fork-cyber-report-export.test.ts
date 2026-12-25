@@ -1,6 +1,29 @@
 import { expect, test } from "bun:test"
 import { ForkCyberReportExport } from "@opencode/core/fork-cyber/report-export"
 
+test("markdown states when coverage was not evaluated instead of implying complete coverage", () => {
+  const output = ForkCyberReportExport.markdown({
+    tasks: [],
+    findings: [{ status: "candidate", count: 1 }],
+    findings_by_severity: [{ severity: "medium", count: 1 }],
+    coverage_status: "not_evaluated",
+    coverage: {
+      status: "not_evaluated",
+      evaluated: false,
+      reason: "No historical task coverage is recorded for this engagement.",
+      items: [],
+    },
+    validation_coverage: { status: "not_evaluated", evaluated: false, total_tasks: 0 },
+    obligation_coverage: { status: "not_evaluated", evaluated: false, compiled: false },
+    limitations: ["Coverage not evaluated: absence of tasks is not complete coverage."],
+  })
+  expect(output).toContain("**Coverage not evaluated.** No historical task coverage is recorded for this engagement.")
+  expect(output).toContain("Absence of tasks is not complete coverage.")
+  expect(output).toContain("- Coverage not evaluated: absence of tasks is not complete coverage.")
+  expect(output).not.toContain("- Total validation tasks: 0")
+  expect(output).not.toContain("_None recorded._")
+})
+
 test("markdown keeps the recorded counts, obligation coverage and limitations", () => {
   const output = ForkCyberReportExport.markdown({
     tasks: [{ status: "completed", count: 3 }],
