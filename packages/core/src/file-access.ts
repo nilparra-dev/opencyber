@@ -293,7 +293,7 @@ const layer = Layer.effect(
               target_started: false,
               effects: "not_started",
               recovery:
-                "Use cyber_capabilities for environment diagnostics. The operator prepares the profile outside assessment; select an explicit source Location for additional code review.",
+                "Use capabilities for environment diagnostics. The operator prepares the profile outside assessment; select an explicit source Location for additional code review.",
             }),
             "file_access",
           ),

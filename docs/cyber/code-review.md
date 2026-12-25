@@ -1,6 +1,6 @@
 # Local code review, phase 7
 
-The `cyber_code_review` tool is retired in Phase 3; no current native tool snapshots local source or runs the offline review actions. Historical snapshots, SARIF candidates and file hashes remain readable through `evidence`, `findings` and `cyber_report`. The mechanism record below is historical.
+The `cyber_code_review` tool is retired in Phase 3; no current native tool snapshots local source or runs the offline review actions. Historical snapshots, SARIF candidates and file hashes remain readable through `evidence`, `findings` and `report`. The mechanism record below is historical.
 
 The `local-code-review-v1` module preserves source evidence and imports static-analysis candidates. It runs without a network engagement, Docker or a scanner installation. It does not execute the reviewed project or invoke an analyzer. An operator can supply an existing local SARIF report from their chosen analyzer.
 

@@ -118,7 +118,7 @@ export const Report = Schema.Struct({
     next_offset: Schema.NullOr(Count),
   }),
   limitations: Schema.Array(Text),
-  // The obligations report does not carry findings. cyber_report merges this aggregate from store.report before it
+  // The obligations report does not carry findings. report merges this aggregate from store.report before it
   // evaluates the gates, so a real report always runs confirmed-reviews.
   reviews: Schema.optional(Reviews),
 })

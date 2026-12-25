@@ -76,8 +76,8 @@ describe("fork-cyber mode tools", () => {
       "evidence",
       "findings",
       "http_compare",
-      "cyber_capabilities",
-      "cyber_report",
+      "capabilities",
+      "report",
       "http_request",
       "http_replay",
       "http_sequence",
@@ -404,7 +404,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
         yield* call(child.id, "execute", { code: "return await tools.opencode.list_mcp_resources({})" }, "cyber-enum"),
       ).toContain("cannot")
       const capabilities = (role: string) =>
-        call(root.id, "cyber_capabilities", { role }).pipe(
+        call(root.id, "capabilities", { role }).pipe(
           Effect.map((raw) =>
             Schema.decodeUnknownSync(
               Schema.fromJsonString(

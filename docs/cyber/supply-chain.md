@@ -1,6 +1,6 @@
 # Supply chain, SCA and VEX
 
-The `cyber_supply_chain` tool is retired in Phase 3; no current native tool reads OSV snapshots, builds SBOMs or writes VEX statements. Historical supply-chain artifacts and findings remain readable through `evidence` and `cyber_report` without analyzers installed. The mechanism record below is historical.
+The `cyber_supply_chain` tool is retired in Phase 3; no current native tool reads OSV snapshots, builds SBOMs or writes VEX statements. Historical supply-chain artifacts and findings remain readable through `evidence` and `report` without analyzers installed. The mechanism record below is historical.
 
 `cyber_supply_chain` is an R0, offline tool for dependency inventories and advisory matching. It has four actions:
 

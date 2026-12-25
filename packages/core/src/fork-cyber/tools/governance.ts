@@ -39,7 +39,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
 
   yield* runtime.context.tool.transform((editor) => {
     editor.add({
-      name: "cyber_capabilities",
+      name: "capabilities",
       options: { codemode: false },
       input: Schema.Struct({
         // Defaults to the calling agent. Use it only to inspect another role before delegating.
@@ -147,11 +147,11 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                   : "Role and process policy are enforced at execution. Request and resource permissions may narrow this inventory.",
             }),
           }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_capabilities"))),
+        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "capabilities"))),
     })
 
     editor.add({
-      name: "cyber_report",
+      name: "report",
       options: { codemode: false },
       input: Schema.Struct({
         offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
@@ -216,7 +216,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 ? ForkCyberReportExport.markdown(output as Record<string, unknown>)
                 : JSON.stringify(output),
           }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_report"))),
+        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "report"))),
     })
 
     editor.add({

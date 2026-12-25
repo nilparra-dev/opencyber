@@ -2,7 +2,7 @@
 
 This is the A5 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It does two things:
 
-1. `cyber_report` shows the compiled coverage register explicitly: tested, refuted, supported, observed, inconclusive, blocked and not_started, by asset and class, with the reason, blocker and next action of every current unknown.
+1. `report` shows the compiled coverage register explicitly: tested, refuted, supported, observed, inconclusive, blocked and not_started, by asset and class, with the reason, blocker and next action of every current unknown.
 2. A pure gate rejects a report whose sums, dispositions or explicit empty state do not add up, or whose confirmed findings lack an independent support review.
 
 Status: implemented and verified with local store and tool tests plus a committed fixture. No live corpus was run, crAPI was not run and this phase sends no target traffic. The fixture proves the mechanism, not recall.
@@ -21,7 +21,7 @@ A `control_failure` unknown is an execution disposition, not a cell bucket. It a
 
 ## Report fields
 
-`cyber_report` keeps its existing fields and pagination, including the task `coverage` page. It adds:
+`report` keeps its existing fields and pagination, including the task `coverage` page. It adds:
 
 | Field | Content |
 | --- | --- |
@@ -29,7 +29,7 @@ A `control_failure` unknown is an execution disposition, not a cell bucket. It a
 | `coverage_gate` | `passed` and `gates`; each gate has `id`, `status`, `reason` and `metrics`. |
 | `coverage_status`, `coverage_evaluated` | Explicit top-level state of the historical task coverage page. They never claim complete coverage when the task tables or rows are absent. |
 
-The name `obligation_coverage` avoids overwriting the existing `coverage` field, which pages `cyber_task` coverage. The two projections answer different questions and both remain. The `cyber_report.offset` argument pages the unknown register together with the existing paginated sections; follow `unknowns.next_offset` until it is null.
+The name `obligation_coverage` avoids overwriting the existing `coverage` field, which pages `cyber_task` coverage. The two projections answer different questions and both remain. The `report.offset` argument pages the unknown register together with the existing paginated sections; follow `unknowns.next_offset` until it is null.
 
 Historical coverage is optional input, not a completeness assertion. `coverage`, `validation_coverage` and `obligation_coverage` each carry `status: "evaluated" | "not_evaluated"`, `evaluated` and, when absent, a `reason`. An engagement with no recorded task rows, no compiled obligations or missing optional coverage tables is reported as `not_evaluated`; a database with those tables and historical rows is read as recorded. Markdown output and writes state `Coverage not evaluated`, and the JSON `reason` and `limitations` carry the same label. An empty task or obligation list is never presented as complete coverage.
 
@@ -47,7 +47,7 @@ The gates run in this fixed order. `passed` is true only when every present gate
 | `unknown-dispositions` | `unknowns.by_reason` sums to `unknowns.total`; reason keys are known; every returned item has a non-empty class, reason, blocker and next action; every item reason is present in `by_reason`; pagination math holds; an item that names an obligation has an asset and a current cell for its asset and class. | A disposition is missing, a reason is unknown or contradicted, a page does not add up, or an item points outside the current cells. |
 | `confirmed-reviews` | Every confirmed finding has an independent support review for the revision, validation and evidence it confirmed. | The review aggregate is missing a confirmed finding or reports a count mismatch. |
 
-The fifth gate is present only when the input carries the `reviews` aggregate. `cyber_report` always merges that aggregate from `store.report`, so it always runs all five. The obligation-only report has no findings, so evaluating it alone runs four gates; the gate is omitted rather than faked from an obligation count.
+The fifth gate is present only when the input carries the `reviews` aggregate. `report` always merges that aggregate from `store.report`, so it always runs all five. The obligation-only report has no findings, so evaluating it alone runs four gates; the gate is omitted rather than faked from an obligation count.
 
 A confirmation updates a candidate revision `r` to `r + 1`. The critic reviewed revision `r`, so the aggregate computes the subject from the confirmed row's previous revision, the stored validation and the sorted evidence ids. It reads the stored verdict; it does not re-run the critic.
 

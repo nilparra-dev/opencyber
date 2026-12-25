@@ -388,7 +388,7 @@ export function summary(input: {
       ? [
           {
             action: Action,
-            when: "Exporting a cyber_report writeup outside the active audit folder; approval applies to the concrete resolved destination.",
+            when: "Exporting a report writeup outside the active audit folder; approval applies to the concrete resolved destination.",
           },
           {
             action: ForkCyberRoles.validationPermission,

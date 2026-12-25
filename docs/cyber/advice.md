@@ -5,7 +5,7 @@ This is the A4 deliverable of [coverage and runtime](coverage-runtime.md#track-a
 engine. It is a reasoning and evidence layer: nothing here sends target traffic, invents an asset or turns a
 narrative into a confirmed vulnerability.
 
-The native `cyber_variants` and `cyber_chain` tools are retired in Phase 3; historical conditions, variants and chain links remain readable through `cyber_report`. Status: implemented and verified with local SQLite and tool tests. crAPI was not run. Variant analysis and chains
+The native `cyber_variants` and `cyber_chain` tools are retired in Phase 3; historical conditions, variants and chain links remain readable through `report`. Status: implemented and verified with local SQLite and tool tests. crAPI was not run. Variant analysis and chains
 operate on recorded obligations and findings only; the real Schemathesis/Nuclei image lab is still gated to
 [CI](fuzz.md). This page is a mechanism description, not a capability claim for any target.
 
@@ -86,12 +86,12 @@ stale revision, changed validation text, changed evidence list or changed valida
 refuses with a diagnostic that names the subject and asks for an independent `findings` `review` of the current
 candidate content.
 
-The latest review and the current conditions are included in `findingsPage` and `cyber_report` as `review`,
+The latest review and the current conditions are included in `findingsPage` and `report` as `review`,
 `preconditions` and `postconditions`. Existing fields are unchanged.
 
 ## Variant analysis
 
-The retired `cyber_variants.siblings` action implemented the deterministic part of coverage-runtime section 4.8; stored results remain readable through `cyber_report.finding_variants`:
+The retired `cyber_variants.siblings` action implemented the deterministic part of coverage-runtime section 4.8; stored results remain readable through `report.finding_variants`:
 
 1. Read the finding and its stored validation.
 2. Require an obligation-backed validation task (`obligation:<id>`). A finding validated by an ordinary task
@@ -107,7 +107,7 @@ completed with its own evidence.
 
 ## Chains
 
-The retired `cyber_chain` tool had four actions; stored conditions, chains and links remain readable through `cyber_report.finding_conditions`, `finding_chains` and `finding_chain_links`:
+The retired `cyber_chain` tool had four actions; stored conditions, chains and links remain readable through `report.finding_conditions`, `finding_chains` and `finding_chain_links`:
 
 | Action | Input | Behavior |
 | --- | --- | --- |

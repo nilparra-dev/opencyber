@@ -80,7 +80,7 @@ Diagnose the profile before touching a target. This command only reads and write
 bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/acme
 ```
 
-Inside a session, the model calls `cyber_capabilities` to inspect its role catalog, workspace permissions and the optional browser configuration used for PDF export. The 11 native tools need no container engine, WSL distribution or runtime setup.
+Inside a session, the model calls `capabilities` to inspect its role catalog, workspace permissions and the optional browser configuration used for PDF export. The 11 native tools need no container engine, WSL distribution or runtime setup.
 
 ## Record the scope
 
@@ -117,13 +117,13 @@ The model cannot run this command. For a single web service, `packages/core/scri
 
 ## Clean-install runtime
 
-All 11 native tools run without Kali, Docker, Podman, WSL, a container engine or an automatically downloaded browser component. The first run only starts OpenCyber with its normal update check; it does not download a Kali rootfs, container image, browser or MCP package. Historical Kali, browser, cloud and analyzer records remain readable through `evidence` and `cyber_report`. Report export works offline; when an already-installed Chrome, Edge or Chromium is available it may additionally render PDF, otherwise HTML and Markdown are produced.
+All 11 native tools run without Kali, Docker, Podman, WSL, a container engine or an automatically downloaded browser component. The first run only starts OpenCyber with its normal update check; it does not download a Kali rootfs, container image, browser or MCP package. Historical Kali, browser, cloud and analyzer records remain readable through `evidence` and `report`. Report export works offline; when an already-installed Chrome, Edge or Chromium is available it may additionally render PDF, otherwise HTML and Markdown are produced.
 
 ## Run an assessment
 
 Start the TUI in your profile and describe the work in plain language. The primary agent reads the engagement, sends scoped HTTP requests and sequences, records observations and blockers with `notes`, and delegates when useful. Delegation is manual by default: you approve each subagent call, or switch with `/subagents automatic`.
 
-Every tool call is checked against mode, role, risk and scope before it runs, and the decision is logged. Evidence lands in the profile's `evidence.sqlite`. A finding can only be confirmed after a supported validation record is bound to the candidate revision with completed output evidence and an independent reviewer supports that revision. `findings` records candidates, validation and reviews; `cyber_report` gives the counts and pending coverage for the final report; `/writeup` exports the report bundle offline.
+Every tool call is checked against mode, role, risk and scope before it runs, and the decision is logged. Evidence lands in the profile's `evidence.sqlite`. A finding can only be confirmed after a supported validation record is bound to the candidate revision with completed output evidence and an independent reviewer supports that revision. `findings` records candidates, validation and reviews; `report` gives the counts and pending coverage for the final report; `/writeup` exports the report bundle offline.
 
 ## Export and clean up
 

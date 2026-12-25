@@ -2,7 +2,7 @@
 
 This is the A2 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It turns the recorded attack surface graph (ASG) into deterministic, reviewed test obligations and reports coverage by asset and class. It is the compiler and coverage layer, not a vulnerability scanner: a supported obligation is a validated hypothesis, not a finding.
 
-The `cyber_obligations` tool is retired in Phase 3. Historical `obligation`, `rule_pack`, input, unknown and derived cell rows remain readable through `cyber_report.obligation_coverage` and `coverage_gate`; no current tool compiles, claims or completes obligations. A new report with no compiled obligations declares `Coverage not evaluated`.
+The `cyber_obligations` tool is retired in Phase 3. Historical `obligation`, `rule_pack`, input, unknown and derived cell rows remain readable through `report.obligation_coverage` and `coverage_gate`; no current tool compiles, claims or completes obligations. A new report with no compiled obligations declares `Coverage not evaluated`.
 
 Status: implemented and verified against a loopback laboratory. The crAPI run is **not** performed or claimed here, and state-changing authorization remains gated behind R2 (see [authz](authz.md)). The local lab is the mechanism proof; it is not a capability claim for any real application.
 
@@ -60,7 +60,7 @@ There is no obligation state column. State is derived from the linked `cyber_tas
 | `blocked` | The task was blocked with a reason |
 | `superseded` | An older rule-pack version; excluded from current coverage |
 
-A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; the retired `cyber_obligations.report` and `cyber_report` return the same counts as a flat cell list and aggregate by class:
+A coverage cell is keyed by asset and class. `coverage_cell` is a SQLite view; the retired `cyber_obligations.report` and `report` return the same counts as a flat cell list and aggregate by class:
 
 - `tested`: supported, refuted or observed with evidence.
 - `unknown`: planned, claimed, running, blocked or inconclusive. Unknown is the union, not a fourth finding state.
@@ -88,7 +88,7 @@ Completion is transactional. A stale revision, another session's claim, a runnin
 
 ## Unknown register and report gate
 
-`cyber_report` merges this report as `obligation_coverage` and adds `coverage_gate`. The existing `cyber_report.coverage` field remains the `cyber_task` coverage page; the obligation register is a separate projection. When no obligations are compiled or the historical coverage tables are absent, the report returns `status: "not_evaluated"`, `evaluated: false` and a `reason` (`Coverage not evaluated: ...`); its `limitations` and Markdown/export output say the same. Absence of obligations is not complete coverage. The gate checks cell and total sums, an explicit compiled empty state anchored to `total_obligations`, unknown dispositions and the independent review of every confirmed finding. It never measures recall and never replaces the [scoreboard](scoreboard.md) gates. See [coverage gates](coverage.md) for the field list, gate definitions, fixture and CLI.
+`report` merges this report as `obligation_coverage` and adds `coverage_gate`. The existing `report.coverage` field remains the `cyber_task` coverage page; the obligation register is a separate projection. When no obligations are compiled or the historical coverage tables are absent, the report returns `status: "not_evaluated"`, `evaluated: false` and a `reason` (`Coverage not evaluated: ...`); its `limitations` and Markdown/export output say the same. Absence of obligations is not complete coverage. The gate checks cell and total sums, an explicit compiled empty state anchored to `total_obligations`, unknown dispositions and the independent review of every confirmed finding. It never measures recall and never replaces the [scoreboard](scoreboard.md) gates. See [coverage gates](coverage.md) for the field list, gate definitions, fixture and CLI.
 
 ## Limits
 

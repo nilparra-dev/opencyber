@@ -50,7 +50,7 @@ export const categories = {
 
 export const recoveries = {
   not_configured:
-    "Check the operator configuration and workspace permissions. cyber_capabilities reports the effective capabilities; continue independent available work when blocked.",
+    "Check the operator configuration and workspace permissions. capabilities reports the effective capabilities; continue independent available work when blocked.",
   invalid_input:
     "Read the referenced record again and correct the input: identifiers, revisions and evidence references. Then retry.",
   outside_scope:
@@ -62,7 +62,7 @@ export const recoveries = {
   tool_failure:
     "Read the execution and task records. Reconcile possible effects before retrying; do not repeat an unchanged blocked operation.",
   refused_by_policy:
-    "Read cyber_capabilities and use a role, mode or action that is permitted. Actions that need approval stay unavailable until the operator approves them.",
+    "Read capabilities and use a role, mode or action that is permitted. Actions that need approval stay unavailable until the operator approves them.",
 } as const satisfies Record<Category, string>
 
 export const Diagnostic = Schema.Struct({

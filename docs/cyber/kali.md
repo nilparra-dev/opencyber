@@ -1,6 +1,6 @@
 # Kali jobs
 
-The `kali_run` and `kali_environment` tools are retired in Phase 3; no current native tool requires Kali, Docker, Podman or WSL. Historical Kali executions, captures and evidence remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+The `kali_run` and `kali_environment` tools are retired in Phase 3; no current native tool requires Kali, Docker, Podman or WSL. Historical Kali executions, captures and evidence remain readable through `evidence` and `report`. The mechanism record below is historical.
 
 Phase 4 adds optional `kali_run` and `kali_environment` tools. Docker, Linux rootless Podman, Windows WSL2 Podman or macOS Lima Podman runs the job; the model supplies command arguments and artifact references. The Core plugin captures stdout, stderr, selected files, package inventory, image ID, engagement scope and runtime configuration in the phase 2 evidence database.
 

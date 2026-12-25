@@ -517,7 +517,7 @@ const execute = (argv: readonly string[], deadline: number) =>
                   target_started: false,
                   effects: "not_started",
                   recovery:
-                    "Install the OpenSSH client and check that it is on PATH, then run cyber_capabilities with runtime.",
+                    "Install the OpenSSH client and check that it is on PATH, then run capabilities with runtime.",
                 })
               : internal("The SSH client failed to start."),
           )

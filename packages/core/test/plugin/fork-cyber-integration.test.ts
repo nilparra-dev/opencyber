@@ -146,11 +146,11 @@ it.live("capabilities reports only web session storage availability and a block 
     yield* Effect.gen(function* () {
       const plugins = yield* Plugin.Service
       yield* plugins.awaitActivation
-      const available = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const available = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       expect(available.environment.web_session).toEqual({ status: "available" })
       yield* Effect.promise(() => mkdir(path.dirname(keyFile), { recursive: true }))
       yield* Effect.promise(() => writeFile(keyFile, Buffer.alloc(16)))
-      const blocked = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const blocked = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       expect(blocked.environment.web_session).toEqual({
         status: "blocked",
         reason: "The protected key file is invalid; it must contain 32 bytes.",
@@ -307,7 +307,7 @@ it.live("assessment assigns each audit a stable editable workspace and keeps ori
       ]) {
         expect((yield* Effect.promise(() => stat(directory))).isDirectory()).toBe(true)
       }
-      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       expect(capabilities.workspace).toEqual(workspace)
 
       const draft = path.join(workspace.notes, "draft.md")
@@ -338,7 +338,7 @@ it.live("assessment assigns each audit a stable editable workspace and keeps ori
       expect(Exit.isFailure(tamper)).toBe(true)
 
       const report = JSON.parse(
-        yield* call(env.root.id, "cyber_report", {
+        yield* call(env.root.id, "report", {
           format: "writeup",
           writeup: { title: "Workspace fixture", render_pdf: false },
         }),
@@ -383,14 +383,14 @@ it.live("assessment validates export destinations and requires approval for each
         return yield* Effect.die(new Error("No approval was requested"))
       })
       const attempt = (input: unknown) =>
-        call(env.root.id, "cyber_report", {
+        call(env.root.id, "report", {
           format: "writeup",
           writeup: input,
         })
           .pipe(Effect.exit, Effect.forkChild)
 
       const relative = JSON.parse(
-        yield* call(env.root.id, "cyber_report", {
+        yield* call(env.root.id, "report", {
           format: "writeup",
           writeup: { output_dir: "reports/relative-export", render_pdf: false },
         }),
@@ -578,7 +578,7 @@ it.live("assessment context, compaction and capabilities share the workspace per
       const childCompaction = yield* context(env.child.id, "compaction")
       expect(childCompaction).toContain(expected)
 
-      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       expect(capabilities.mode).toBe("assessment")
       expect(capabilities.workspace).toEqual(workspace)
       expect(capabilities.workspace_permissions).toMatchObject({
@@ -601,7 +601,7 @@ it.live("assessment context, compaction and capabilities share the workspace per
 
       const blocker = path.join(workspace.notes, "blocker")
       yield* Effect.promise(() => Bun.write(blocker, "not a directory"))
-      const failed = yield* call(env.root.id, "cyber_report", {
+      const failed = yield* call(env.root.id, "report", {
         format: "writeup",
         writeup: { output_dir: path.join(blocker, "report"), render_pdf: false },
       }).pipe(Effect.exit)
@@ -930,6 +930,10 @@ it.live("writeup command includes approved engagement scope for visual backfill"
       expect(writeup.payload.text).toContain("app.example.test")
       expect(writeup.payload.text).toContain("Final PDF report")
       expect(writeup.payload.text).toContain('format: "writeup"')
+      expect(writeup.payload.text).toContain("Read `report`, `findings`, `notes`")
+      expect(writeup.payload.text).toContain("capabilities.workspace")
+      expect(writeup.payload.text).not.toContain("cyber_report")
+      expect(writeup.payload.text).not.toContain("cyber_capabilities")
     }).pipe(env.provide)
   }),
 )
@@ -1198,16 +1202,16 @@ it.live("historical web planning rows remain readable and opening a report start
       yield* store.finish(env.root.id, execution, "completed", {
         dimensions: [{ feature: "storage", state: "blocked", runtime_verified: false }],
       })
-      const report = yield* call(env.root.id, "cyber_report", {})
+      const report = yield* call(env.root.id, "report", {})
       expect(report).toContain('"tool":"cyber_web_test"')
       expect(report).toContain('"operation_class":"preparation"')
       expect(report).toContain('"state":"blocked"')
       expect(report).toContain('"runtime_verified":false')
       expect(report).not.toContain('"operation_class":"security_test"')
-      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      const markdown = yield* call(env.root.id, "report", { format: "markdown" })
       expect(markdown).toContain("Coverage not evaluated")
       expect(hits).toEqual([])
-      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       const names = capabilities.current.tools.map((tool: { name: string }) => tool.name)
       for (const retired of ["http_discover", "finding_retest", "cyber_web_test", "cyber_authz"])
         expect(names).not.toContain(retired)
@@ -1312,16 +1316,16 @@ it.live("the eleven native tools work in a clean install without Kali, Docker, P
       const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
       expect(started.running).toBe(true)
       expect(JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "stop" }))).toEqual({ running: false })
-      expect(yield* call(env.root.id, "cyber_report", {})).toContain("Clean install finding")
-      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      expect(yield* call(env.root.id, "report", {})).toContain("Clean install finding")
+      const capabilities = JSON.parse(yield* call(env.root.id, "capabilities", {}))
       const names = capabilities.current.tools.map((tool: { name: string }) => tool.name)
       for (const name of [
         "engagement",
         "notes",
         "evidence",
         "findings",
-        "cyber_report",
-        "cyber_capabilities",
+        "report",
+        "capabilities",
         "http_request",
         "http_replay",
         "http_compare",
@@ -1399,7 +1403,7 @@ it.live("exposes English write-boundary guidance while retaining literal evidenc
           sessionID: expect.any(Object),
         },
       })
-      expect(snapshot.definitions.find((tool) => tool.name === "cyber_report")?.description).toContain(
+      expect(snapshot.definitions.find((tool) => tool.name === "report")?.description).toContain(
         "report in English",
       )
       const note = 'The captured page says "Acceso denegado". The authorization outcome remains unverified.'
@@ -1465,7 +1469,7 @@ it.live("historical analysis evidence verifies stored bytes and keeps finding li
       expect(read.preview).toContain("review proof")
       expect(read.sha256).toBe(ForkCyberStore.digest(Buffer.from(source)))
       expect(yield* call(env.root.id, "findings", {})).toContain("historical-finding")
-      const report = yield* call(env.root.id, "cyber_report", {})
+      const report = yield* call(env.root.id, "report", {})
       expect(report).toContain("historical-finding")
       expect(report).toContain(artifact!.id)
       const { Database: SqliteDatabase } = yield* Effect.tryPromise(() => import("bun:sqlite"))
@@ -1512,15 +1516,15 @@ it.live("historical cloud and container reports open without their analyzers", (
           evidence: [output!.id],
         })
       }
-      const report = yield* call(env.root.id, "cyber_report", {})
+      const report = yield* call(env.root.id, "report", {})
       expect(report).toContain("Historical cloud candidate")
       expect(report).toContain("Historical container candidate")
       expect(report).toContain('"tool":"cyber_cloud"')
       expect(report).toContain('"tool":"cyber_container"')
-      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      const markdown = yield* call(env.root.id, "report", { format: "markdown" })
       expect(markdown).toContain("| Candidate | 2 |")
       const bundle = JSON.parse(
-        yield* call(env.root.id, "cyber_report", {
+        yield* call(env.root.id, "report", {
           format: "writeup",
           writeup: { title: "Historical analyzers", render_pdf: false },
         }),
@@ -2020,7 +2024,7 @@ it.live("registers HTTP tools with inherited scope, replay, comparison and read-
   }),
 )
 
-it.live("cyber_report marks missing coverage as not evaluated and exports writeups offline without a browser", () =>
+it.live("report marks missing coverage as not evaluated and exports writeups offline without a browser", () =>
   Effect.gen(function* () {
     const env = yield* project
     const global = yield* Global.Service
@@ -2053,7 +2057,7 @@ it.live("cyber_report marks missing coverage as not evaluated and exports writeu
         rationale: "Exported without tool coverage records",
         evidence: [output],
       })
-      const report = JSON.parse(yield* call(env.root.id, "cyber_report", {}))
+      const report = JSON.parse(yield* call(env.root.id, "report", {}))
       expect(report).toMatchObject({
         coverage_status: "not_evaluated",
         coverage_evaluated: false,
@@ -2079,13 +2083,13 @@ it.live("cyber_report marks missing coverage as not evaluated and exports writeu
         coverage_gate: { passed: true },
       })
       expect(report.limitations.join(" ")).toContain("Coverage not evaluated")
-      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      const markdown = yield* call(env.root.id, "report", { format: "markdown" })
       expect(markdown).toContain("Coverage not evaluated")
       expect(markdown).toContain("Absence of tasks is not complete coverage")
       expect(markdown).toContain("Absence of obligations is not complete coverage")
       expect(markdown).not.toContain("- Total validation tasks: 0")
       const bundle = JSON.parse(
-        yield* call(env.root.id, "cyber_report", {
+        yield* call(env.root.id, "report", {
           format: "writeup",
           writeup: { title: "Offline report", render_pdf: true },
         }),
@@ -2101,7 +2105,7 @@ it.live("cyber_report marks missing coverage as not evaluated and exports writeu
   }),
 )
 
-it.live("cyber_report carries the compiled unknown register and a passing coverage gate", () =>
+it.live("report carries the compiled unknown register and a passing coverage gate", () =>
   Effect.gen(function* () {
     const env = yield* project
     yield* Effect.gen(function* () {
@@ -2179,7 +2183,7 @@ it.live("cyber_report carries the compiled unknown register and a passing covera
             }),
           }),
         ),
-      )(yield* call(env.root.id, "cyber_report", {}))
+      )(yield* call(env.root.id, "report", {}))
       // The existing task coverage page is still present.
       expect(parsed.coverage).toMatchObject({ items: expect.any(Array), has_more: false })
       expect(parsed.obligation_coverage).toMatchObject({

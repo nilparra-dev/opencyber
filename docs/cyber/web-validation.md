@@ -1,6 +1,6 @@
 # Web validation with per-class oracles (OC-402)
 
-The `cyber_web_test` tool is retired in Phase 3; no current tool runs a new OpenAPI, JWT, GraphQL, plan or validation action. Stored validation records and artifacts remain readable through `evidence` and `cyber_report`, and reporting starts no traffic. The mechanism record below is historical.
+The `cyber_web_test` tool is retired in Phase 3; no current tool runs a new OpenAPI, JWT, GraphQL, plan or validation action. Stored validation records and artifacts remain readable through `evidence` and `report`, and reporting starts no traffic. The mechanism record below is historical.
 
 `cyber_web_test` with `action: "validate"` runs one R2 validation class per call against one URL parameter. It is the web counterpart of the validator contract in [toolset.md](toolset.md) (D3, D12): every run records the pre-state, the action, the oracle decision and cleanup in one validation record (`validation.ts`).
 

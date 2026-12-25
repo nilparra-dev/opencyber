@@ -217,7 +217,7 @@ bun test test/plugin/fork-cyber-coverage-gate.test.ts
 bun run script/fork-cyber-coverage-gate.ts --report test/fixture/fork-cyber-coverage/report.json
 ```
 
-That gate checks one `cyber_report` coverage projection for consistent cell and total sums, an explicit compiled empty state anchored to a separate obligation count, unknown dispositions and independent confirmed reviews. It never measures recall or precision and cannot replace or lower the scoreboard gates above. See [coverage gates](coverage.md).
+That gate checks one `report` coverage projection for consistent cell and total sums, an explicit compiled empty state anchored to a separate obligation count, unknown dispositions and independent confirmed reviews. It never measures recall or precision and cannot replace or lower the scoreboard gates above. See [coverage gates](coverage.md).
 
 ## Mechanism corpus versus benchmark
 

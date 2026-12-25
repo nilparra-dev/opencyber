@@ -1,6 +1,6 @@
 # Authorization matrix (A2)
 
-The `cyber_authz` tool is retired in Phase 3; no current tool runs a new authorization matrix. Stored `cyber_authz` executions and `opencyber-authz-v1` summaries remain readable through `evidence` and `cyber_report`, and opening a report sends no traffic. The mechanism record below is historical.
+The `cyber_authz` tool is retired in Phase 3; no current tool runs a new authorization matrix. Stored `cyber_authz` executions and `opencyber-authz-v1` summaries remain readable through `evidence` and `report`, and opening a report sends no traffic. The mechanism record below is historical.
 
 `cyber_authz` is the A2 executor for object-level (BOLA/IDOR) and function-level (BFLA) authorization. It sends the same bodyless read operation as several identities, compares the target with a healthy control, and records a summary artifact. It is a mechanism proof: the local loopback lab is verified, the crAPI run is not.
 
@@ -78,7 +78,7 @@ The tool records one `cyber_authz` execution with `operation_class: "validation"
 }
 ```
 
-The summary contains no request headers and no response bodies; the URLs are origin and path only (no query string). Historically, `cyber_obligations.complete` accepted an authorization completion only when the evidence included one of these summaries from a completed `cyber_authz` execution, the class matched, the healthy control passed, and the summary's oracle equaled the completion outcome. `cyber_obligations` is now retired; stored completions remain readable through `cyber_report`, and new checks record their outcomes in findings and evidence.
+The summary contains no request headers and no response bodies; the URLs are origin and path only (no query string). Historically, `cyber_obligations.complete` accepted an authorization completion only when the evidence included one of these summaries from a completed `cyber_authz` execution, the class matched, the healthy control passed, and the summary's oracle equaled the completion outcome. `cyber_obligations` is now retired; stored completions remain readable through `report`, and new checks record their outcomes in findings and evidence.
 
 ## Laboratory result
 
