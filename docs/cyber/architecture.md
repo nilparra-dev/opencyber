@@ -58,7 +58,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Operator    | Authority and configuration that live outside the model: profile, scope, approvals   |
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
-| Domains     | 25 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
+| Domains     | 20 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
 | Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
@@ -138,14 +138,14 @@ The approval lasts ten minutes and there is no "always". It does not prove that 
 | Agent               | Ceiling | Main lane                                                          | Can confirm findings          | Notes                                                                  |
 | ------------------- | ------- | ------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------- |
 | primary (top-level) | By mode | Full assessment set plus delegation                                | Yes, with validation evidence and an independent critic support review | Only agent that can propose or change scope. In assessment it proposes |
-| `cyber-recon`       | R1      | Observe: read, glob, grep, HTTP GET/HEAD/OPTIONS, `cyber_services` | No                            | Never exploits. No shell, no arbitrary Kali                            |
-| `cyber-enum`        | R1      | Services, endpoints and authentication surfaces                    | No                            | Produces candidates for exploitation                                   |
-| `cyber-exploit-web` | R2      | HTTP replay, browser, web test, variants, chains                   | Only with validation and an independent critic review | No Kali, no host shell                                                 |
-| `cyber-exploit-net` | R2      | Kali, services, surface, directory, variants, chains               | Only with validation and an independent critic review | No web tools                                                           |
+| `cyber-recon`       | R1      | Observe: read, glob, grep, HTTP GET/HEAD/OPTIONS                    | No                            | Never exploits. No shell, no arbitrary Kali                            |
+| `cyber-enum`        | R1      | Read, HTTP, artifacts and analysis surfaces                        | No                            | Produces candidates for exploitation                                   |
+| `cyber-exploit-web` | R2      | HTTP replay, sequence and proxy                                    | Only with validation and an independent critic review | No Kali, no host shell                                                 |
+| `cyber-exploit-net` | R2      | Kali commands and offline analysis                                 | Only with validation and an independent critic review | No web tools                                                           |
 | `cyber-postex`      | none    | None                                                               | No                            | No tools until a lab VM tier with per-action approval exists           |
-| `cyber-validate`    | R2      | Validation, local validation, directory, variants, chains          | After an independent critic review | Reproduces from scratch and does not improve the finding          |
+| `cyber-validate`    | R2      | Validation and local validation                                    | After an independent critic review | Reproduces from scratch and does not improve the finding          |
 | `cyber-critic`      | R0      | Read evidence and report; record `findings` review verdicts          | No                            | Must be a different session from validation; never sends traffic        |
-| `cyber-code-review` | R0      | Source review, SARIF, artifacts, binary, directory                 | No                            | Never runs project code                                                |
+| `cyber-code-review` | R0      | Source review, SARIF, artifacts, binary                            | No                            | Never runs project code                                                |
 | `cyber-report`      | R0      | Read-only: tasks, coverage, findings, report                       | No                            | Never changes scope, notes, findings or the environment                |
 
 The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the risk table in `packages/core/src/fork-cyber/decision.ts`.

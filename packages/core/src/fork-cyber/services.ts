@@ -116,9 +116,6 @@ export const run = Effect.fn("ForkCyberServices.run")(function* (
   assessment: Assessment,
   input: Exclude<Action, Probe>,
 ) {
-  const role = assessment.agent
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(role, "cyber_services"))
-    return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_services`))
   if (input.action === "procedures") return procedures
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
   if (input.action === "udp_top")
@@ -230,8 +227,6 @@ export const probe = Effect.fn("ForkCyberServices.probe")(function* (
   assessment: Assessment,
   input: Probe,
 ) {
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_services"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_services`))
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
   const host = ForkCyberScope.normalize(input.host)
   yield* Effect.try(() => {

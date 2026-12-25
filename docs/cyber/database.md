@@ -1,5 +1,7 @@
 # Database assessment
 
+The `cyber_database` tool is retired in Phase 3; no current native tool probes or authenticates to databases. Stored executions, captures and evidence remain readable. The mechanism record below is historical.
+
 `cyber_database` assesses database services. `unauth_check` and `config_review` need no credential and never attempt a login. `auth_test` is the only action that uses a credential, and it is disabled unless the engagement declares it and the operator approves it.
 
 | Action          | Risk | Target    | Runs where                                                     |

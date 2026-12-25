@@ -1,5 +1,7 @@
 # TCP service inventory
 
+The `cyber_services` tool is retired in Phase 3; no current native tool scans TCP services or runs fixed probes. Stored scan executions, captures and network-policy artifacts remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+
 Phase 7 adds `cyber_services`: procedures and a bounded TCP connect inventory for one host and at most 32 explicit ports. It uses the existing Kali job manager, task ownership and evidence archive. Recon and enumeration can use this tool while retaining their restrictions on arbitrary commands and confirmed findings.
 
 ## Enable and run

@@ -25,9 +25,6 @@ export const requireRole = Effect.fn(function* (
   assessment: Omit<Assessment, "manifest"> & { unrestricted?: boolean },
 ) {
   if (assessment.unrestricted) return
-  const role = assessment.agent
-  if (!ForkCyberRoles.allowed(role, "cyber_surface"))
-    return yield* Effect.fail(new Error(`Phase ${role} cannot execute cyber_surface`))
   if (ForkCyberRoles.worker(assessment.agent)) yield* store.coordination.requireClaim(assessment)
 })
 

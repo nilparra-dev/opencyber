@@ -68,7 +68,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             availability:
               tool.options?.namespace === "browse"
                 ? "external"
-                : ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation"].includes(tool.id)
+                : ["kali_run", "kali_environment", "cyber_local_validation"].includes(tool.id)
                   ? environment.kali.status
                   : "available",
           }))

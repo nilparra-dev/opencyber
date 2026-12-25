@@ -1,5 +1,7 @@
 # Phase 7 local surface workflows
 
+The `cyber_surface` tool is retired in Phase 3; no current native tool runs module procedures, imports surface artifacts or probes TLS, SSH, identity, S3, APK, ELF, wireless or Modbus workflows. Stored captures and reports remain readable through `evidence` and `cyber_report`. The mechanism record below is historical.
+
 `cyber_surface` adds procedures and evidence-producing workflows for TLS, SSH, identity, AWS S3, Android APKs, ELF binaries, wireless captures and Modbus simulators. Existing local code review and TCP inventory remain available through their own tools. These are bounded starting workflows, with the supported checks and pending coverage below. The inventory those workflows and their artifacts feed is the [attack surface graph](attack-surface.md), formerly built statically by the retired `cyber_surface_map`; historical graph rows and gaps remain readable, while new work records evidence directly.
 
 ## Service and resource scope

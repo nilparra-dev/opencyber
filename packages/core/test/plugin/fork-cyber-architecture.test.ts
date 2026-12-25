@@ -81,7 +81,7 @@ function firstCycle(files: readonly string[]) {
 describe("fork-cyber architecture", () => {
   test("every registered cyber tool is declared, in assessment mode and owned by a role", () => {
     const registered = registeredTools()
-    expect(registered.length).toBeGreaterThan(20)
+    expect(registered.length).toBeGreaterThanOrEqual(11)
     const assessment = new Set(ForkCyberPolicy.modeTools("assessment") ?? [])
     const roles = new Set(
       [...ForkCyberRoles.Phase.literals, "cyber-report", "cyber-critic"].flatMap(
@@ -95,7 +95,7 @@ describe("fork-cyber architecture", () => {
 
   test("every declared cyber tool is registered", () => {
     const declared = declaredTools()
-    expect(declared.length).toBeGreaterThan(20)
+    expect(declared.length).toBeGreaterThanOrEqual(11)
     const registered = new Set(registeredTools())
     expect(declared.filter((tool) => !registered.has(tool))).toEqual([])
   })

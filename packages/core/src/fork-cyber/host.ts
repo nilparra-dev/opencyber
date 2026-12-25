@@ -111,8 +111,6 @@ export const procedures = {
 
 // Scope and lease gates run before any SSH process starts. A refused request therefore produces no traffic.
 export const run = Effect.fn("ForkCyberHost.run")(function* (store: Store, assessment: Assessment, input: Probe) {
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_host"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_host`))
   if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
     yield* store.coordination.requireClaim(assessment)
   const host = ForkCyberScope.normalize(input.host)

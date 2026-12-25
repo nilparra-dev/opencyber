@@ -1216,35 +1216,6 @@ it.live("historical web planning rows remain readable and opening a report start
   }),
 )
 
-it.live("surface modules are native and enforce artifact read permissions", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    yield* Effect.gen(function* () {
-      for (const module of ["tls", "ssh", "identity", "cloud", "mobile", "binary", "wireless", "ot"])
-        expect(yield* call(env.root.id, "cyber_surface", { action: "procedures", module })).toContain("procedures")
-      for (const role of ["cyber-recon", "cyber-report", "cyber-code-review"])
-        expect(
-          String(
-            yield* call(env.child.id, "cyber_surface", { action: "procedures", module: "binary" }, role).pipe(
-              Effect.flip,
-            ),
-          ),
-        ).toContain(`Role ${role} cannot execute cyber_surface`)
-      yield* Effect.promise(() => Bun.write(path.join(env.directory, "artifact.bin"), "fixture"))
-      const input = { module: "binary", action: "import", file: "artifact.bin" }
-      expect(yield* call(env.child.id, "cyber_surface", input, "cyber-validate")).toContain("sha256")
-      const agents = yield* Agent.Service
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "read", resource: "*", effect: "deny" })
-        }),
-      )
-      expect(Exit.isFailure(yield* call(env.root.id, "cyber_surface", input).pipe(Effect.exit))).toBe(true)
-      expect(yield* context(env.root.id, "compaction")).toContain("cyber_surface.procedures")
-    }).pipe(env.provide)
-  }),
-)
-
 it.live("activates in a clean external project without inferring scope from a prompt", () =>
   Effect.gen(function* () {
     const env = yield* project
@@ -1629,51 +1600,6 @@ it.live("shares explicit scope with children and keeps reads free of writes", ()
         ),
       ).toBe(true)
       expect(yield* call(env.root.id, "engagement", {})).not.toContain("other.example.test")
-    }).pipe(env.provide)
-  }),
-)
-
-it.live("TCP service procedures need no Docker; scan prerequisites and permissions apply before execution", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    const global = yield* Global.Service
-    yield* Effect.gen(function* () {
-      for (const role of ["cyber-recon", "cyber-enum"])
-        expect(yield* call(env.child.id, "cyber_services", { action: "procedures" }, role)).toContain("tcp-services-v1")
-      for (const role of ["cyber-report", "cyber-code-review"])
-        expect(
-          String(yield* call(env.child.id, "cyber_services", { action: "procedures" }, role).pipe(Effect.flip)),
-        ).toContain(`Role ${role} cannot execute cyber_services`)
-      const scan = { action: "scan", host: "app.example.test", ports: [80] }
-      expect(String(yield* call(env.root.id, "cyber_services", scan).pipe(Effect.flip))).toContain("disabled")
-      yield* Effect.promise(() =>
-        Bun.write(
-          path.join(global.config, "opencyber-kali.jsonc"),
-          JSON.stringify({
-            image: `sha256:${"0".repeat(64)}`,
-            network: { kind: "scoped", name: "services-test" },
-          }),
-        ),
-      )
-      expect(String(yield* call(env.root.id, "cyber_services", scan).pipe(Effect.flip))).toContain(
-        "explicit engagement",
-      )
-      yield* call(env.root.id, "engagement", { manifest })
-      expect(String(yield* call(env.child.id, "cyber_services", scan, "cyber-enum").pipe(Effect.flip))).toContain(
-        "network budgets",
-      )
-      expect(String(yield* call(env.root.id, "cyber_services", scan).pipe(Effect.flip))).toContain("network budgets")
-      const agents = yield* Agent.Service
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_services", resource: "*", effect: "deny" })
-        }),
-      )
-      expect(Exit.isFailure(yield* call(env.root.id, "cyber_services", scan).pipe(Effect.exit))).toBe(true)
-      expect(yield* call(env.root.id, "evidence", {})).toBe(
-        JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
-      )
-      expect(yield* context(env.child.id, "compaction", "cyber-enum")).toContain("cyber_services.procedures")
     }).pipe(env.provide)
   }),
 )

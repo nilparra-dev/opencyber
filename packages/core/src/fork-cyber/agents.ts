@@ -144,7 +144,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       RECON +
       COORDINATION +
-      "\nExecution permits local read/glob/grep, bodyless HTTP GET/HEAD/OPTIONS and bounded TCP inventory with cyber_services. Read its procedures and scan only the assigned host and ports. Service names from port tables are guesses; open ports do not establish vulnerabilities. Host shell, arbitrary Kali commands, replay and browser actions are unavailable. HTTP method restrictions do not prove a request has no side effects."
+      "\nExecution permits local read/glob/grep and bodyless HTTP GET/HEAD/OPTIONS within scope. Record observations and evidence; open ports or table-derived service names do not establish vulnerabilities. Host shell, arbitrary Kali commands, replay and browser actions are unavailable. HTTP method restrictions do not prove a request has no side effects."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-recon"))
   })
   editor.update(Agent.ID.make("cyber-enum"), (agent) => {
@@ -155,7 +155,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       ENUM +
       COORDINATION +
-      "\nExecution permits local read/glob/grep, bodyless HTTP GET/HEAD/OPTIONS and bounded TCP inventory with cyber_services. Read its procedures and scan only the assigned host and ports. Record exposure candidates with evidence and deployment expectations; table-derived names are guesses. Host shell, arbitrary Kali commands, replay and browser actions are unavailable."
+      "\nExecution permits local read/glob/grep and bodyless HTTP GET/HEAD/OPTIONS within scope. Record exposure candidates with evidence and deployment expectations; open ports or table-derived names are guesses. Host shell, arbitrary Kali commands, replay and browser actions are unavailable."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-enum"))
   })
   editor.update(Agent.ID.make("cyber-exploit-web"), (agent) => {
@@ -177,7 +177,7 @@ export function register(editor: AgentEditor, free = false) {
     agent.system =
       EXPLOIT_NET +
       COORDINATION +
-      "\nRun commands only through kali_run, cyber_services and cyber_surface. Web tools and host shell access are unavailable to this phase."
+      "\nRun commands only through kali_run within its allowlist and network policy. Web tools and host shell access are unavailable to this phase."
     agent.permissions.push(...ForkCyberRoles.permissions("cyber-exploit-net"))
   })
   editor.update(Agent.ID.make("cyber-postex"), (agent) => {

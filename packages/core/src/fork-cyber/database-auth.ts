@@ -98,8 +98,6 @@ export const run = Effect.fn("ForkCyberDatabaseAuth.run")(function* (input: {
   now: number
 }) {
   const { assessment, request } = input
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_database`))
   if (!assessment.manifest.unrestricted && ForkCyberRoles.worker(assessment.agent))
     yield* input.store.coordination.requireClaim(assessment)
   if (input.config.network.kind === "none")
