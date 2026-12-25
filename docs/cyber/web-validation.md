@@ -30,7 +30,7 @@ A string appearing in a response is never an oracle by itself. Reflected XSS pay
 
 ### XSS
 
-The browser comes from `cyber_browser`, so the operator must configure `opencyber-browser.jsonc`. Without it, the class is refused before any request. Each run opens a fresh identity, navigates to the control page and then to the probe page, and closes the identity. The page text (`innerText`, capped at 16,000 characters) is compared in memory; the record keeps only URL and digest.
+The browser comes from the internal browser manager configured by `opencyber-browser.jsonc`; the standalone `cyber_browser` tool is retired. Without browser configuration, the class is refused before any request. Each run opens a fresh identity, navigates to the control page and then to the probe page, and closes the identity. The page text (`innerText`, capped at 16,000 characters) is compared in memory; the record keeps only URL and digest.
 
 The payload is `control"'><svg/onload=document.body.append(A*B)>`, where `A` and `B` are fresh three-digit operands. The product never appears in the payload, so reflected markup cannot produce it.
 

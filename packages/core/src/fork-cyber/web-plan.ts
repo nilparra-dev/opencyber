@@ -33,7 +33,7 @@ export function plan(input: typeof Action.Type, browser: string) {
       basis: input.evidence,
       procedure: procedures[feature],
       state: browser === "ready" ? "pending_execution" : "blocked",
-      required_capability: "cyber_browser",
+      required_capability: "browser",
       runtime_verified: false,
     })),
     browser_configuration: browser,

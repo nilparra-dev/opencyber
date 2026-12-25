@@ -127,7 +127,7 @@ export const make = Effect.fn(function* (store: ForkCyberHttp.Store) {
           owner: assessment.owner,
           session: assessment.session,
           agent: assessment.agent,
-          tool: "cyber_browser",
+          tool: "cyber_web_test",
           input,
           provenance: {
             capture: "browser-routed-http-v1",

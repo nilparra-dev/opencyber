@@ -1,6 +1,6 @@
 # Browser assessment identities
 
-Phase 5 adds the optional native `cyber_browser` tool. It launches a separate headless Chromium process and isolates each named assessment identity in its own browser context. It does not connect to the desktop browser or use the operator's everyday browser profile.
+Phase 3 retired the optional native `cyber_browser` tool from the catalog. The browser manager remains internal to `cyber_web_test.validate` for the XSS class, launches a separate headless Chromium process and isolates each named assessment identity in its own browser context. It does not connect to the desktop browser or use the operator's everyday browser profile. Historical `browser.screenshot` and `browser.state` artifacts remain readable through `evidence`, and `/writeup` still exports archived captures without a browser installed.
 
 The existing desktop plugin remains unchanged. Its attachment and traffic model does not provide the independent assessment identities needed here. The new manager lives in `packages/core/src/fork-cyber/browser.ts` and loads pinned `playwright-core` 1.59.1 only when opening the first identity.
 
@@ -39,7 +39,7 @@ The value must be an absolute `http(s)` or `ws(s)` URL. The manager uses Playwri
 
 OpenCyber does not ship or start a Chromium sidecar image in this phase. An operator can run a compatible Chromium container that shares the engagement network and record its endpoint here. A target behind WSL2, Lima or a VPN, and a real XSS run through such a sidecar, are gated and are not claimed. The host executable remains the fallback when the target is reachable from the host and that isolation is acceptable.
 
-Record an explicit engagement before using the browser. Native `cyber_browser` permission applies to the identity, and each outgoing captured request separately uses `http_request` permission and the current engagement scope. Reporting agents cannot operate identities. Ordinary browser tools, host shells and external plugins retain their own policies.
+Record an explicit engagement before using browser validation. The retired `cyber_browser` permission no longer exists; browser identity runs started through `cyber_web_test.validate` keep their own R2 declaration, approval and scope checks, and each outgoing captured request uses the current engagement scope. Reporting agents cannot operate identities. Ordinary browser tools, host shells and external plugins retain their own policies.
 
 ## Actions and evidence
 

@@ -86,17 +86,15 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 3,
+  version: 4,
   tools: [
     "cyber_artifacts",
     "cyber_authz",
     "cyber_binary",
-    "cyber_browser",
     "cyber_capabilities",
     "cyber_cloud",
     "cyber_code_review",
     "cyber_container",
-    "cyber_credentials",
     "cyber_database",
     "cyber_directory",
     "cyber_discover",
@@ -131,7 +129,6 @@ const contract = {
     http_sequence: "R1",
     cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
     cyber_fuzz: { profile: "R1", import: "R0", sequence: "R1" },
-    cyber_browser: "R1",
     cyber_proxy: {
       start: "R1",
       status: "R0",
@@ -146,7 +143,6 @@ const contract = {
     },
     cyber_capabilities: "R0",
     cyber_code_review: "R0",
-    cyber_credentials: "R0",
     cyber_discover: { passive_dns: "R0", certificates: "R0", host_sweep: "R1", fingerprint: "R1" },
     cyber_host: { procedures: "R0", audit: "R1", privesc_config: "R1" },
     cyber_directory: {
@@ -197,7 +193,6 @@ const contract = {
 const nativeSet: ReadonlySet<string> = new Set(contract.tools)
 const readNative = [
   "cyber_capabilities",
-  "cyber_credentials",
   "cyber_interact",
   "cyber_report",
   "cyber_supply_chain",
@@ -224,7 +219,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(3)
+      expect(contract.version).toBe(4)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)

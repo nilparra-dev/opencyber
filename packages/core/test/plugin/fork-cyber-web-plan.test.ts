@@ -90,7 +90,7 @@ test("the SPA's static capture leaves every applicable dimension blocked when Ch
         expect((yield* env.store.readArtifact(env.actor.owner, env.evidence[0]!)).status).toBe("completed")
         expect(env.hits).toEqual(["/spa"])
         expect(
-          (yield* env.store.executions(env.actor.owner)).some((execution) => execution.tool === "cyber_browser"),
+          (yield* env.store.executions(env.actor.owner)).some((execution) => execution.tool === "cyber_web_test"),
         ).toBe(false)
       }),
     ),

@@ -78,7 +78,6 @@ describe("fork-cyber mode tools", () => {
       "findings",
       "http_compare",
       "cyber_capabilities",
-      "cyber_credentials",
       "cyber_report",
       "http_request",
       "http_discover",
@@ -98,7 +97,6 @@ describe("fork-cyber mode tools", () => {
       "cyber_interact",
       "cyber_supply_chain",
       "finding_retest",
-      "cyber_browser",
       "cyber_proxy",
       "kali_run",
       "kali_environment",
@@ -504,7 +502,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
         session: root.id,
         agent: "build",
         id: "checkpoint",
-        tool: "cyber_browser",
+        tool: "cyber_web_test",
         input: {},
       })
       const checkpoint = yield* store.artifact(

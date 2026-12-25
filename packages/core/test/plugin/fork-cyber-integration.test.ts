@@ -139,14 +139,6 @@ const context = Effect.fn(function* (
   return event.system.map((part) => part.text).join("\n")
 })
 
-it.live("cyber_credentials lists no credentials until an approved engagement declares some", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    const listed = yield* call(env.root.id, "cyber_credentials", { action: "list" }).pipe(env.provide)
-    expect(JSON.parse(listed)).toMatchObject({ declared: [] })
-  }),
-)
-
 it.live("capabilities reports only web session storage availability and a block reason", () =>
   Effect.gen(function* () {
     const env = yield* project
@@ -167,7 +159,7 @@ it.live("capabilities reports only web session storage availability and a block 
       const text = JSON.stringify(blocked)
       expect(text).not.toContain(keyFile)
       expect(text).not.toContain("credential.key")
-      expect(JSON.parse(yield* call(env.root.id, "cyber_credentials", { action: "list" })).declared).toEqual([])
+      expect(blocked.environment.browser).toBeDefined()
     }).pipe(
       env.provide,
       Effect.ensuring(Effect.promise(() => rm(keyFile, { force: true }))),
@@ -175,7 +167,7 @@ it.live("capabilities reports only web session storage availability and a block 
   }),
 )
 
-it.live("http_sequence keeps sealed web session state isolated per audit without cyber_credentials", () =>
+it.live("http_sequence keeps sealed web session state isolated per audit without credential tools", () =>
   Effect.gen(function* () {
     const env = yield* project
     const sessions = yield* Session.Service
@@ -250,7 +242,6 @@ it.live("http_sequence keeps sealed web session state isolated per audit without
         lease: { label: "alice", origin, restored: true, cookies: ["sid"] },
       })
       expect(seen.at(-1)).toEqual({ path: "/who", cookie: "sid=secret-a" })
-      expect(JSON.parse(yield* call(env.root.id, "cyber_credentials", { action: "list" })).declared).toEqual([])
     }).pipe(env.provide)
   }),
 )
@@ -1469,7 +1460,7 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
             agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
           }),
         )
-        for (const tool of ["shell", "kali_run", "cyber_browser", "http_replay", "webfetch", "subagent"]) {
+        for (const tool of ["shell", "kali_run", "cyber_proxy", "http_replay", "webfetch", "subagent"]) {
           expect(String(yield* call(env.child.id, tool, {}, role).pipe(Effect.flip))).toContain(
             `Role ${role} cannot execute ${tool}`,
           )
@@ -1663,51 +1654,6 @@ it.live("TCP service procedures need no Docker; scan prerequisites and permissio
         JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
       )
       expect(yield* context(env.child.id, "compaction", "cyber-enum")).toContain("cyber_services.procedures")
-    }).pipe(env.provide)
-  }),
-)
-
-it.live("browser activation is optional and checks scope, roles and permissions before launching Chromium", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    const global = yield* Global.Service
-    yield* Effect.gen(function* () {
-      expect(
-        String(yield* call(env.root.id, "cyber_browser", { action: "open", identity: "alice" }).pipe(Effect.flip)),
-      ).toContain("disabled")
-      yield* Effect.promise(() =>
-        Bun.write(
-          path.join(global.config, "opencyber-browser.jsonc"),
-          JSON.stringify({ executable: path.join(env.directory, "missing-browser") }),
-        ),
-      )
-      expect(
-        Exit.isFailure(
-          yield* call(env.root.id, "cyber_browser", { action: "open", identity: "alice" }).pipe(Effect.exit),
-        ),
-      ).toBe(true)
-      yield* call(env.root.id, "engagement", { manifest })
-      expect(
-        Exit.isFailure(
-          yield* call(env.child.id, "cyber_browser", { action: "open", identity: "alice" }, "cyber-report").pipe(
-            Effect.exit,
-          ),
-        ),
-      ).toBe(true)
-      const agents = yield* Agent.Service
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_browser", resource: "*", effect: "deny" })
-        }),
-      )
-      expect(
-        Exit.isFailure(
-          yield* call(env.child.id, "cyber_browser", { action: "open", identity: "alice" }).pipe(Effect.exit),
-        ),
-      ).toBe(true)
-      expect(yield* call(env.root.id, "evidence", {})).toBe(
-        JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
-      )
     }).pipe(env.provide)
   }),
 )

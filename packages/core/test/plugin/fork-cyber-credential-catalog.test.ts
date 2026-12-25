@@ -95,10 +95,12 @@ test("lists nothing when no approved engagement declares credentials", async () 
   )
 })
 
-test("the list action is read-only, risk R0, and open to every cyber reader role", () => {
-  expect(ForkCyberDecision.declaration("cyber_credentials")).toBe("R0")
-  for (const agent of ["cyber-recon", "cyber-enum", "cyber-report", "cyber-validate"])
-    expect(ForkCyberRoles.allowed(agent, "cyber_credentials")).toBe(true)
+test("retired cyber_credentials has no native declaration and no role grant", () => {
+  expect(ForkCyberDecision.declaration("cyber_credentials")).toBeUndefined()
+  for (const agent of ["cyber-recon", "cyber-enum", "cyber-report", "cyber-validate"]) {
+    expect(ForkCyberRoles.allowed(agent, "cyber_credentials")).toBe(false)
+    expect(ForkCyberRoles.permissions(agent).some((permission) => permission.action === "cyber_credentials")).toBe(false)
+  }
   expect(
     ForkCyberDecision.decide({
       mode: "assessment",
@@ -106,7 +108,7 @@ test("the list action is read-only, risk R0, and open to every cyber reader role
       tool: "cyber_credentials",
       input: { action: "list" },
     }).decision,
-  ).toBe("allow")
+  ).toBe("deny")
 })
 
 test("the redaction layer keeps labels, states, targets and dates of a listed declaration", () => {

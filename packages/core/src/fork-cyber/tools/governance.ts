@@ -6,7 +6,6 @@ import { normalizedName } from "../../tool/runtime.js"
 import { Wildcard } from "../../util/wildcard.js"
 import { ForkCyberAdvice } from "../advice.js"
 import { ForkCyberCoverageGate } from "../coverage-gate.js"
-import { ForkCyberCredentialLease } from "../credential-lease.js"
 import { ForkCyberDecision } from "../decision.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberEngagement } from "../engagement.js"
@@ -73,9 +72,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 ? "external"
                 : ["kali_run", "kali_environment", "cyber_services", "cyber_local_validation"].includes(tool.id)
                   ? environment.kali.status
-                  : tool.id === "cyber_browser"
-                    ? environment.browser.status
-                    : "available",
+                  : "available",
           }))
           const relevant = catalog.filter((tool) => tool.namespace === undefined || !unrelated.has(tool.namespace))
           const otherNamespaces = [...new Set(catalog.flatMap((tool) => (tool.namespace ? [tool.namespace] : [])))]
@@ -169,7 +166,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               environment: {
                 ...environmentRest,
                 kali: kaliEnvironment,
-                cyber_browser: cyberBrowser,
+                browser: cyberBrowser,
                 web_session: webSession,
                 browse: "external MCP: call browse.status inside execute for its live state",
               },
@@ -362,26 +359,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               error instanceof Tool.Error ? error : ForkCyberDiagnostics.toolError(error, "cyber_tool"),
             ),
           ),
-    }),
-
-    editor.add({
-      name: "cyber_credentials",
-      options: { codemode: false },
-      input: ForkCyberCredentialLease.Action,
-      description: `List the credentials this engagement declares: label, kind, read-only status, targets, actions, expiry and registration status. Values are never returned. A label is usable only for the action and target its declaration names, and each use is recorded. Example call: {"action":"list"}`,
-      execute: (_input, context) =>
-        Effect.gen(function* () {
-          const owner = yield* topLevel(context.sessionID)
-          const credentials = yield* ForkCyberCredentialLease.catalog({ store, owner, now: Date.now() })
-          return {
-            // The key is not `credentials`: the redaction layer replaces that key's value wholesale.
-            content: JSON.stringify({
-              declared: credentials,
-              restrictions:
-                "The operator registers values with script/fork-cyber-credential.ts. A lease is granted only for the declared action and target, when the declaration is approved and the value is registered and current.",
-            }),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_credentials"))),
     }),
 
     editor.add({

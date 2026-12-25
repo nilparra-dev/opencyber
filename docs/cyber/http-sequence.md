@@ -360,7 +360,7 @@ CREATE TABLE IF NOT EXISTS web_session (
 3. Attach the module at `store.ts` line 318 and expose it in the return object at line 330.
 4. Add the table to `store-archive.ts` export and purge, before `engagement`; a purge that leaves the jar behind lets a later read recover a session for a closed engagement.
 5. The provider maps a row to `Stored`, fails on `revoked_at` or `expires_at <= now`, and returns `undefined` only when no row exists.
-6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key. The applied implementation exposes this through `store-web-session.ts` (`keyFile`, `loadKey`, `status`) using the neutral `key-file.ts` helper, so `http_sequence` stays independent of `cyber_credentials` and existing sealed sessions remain readable.
+6. Reuse the existing key file at `path.join(global.state, "opencyber", "credential.key")` with `ForkCyberWebSession.aes`. Do not add a second key. The applied implementation exposes this through `store-web-session.ts` (`keyFile`, `loadKey`, `status`) using the neutral `key-file.ts` helper, so `http_sequence` stays independent of the retired `cyber_credentials` tool and existing sealed sessions remain readable.
 7. The operator registers a session label with its origin and expiry through an operator script, never the model. The model names the label only.
 
 The alternative, a `web_session` value in `engagement_credential`, also needs another CHECK rebuild (versions 11 and 12 show the pattern), an `origin` column and changes to the credential lease. A separate table keeps the credential lease's write-capable refusal and the web session's mutable jar separate.
@@ -391,7 +391,7 @@ Local result on Windows with Bun 1.4.4: 9 tests passed, 52 assertions. The isola
 
 - The jar is one origin by design. A workflow that spans two hosts needs two identities and two sequences; there is no cross-origin cookie transfer.
 - Login is not built in. The sequence posts the form the operator or model describes; the tool layer decides which labels are declared.
-- The sequence does not follow redirects, run JavaScript, solve MFA or handle OAuth browser flows. Use `cyber_browser` for rendered flows.
+- The sequence does not follow redirects, run JavaScript, solve MFA or handle OAuth browser flows. Rendered flows require an available external browser integration; no native browser tool is exposed.
 - Extraction is JSON, header, cookie or status only. There is no XPath, CSS selector, HTML parsing, regex or multipart parsing.
 - Values are strings in memory. Release zeroes nothing; the sealed row is the durable copy. Error text is redacted, but a target that transforms a value can still echo a form the redactor does not know.
 - The executor contract assumes a UTF-8 body. Binary responses are evidence, not extractable values.

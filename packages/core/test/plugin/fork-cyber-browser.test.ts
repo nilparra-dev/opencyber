@@ -288,7 +288,7 @@ browserTest(
           expect(Exit.isFailure(yield* env.run({ action: "snapshot", identity: "lab" }).pipe(Effect.exit))).toBe(true)
           expect(
             (yield* env.store.executions("owner")).some(
-              (item) => item.tool === "cyber_browser" && item.status === "error",
+              (item) => item.tool === "cyber_web_test" && item.status === "error",
             ),
           ).toBe(true)
         }),
