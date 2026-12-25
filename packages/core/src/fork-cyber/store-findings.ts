@@ -10,6 +10,7 @@ import { ForkCyberFindings } from "./findings.js"
 import { ForkCyberPagination } from "./pagination.js"
 import { ForkCyberRedaction } from "./redaction.js"
 import { ForkCyberRoles } from "./roles.js"
+import { ForkCyberSqlTables } from "./sql-tables.js"
 
 type ExecutionPage = {
   items: Array<{
@@ -726,19 +727,35 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
   // independent support review for its exact subject; this read-only projection makes that guarantee visible in
   // the report and lets the coverage gate fail if stored data ever contradicts it.
   const reviewCoverage = Effect.fn("ForkCyberStoreFindings.reviewCoverage")(function* (owner: string) {
-    const confirmed = yield* sql<{
-      id: string
-      revision: number
-      validation: string | null
-      evidence: string
-      validation_session: string | null
-    }>`SELECT f.id, f.revision, v.details AS validation,
+    const tables = yield* ForkCyberSqlTables.present(sql, ["cyber_task"])
+    const confirmed =
+      tables.cyber_task === true
+        ? yield* sql<{
+            id: string
+            revision: number
+            validation: string | null
+            evidence: string
+            validation_session: string | null
+          }>`SELECT f.id, f.revision, v.details AS validation,
       (SELECT COALESCE(json_group_array(artifact), '[]') FROM finding_evidence
         WHERE owner = f.owner AND finding = f.id) AS evidence,
       COALESCE(t.session, json_extract(v.details, '$.record.author.session')) AS validation_session
       FROM finding f
       LEFT JOIN finding_validation v ON v.owner = f.owner AND v.finding = f.id
       LEFT JOIN cyber_task t ON t.owner = f.owner AND t.key = json_extract(v.details, '$.task')
+      WHERE f.owner = ${owner} AND f.status = 'confirmed' ORDER BY f.id`
+        : yield* sql<{
+            id: string
+            revision: number
+            validation: string | null
+            evidence: string
+            validation_session: string | null
+          }>`SELECT f.id, f.revision, v.details AS validation,
+      (SELECT COALESCE(json_group_array(artifact), '[]') FROM finding_evidence
+        WHERE owner = f.owner AND finding = f.id) AS evidence,
+      json_extract(v.details, '$.record.author.session') AS validation_session
+      FROM finding f
+      LEFT JOIN finding_validation v ON v.owner = f.owner AND v.finding = f.id
       WHERE f.owner = ${owner} AND f.status = 'confirmed' ORDER BY f.id`
     const reviews = yield* sql<{
       finding: string
@@ -801,7 +818,28 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
     }
   })
   const report = Effect.fn(function* (owner: string, offset = 0) {
-    const tasks = yield* sql`SELECT status, count(*) AS count FROM cyber_task WHERE owner = ${owner} GROUP BY status`
+    const tables = yield* ForkCyberSqlTables.present(sql, [
+      "cyber_task",
+      "cyber_task_execution",
+      "cyber_task_evidence",
+      "cyber_task_retry",
+    ])
+    const hasTaskTables = tables.cyber_task && tables.cyber_task_execution && tables.cyber_task_evidence
+    const taskCount =
+      tables.cyber_task === true
+        ? Number(
+            (
+              yield* sql<{ count: number }>`SELECT COUNT(*) AS count FROM cyber_task WHERE owner = ${owner}`
+            )[0]?.count ?? 0,
+          )
+        : 0
+    // Historical coverage exists only when this engagement recorded task rows. An empty or missing coverage
+    // history is reported as not evaluated, never as complete coverage.
+    const coverageEvaluated = hasTaskTables && taskCount > 0
+    const tasks =
+      tables.cyber_task === true
+        ? yield* sql`SELECT status, count(*) AS count FROM cyber_task WHERE owner = ${owner} GROUP BY status`
+        : []
     const operations = yield* sql`SELECT tool, status, json_extract(provenance, '$.termination') AS termination,
       COALESCE(json_extract(provenance, '$.operation_class'), 'unknown') AS operation_class, count(*) AS count
       FROM execution WHERE owner = ${owner} GROUP BY tool, status, termination, operation_class`
@@ -810,19 +848,34 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       FROM finding f LEFT JOIN finding_metadata m ON m.owner = f.owner AND m.finding = f.id
       WHERE f.owner = ${owner} GROUP BY COALESCE(m.severity, 'unclassified') ORDER BY severity`
     const retries =
-      yield* sql`SELECT r.predecessor, p.status AS predecessor_status, r.successor, s.status AS successor_status, r.reason
+      tables.cyber_task === true && tables.cyber_task_retry === true
+        ? yield* sql`SELECT r.predecessor, p.status AS predecessor_status, r.successor, s.status AS successor_status, r.reason
       FROM cyber_task_retry r JOIN cyber_task p ON p.owner = r.owner AND p.key = r.predecessor
       JOIN cyber_task s ON s.owner = r.owner AND s.key = r.successor WHERE r.owner = ${owner}`
-    const outputs = yield* sql<{
-      id: string
-      execution: string
-      tool: string
-      bytes: number
-      sha256: string
-      task: string | null
-    }>`SELECT a.id, a.execution, e.tool, a.bytes, a.sha256, t.task
+        : []
+    const outputs =
+      tables.cyber_task_execution === true
+        ? yield* sql<{
+            id: string
+            execution: string
+            tool: string
+            bytes: number
+            sha256: string
+            task: string | null
+          }>`SELECT a.id, a.execution, e.tool, a.bytes, a.sha256, t.task
       FROM artifact a JOIN execution e ON e.owner = a.owner AND e.id = a.execution
       LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
+      WHERE a.owner = ${owner} AND a.kind = 'output' AND e.status = 'completed'
+      ORDER BY e.started_at, a.id LIMIT 26 OFFSET ${offset}`
+        : yield* sql<{
+            id: string
+            execution: string
+            tool: string
+            bytes: number
+            sha256: string
+            task: string | null
+          }>`SELECT a.id, a.execution, e.tool, a.bytes, a.sha256, NULL AS task
+      FROM artifact a JOIN execution e ON e.owner = a.owner AND e.id = a.execution
       WHERE a.owner = ${owner} AND a.kind = 'output' AND e.status = 'completed'
       ORDER BY e.started_at, a.id LIMIT 26 OFFSET ${offset}`
     const observations = yield* Effect.forEach(outputs.slice(0, 25), (row) =>
@@ -904,37 +957,84 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       findings_by_severity: findingsBySeverity,
       reviews: yield* reviewCoverage(owner),
       recovered_work: retries,
-      validation_coverage: yield* Effect.gen(function* () {
-        const tasks = yield* sql<{
-          key: string
-          status: string
-          outcome: string | null
-        }>`SELECT key, status, outcome FROM cyber_task WHERE owner = ${owner} AND phase = 'cyber-validate'`
-        const usable = yield* Effect.forEach(tasks, (task) =>
-          dependencies.coordination.validationEvidence(owner, task.key),
-        )
-        return {
-          total_tasks: tasks.length,
-          completed_tasks: tasks.filter((task) => task.status === "completed").length,
-          supported_tasks: tasks.filter((task) => task.status === "completed" && task.outcome === "supported").length,
-          tasks_with_confirmation_evidence: usable.filter((evidence) => evidence.length > 0).length,
-          supported_without_confirmation_evidence: tasks.filter(
-            (task, index) => task.status === "completed" && task.outcome === "supported" && usable[index]!.length === 0,
-          ).length,
-          confirmation_evidence_count: usable.reduce((count, evidence) => count + evidence.length, 0),
-          conclusion:
-            "Evidence eligibility establishes provenance only; protected access, impact and severity require technical review.",
-        }
-      }),
+      validation_coverage: hasTaskTables
+        ? yield* Effect.gen(function* () {
+            const validationTasks = yield* sql<{
+              key: string
+              status: string
+              outcome: string | null
+            }>`SELECT key, status, outcome FROM cyber_task WHERE owner = ${owner} AND phase = 'cyber-validate'`
+            const usable = yield* Effect.forEach(validationTasks, (task) =>
+              dependencies.coordination.validationEvidence(owner, task.key),
+            )
+            return {
+              status: coverageEvaluated ? "evaluated" : "not_evaluated",
+              evaluated: coverageEvaluated,
+              ...(coverageEvaluated
+                ? {}
+                : {
+                    reason:
+                      "Coverage not evaluated: no historical validation task coverage is recorded for this engagement. Absence of tasks is not complete coverage.",
+                  }),
+              total_tasks: validationTasks.length,
+              completed_tasks: validationTasks.filter((task) => task.status === "completed").length,
+              supported_tasks: validationTasks.filter(
+                (task) => task.status === "completed" && task.outcome === "supported",
+              ).length,
+              tasks_with_confirmation_evidence: usable.filter((evidence) => evidence.length > 0).length,
+              supported_without_confirmation_evidence: validationTasks.filter(
+                (task, index) =>
+                  task.status === "completed" && task.outcome === "supported" && usable[index]!.length === 0,
+              ).length,
+              confirmation_evidence_count: usable.reduce((count, evidence) => count + evidence.length, 0),
+              conclusion:
+                "Evidence eligibility establishes provenance only; protected access, impact and severity require technical review.",
+            }
+          })
+        : {
+            status: "not_evaluated" as const,
+            evaluated: false,
+            reason: "Coverage not evaluated: historical validation coverage tables are not present for this engagement.",
+            total_tasks: 0,
+            completed_tasks: 0,
+            supported_tasks: 0,
+            tasks_with_confirmation_evidence: 0,
+            supported_without_confirmation_evidence: 0,
+            confirmation_evidence_count: 0,
+            conclusion:
+              "Evidence eligibility establishes provenance only; protected access, impact and severity require technical review.",
+          },
       observations: { ...ForkCyberPagination.page(outputs, offset), items: observations },
-      coverage: yield* dependencies.coordination.coveragePage(owner, offset),
-      // Completed executions whose work never entered a task still count as tested work;
-      // coverage stays the plan, and this keeps unplanned probing visible instead of lost.
+      coverage: coverageEvaluated
+        ? {
+            ...(yield* dependencies.coordination.coveragePage(owner, offset)),
+            status: "evaluated" as const,
+            evaluated: true,
+          }
+        : {
+            status: "not_evaluated" as const,
+            evaluated: false,
+            reason:
+              taskCount > 0
+                ? "Coverage not evaluated: historical task coverage tables are incomplete for this engagement."
+                : "Coverage not evaluated: no historical task coverage is recorded for this engagement. Absence of tasks is not complete coverage.",
+            items: [] as const,
+            limit: 25,
+            has_more: false,
+            next_offset: null,
+          },
+      // Completed executions whose work never entered a task still count as tested work; when task tables are
+      // absent, every completed execution is unattached. Coverage stays the optional plan, not a completeness claim.
       unattached_executions: yield* Effect.gen(function* () {
-        const rows = yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
+        const rows =
+          tables.cyber_task_execution === true
+            ? yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
           FROM execution e
           LEFT JOIN cyber_task_execution t ON t.owner = e.owner AND t.execution = e.id
           WHERE e.owner = ${owner} AND t.execution IS NULL AND e.status = 'completed'
+          GROUP BY e.tool ORDER BY e.tool`
+            : yield* sql<{ tool: string; count: number }>`SELECT e.tool AS tool, COUNT(*) AS count
+          FROM execution e WHERE e.owner = ${owner} AND e.status = 'completed'
           GROUP BY e.tool ORDER BY e.tool`
         return {
           total: rows.reduce((total, row) => total + Number(row.count), 0),
@@ -945,6 +1045,11 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       finding_records: yield* findingsPage(owner, offset),
       limitations: [
         "Counts derive from recorded executions and tasks, not security-test counts or complete application coverage.",
+        ...(coverageEvaluated
+          ? []
+          : [
+              "Coverage not evaluated: no historical task coverage was available. An empty plan is not evidence that testing is complete.",
+            ]),
         "Executions without a task link appear in unattached_executions and never in planned coverage; together they describe the recorded work.",
         "Unknown operation classes remain unknown. Preparation and source reads are not network validation.",
         "Observations preserve recorded tested endpoints and controls; untested ports, families and origin servers remain unknown. Outputs above 64 KiB require evidence detail.",

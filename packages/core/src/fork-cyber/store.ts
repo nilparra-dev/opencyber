@@ -20,6 +20,7 @@ import { ForkCyberStoreObligations } from "./store-obligations.js"
 import { ForkCyberStoreArchive } from "./store-archive.js"
 import { ForkCyberInteract } from "./interact.js"
 import { ForkCyberStoreWebSession } from "./store-web-session.js"
+import { ForkCyberSqlTables } from "./sql-tables.js"
 
 // Fork-owned database: no upstream migrations or session-table ownership.
 // Several Locations can open the same fresh database in one process. Serialize the startup migration so each
@@ -244,23 +245,47 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       detail?: boolean
     } = {},
   ) {
-    const rows = yield* sql<{
-      id: string
-      session: string
-      tool: string
-      agent: string
-      status: string
-      started_at: number
-      finished_at: number | null
-      operation_class: string
-      provenance: string
-      completion_evidence: string
-      termination: string | null
-    }>`SELECT e.*, COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') AS operation_class,
+    const tables = yield* ForkCyberSqlTables.present(sql, ["cyber_task_execution"])
+    const rows =
+      tables.cyber_task_execution === true
+        ? yield* sql<{
+            id: string
+            session: string
+            tool: string
+            agent: string
+            status: string
+            started_at: number
+            finished_at: number | null
+            operation_class: string
+            provenance: string
+            completion_evidence: string
+            termination: string | null
+          }>`SELECT e.*, COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') AS operation_class,
       (SELECT json_group_array(a.id) FROM artifact a WHERE a.owner = e.owner AND a.execution = e.id AND a.kind = 'output' AND e.status = 'completed') AS completion_evidence,
       json_extract(e.provenance, '$.termination') AS termination
       FROM execution e WHERE e.owner = ${owner}
       AND (${input.task ?? null} IS NULL OR EXISTS (SELECT 1 FROM cyber_task_execution t WHERE t.owner = e.owner AND t.execution = e.id AND t.task = ${input.task ?? null}))
+      AND (${input.tool ?? null} IS NULL OR e.tool = ${input.tool ?? null})
+      AND (${input.status ?? null} IS NULL OR e.status = ${input.status ?? null})
+      AND (${input.operation_class ?? null} IS NULL OR COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') = ${input.operation_class ?? null})
+      ORDER BY e.started_at, e.id LIMIT 26 OFFSET ${input.offset ?? 0}`
+        : yield* sql<{
+            id: string
+            session: string
+            tool: string
+            agent: string
+            status: string
+            started_at: number
+            finished_at: number | null
+            operation_class: string
+            provenance: string
+            completion_evidence: string
+            termination: string | null
+          }>`SELECT e.*, COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') AS operation_class,
+      (SELECT json_group_array(a.id) FROM artifact a WHERE a.owner = e.owner AND a.execution = e.id AND a.kind = 'output' AND e.status = 'completed') AS completion_evidence,
+      json_extract(e.provenance, '$.termination') AS termination
+      FROM execution e WHERE e.owner = ${owner}
+      AND (${input.task ?? null} IS NULL)
       AND (${input.tool ?? null} IS NULL OR e.tool = ${input.tool ?? null})
       AND (${input.status ?? null} IS NULL OR e.status = ${input.status ?? null})
       AND (${input.operation_class ?? null} IS NULL OR COALESCE(json_extract(e.provenance, '$.operation_class'), 'unknown') = ${input.operation_class ?? null})

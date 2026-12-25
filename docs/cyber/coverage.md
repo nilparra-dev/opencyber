@@ -25,10 +25,13 @@ A `control_failure` unknown is an execution disposition, not a cell bucket. It a
 
 | Field | Content |
 | --- | --- |
-| `obligation_coverage` | `format: opencyber-obligations-report-v1`, `compiled`, `total_obligations`, `coverage.totals`, `coverage.by_class`, `coverage.cells`, `unknowns` (25 per page with `offset`, `limit`, `has_more` and `next_offset`), `rule_packs` and `limitations`. |
+| `obligation_coverage` | `format: opencyber-obligations-report-v1`, `status` (`evaluated` or `not_evaluated`), `evaluated`, optional `reason`, `compiled`, `total_obligations`, `coverage.totals`, `coverage.by_class`, `coverage.cells`, `unknowns` (25 per page with `offset`, `limit`, `has_more` and `next_offset`), `rule_packs` and `limitations`. |
 | `coverage_gate` | `passed` and `gates`; each gate has `id`, `status`, `reason` and `metrics`. |
+| `coverage_status`, `coverage_evaluated` | Explicit top-level state of the historical task coverage page. They never claim complete coverage when the task tables or rows are absent. |
 
 The name `obligation_coverage` avoids overwriting the existing `coverage` field, which pages `cyber_task` coverage. The two projections answer different questions and both remain. The `cyber_report.offset` argument pages the unknown register together with the existing paginated sections; follow `unknowns.next_offset` until it is null.
+
+Historical coverage is optional input, not a completeness assertion. `coverage`, `validation_coverage` and `obligation_coverage` each carry `status: "evaluated" | "not_evaluated"`, `evaluated` and, when absent, a `reason`. An engagement with no recorded task rows, no compiled obligations or missing optional coverage tables is reported as `not_evaluated`; a database with those tables and historical rows is read as recorded. Markdown output and writes state `Coverage not evaluated`, and the JSON `reason` and `limitations` carry the same label. An empty task or obligation list is never presented as complete coverage.
 
 `compiled` is explicit so an empty report can be distinguished from a report that has no cells. `total_obligations` is a separate count of current obligation rows; it anchors the cell projection to storage instead of letting the cells be the only source of truth.
 
@@ -65,7 +68,7 @@ The script decodes with the strict schema (`onExcessProperty: "error"`), prints 
 
 ## Limits
 
-- Counts derive from compiled obligations and their `cyber_task` records. They are not the whole attack surface and not a count of security tests.
+- Counts derive from compiled obligations and their `cyber_task` records when historical coverage exists. An absent, uncompiled or empty register is reported as `not_evaluated`, not as complete coverage. Counts are not the whole attack surface and not a count of security tests.
 - No live corpus was run. A pass fixture proves the arithmetic and failure modes; it is not recall, precision or a capability claim.
 - The gate checks the report against `total_obligations` and its own aggregates. It cannot prove that the database is complete, and code with write access could consistently rewrite the report and its anchor. The store is the source of truth; the gate catches omission and inconsistency in the projection.
 - A refuted cell means "not reproduced", not "secure". An unknown is not a finding.

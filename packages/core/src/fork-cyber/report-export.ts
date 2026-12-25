@@ -16,6 +16,22 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : ""
 }
 
+type CoverageState = "evaluated" | "not_evaluated"
+
+function coverageState(value: Row, fallback: CoverageState): CoverageState {
+  const status = text(value.status)
+  if (status === "not_evaluated" || value.evaluated === false) return "not_evaluated"
+  if (status === "evaluated" || value.evaluated === true) return "evaluated"
+  return fallback
+}
+
+function notEvaluatedLine(value: Row, fallbackReason: string) {
+  const reason = (text(value.reason) || fallbackReason).replace(/^Coverage not evaluated[:.]\s*/i, "")
+  return reason.includes("not complete coverage")
+    ? `**Coverage not evaluated.** ${reason}`
+    : `**Coverage not evaluated.** ${reason} Absence of tasks is not complete coverage.`
+}
+
 function table(header: string[], body: string[][]) {
   if (body.length === 0) return "_None recorded._"
   return [
@@ -56,9 +72,15 @@ export function markdown(report: Row) {
     String(number(row.completed_executions)),
     String(number(row.evidence_count)),
   ])
+  const declaredCoverageStatus = text(report.coverage_status)
+  const coverageStatus: CoverageState =
+    declaredCoverageStatus === "evaluated" || declaredCoverageStatus === "not_evaluated"
+      ? declaredCoverageStatus
+      : coverageState(coverage, tasks.length > 0 || coverageItems.length > 0 ? "evaluated" : "not_evaluated")
   const validation = report.validation_coverage && typeof report.validation_coverage === "object"
     ? (report.validation_coverage as Row)
     : {}
+  const validationStatus = coverageState(validation, coverageStatus)
   const obligation = report.obligation_coverage && typeof report.obligation_coverage === "object"
     ? (report.obligation_coverage as Row)
     : {}
@@ -79,6 +101,10 @@ export function markdown(report: Row) {
     String(number(row.not_started)),
     String(number(row.applicable) - number(row.tested)),
   ])
+  const obligationStatus = coverageState(
+    obligation,
+    obligation.compiled === true || surfaceCells.length > 0 ? "evaluated" : "not_evaluated",
+  )
   const unknownRows = obligation.unknowns && typeof obligation.unknowns === "object"
     ? rows((obligation.unknowns as Row).items)
     : []
@@ -98,6 +124,9 @@ export function markdown(report: Row) {
     "",
     "This projection derives from recorded executions, tasks and evidence. It is not a claim of complete coverage.",
     "",
+    ...(coverageStatus === "not_evaluated"
+      ? [notEvaluatedLine(coverage, "No historical task coverage is recorded for this engagement."), ""]
+      : []),
     "## Findings by status",
     "",
     table(["Status", "Count"], findings),
@@ -122,44 +151,64 @@ export function markdown(report: Row) {
       : []),
     "## Tasks by status",
     "",
-    table(["Status", "Count"], tasks),
-    "",
+    ...(coverageStatus === "not_evaluated"
+      ? ["Coverage not evaluated.", ""]
+      : [table(["Status", "Count"], tasks), ""]),
     "## Validation coverage",
     "",
-    `- Total validation tasks: ${number(validation.total_tasks)}`,
-    `- Completed: ${number(validation.completed_tasks)}`,
-    `- Supported: ${number(validation.supported_tasks)}`,
-    `- Tasks with confirmation evidence: ${number(validation.tasks_with_confirmation_evidence)}`,
-    `- Confirmation evidence records: ${number(validation.confirmation_evidence_count)}`,
-    "",
+    ...(validationStatus === "not_evaluated"
+      ? [
+          notEvaluatedLine(validation, "No historical validation task coverage is recorded for this engagement."),
+          "",
+        ]
+      : [
+          `- Total validation tasks: ${number(validation.total_tasks)}`,
+          `- Completed: ${number(validation.completed_tasks)}`,
+          `- Supported: ${number(validation.supported_tasks)}`,
+          `- Tasks with confirmation evidence: ${number(validation.tasks_with_confirmation_evidence)}`,
+          `- Confirmation evidence records: ${number(validation.confirmation_evidence_count)}`,
+          "",
+        ]),
     "## Planned coverage",
     "",
-    table(["Asset", "Phase", "Status", "Outcome", "Executions", "Evidence"], coverageItems),
-    "",
+    ...(coverageStatus === "not_evaluated"
+      ? ["Coverage not evaluated.", ""]
+      : [table(["Asset", "Phase", "Status", "Outcome", "Executions", "Evidence"], coverageItems), ""]),
     "## Obligation coverage",
     "",
-    table(
-      [
-        "Asset",
-        "Class",
-        "Applicable",
-        "Tested",
-        "Supported",
-        "Refuted",
-        "Observed",
-        "Inconclusive",
-        "Unknown",
-        "Blocked",
-        "Not started",
-        "Gap",
-      ],
-      surfaceCells,
-    ),
-    "",
-    "## Unknown coverage",
-    "",
-    table(["Asset", "Class", "Reason", "Blocker", "Next action"], unknowns),
-    "",
+    ...(obligationStatus === "not_evaluated"
+      ? [
+          notEvaluatedLine(obligation, "No compiled obligations are recorded for this engagement."),
+          "",
+          "## Unknown coverage",
+          "",
+          "Coverage not evaluated.",
+          "",
+        ]
+      : [
+          table(
+            [
+              "Asset",
+              "Class",
+              "Applicable",
+              "Tested",
+              "Supported",
+              "Refuted",
+              "Observed",
+              "Inconclusive",
+              "Unknown",
+              "Blocked",
+              "Not started",
+              "Gap",
+            ],
+            surfaceCells,
+          ),
+          "",
+          "## Unknown coverage",
+          "",
+          table(["Asset", "Class", "Reason", "Blocker", "Next action"], unknowns),
+          "",
+        ]),
     "## Limitations",
     "",
     ...(limitations.length ? limitations.map((item) => `- ${item}`) : ["_None recorded._"]),
