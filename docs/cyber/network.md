@@ -124,13 +124,7 @@ Archive schema 4 adds `network_budget`; schema 1/2/3 archives migrate in place w
 
 Run the Core suites with `OPENCYBER_TEST_KALI_IMAGE` set to the rebuilt image ID and `OPENCYBER_TEST_RUNTIME=podman` for the Podman lane. The fork Kali workflow runs both suites on Linux with Docker, including the engagement and callback laboratory. `.github/workflows/fork-runtime-podman.yml` runs them on rootless Podman, attempts the nftables guard spike, and skips the scoped cases explicitly when the spike fails; the scoped refusal gate is still tested. A local Windows/Docker result does not substitute for either CI run. The real Podman scoped result has not been executed on the development machine.
 
-The opt-in live smoke uses a compiled CLI installed into a temporary profile, a real Fireworks model and a synthetic loopback fixture. From `packages/cli`:
-
-```sh
-bun script/fork-cyber-live.ts <compiled-binary> <existing-credential-database>
-```
-
-It reads only the existing Fireworks API credential, passes it in the CLI process environment and writes no credential into the temporary profile. It uses `accounts/fireworks/models/deepseek-v4p1-flash`, at most eight steps per agent and a four-minute process deadline. Success requires one completed recon task, one HTTP request and one linked evidence artifact. The profile retains transcripts, the database and `result.json` for inspection. This is an opt-in paid model call, not a CI test or model-quality benchmark. The GUI, automatic updater and installer download paths are not exercised.
+The former live coordination smoke script is retired with the task tooling.
 
 Local validation on Windows with Bun 1.4.2 passed 102 tests across ten Core files, including real Docker and Chromium fixtures. Root `bun run check` passed lint and all 35 typecheck tasks. The compiled Windows CLI completed the live Fireworks smoke twice, including a copy installed outside the checkout in a separate temporary profile. Both runs recorded exactly one completed recon task, one HTTP request and one linked evidence artifact. The binary build omitted the web UI. Linux CI for this change has not been run locally.
 

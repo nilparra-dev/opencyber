@@ -492,7 +492,7 @@ test("schema 4 confirmation migrates to a candidate without losing evidence", as
   )
 })
 
-test("internal validation binds authorship, revision, result and execution references without cyber_tasks", async () => {
+test("internal validation binds authorship, revision, result and execution references", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {

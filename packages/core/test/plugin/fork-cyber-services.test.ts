@@ -39,7 +39,7 @@ test("scan boundary rejects malformed targets, port ranges and excessive work", 
     expect(Schema.is(ForkCyberServices.Action)({ action: "scan", ...input })).toBe(false)
 })
 
-test("preflight scope, family, budget, role and claim failures never contact Docker or mutate execution evidence", async () => {
+test("preflight scope, family, budget and role failures never contact Docker or mutate execution evidence", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -59,7 +59,6 @@ test("preflight scope, family, budget, role and claim failures never contact Doc
         )
         expect(String(yield* scan({ ...assessment, agent: "cyber-report" }))).toContain("cannot execute")
         expect(String(yield* scan({ ...assessment, agent: "cyber-code-review" }))).toContain("cannot execute")
-        expect(String(yield* scan({ ...assessment, agent: "cyber-enum" }))).toContain("Claim a cyber_tasks task")
         expect(
           String(
             yield* scan({

@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenCyber registers 41 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
+OpenCyber registers 38 native tools from `packages/core/src/fork-cyber/tools/` through the `packages/core/src/plugin/fork-cyber.ts` entrypoint. This page lists each one with its risk class and the guide that explains it. The risk classes come from `packages/core/src/fork-cyber/decision.ts`, and the tool descriptions in those modules are the source of truth for inputs and outputs.
 
 The native tool contract is explicit and versioned in `packages/core/test/plugin/fork-cyber-native-contract.test.ts`. It compares the real registry with its tool list and guards mode policy, roles, permissions, per-action risk decisions, direct Code Mode routes, input repair, tool hooks and the tools kept after compaction. Names in `ForkCyberNativeTools` are reserved: a plugin tool registration that would shadow one is skipped with a `Tool name collision` diagnostic and the native definition stays registered. The same suite verifies that an audit can be resumed, a candidate reviewed and the report exported with every other native catalog entry removed, while confirmation and coverage-integrity gates still hold.
 
@@ -19,8 +19,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | -------------------- | ---- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `engagement`         | R0   | Reads the effective engagement. A top-level session can record a manifest or patch scope.               | [plan](plan.md#phase-1-usage-and-migration) |
 | `notes`              | R0   | Reads or appends durable engagement notes. The model context only gets a short recent summary.          | [storage](storage.md)                       |
-| `cyber_tasks`        | R0   | Shared tasks and hypotheses with exclusive claims. Interrupted work is never replayed automatically.    | [coordination](coordination.md)             |
-| `cyber_coverage`     | R0   | Planned coverage with task state and execution counts. It lists recorded tasks, not the whole target.   | [coordination](coordination.md)             |
 | `cyber_capabilities` | R0   | Diagnoses operator configuration and what each role can call, without touching targets. Includes the shared workspace permission summary, allowed destinations, approval actions and denial sources, plus `environment.web_session`: only protected web-session storage availability (`available` or `blocked`) and its block reason, never identities or credential values. | [harness](harness.md#operator-workflow)     |
 | `cyber_credentials`  | R0   | Lists declared credential labels and their limits. Values are never returned.                           | [credentials](credentials.md)               |
 | `evidence`           | R0   | Reads captured executions, artifact metadata and redacted previews.                                     | [storage](storage.md)                       |
@@ -35,7 +33,6 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 | `cyber_obligations` | R0 | Compiles reviewed obligations from the graph and reports coverage by asset and class with explicit unknowns. | [Obligations](obligations.md) |
 | `cyber_authz`      | R1 | Bodyless identity × operation × object matrix with a healthy control and a deterministic BOLA/BFLA oracle. | [Authorization](authz.md) |
 | `cyber_fuzz`       | `profile`, `sequence` R1. `import` R0. | Operator-owned Schemathesis and Nuclei profiles, offline ZAP/Burp/RESTler imports and the two-step confirmation. | [Fuzz](fuzz.md) |
-| `cyber_critic`     | R0 | Records an independent support, refute or inconclusive review for a finding's exact revision, validation and evidence. | [Advice](advice.md) |
 | `cyber_variants`   | R0 | Links current obligations with the same reviewed rule and class on other assets after a finding. No target traffic. | [Advice](advice.md) |
 | `cyber_chain`      | R0 | Records finding conditions and ordered chains. A link needs matching predicates and evidence already on an endpoint finding. | [Advice](advice.md) |
 

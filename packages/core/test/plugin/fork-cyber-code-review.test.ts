@@ -351,44 +351,17 @@ test("malformed and unsupported reports are rejected without creating successful
   )
 })
 
-test("review workers require their own claim, while reporting cannot capture new source", async () => {
+test("review workers can capture source without a claim, while reporting cannot capture new source", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const env = yield* laboratory
         const worker = { ...env.assessment, agent: "cyber-code-review" }
-        expect(
-          String(
-            yield* ForkCyberCodeReview.run(env.store, worker, { action: "snapshot", files: ["vulnerable.ts"] }).pipe(
-              Effect.flip,
-            ),
-          ),
-        ).toContain("Claim a cyber_tasks task")
-        yield* env.store.coordination.run(actor, {
-          action: "create",
-          key: "sql-review",
-          asset: "vulnerable.ts",
-          procedure: "Trace SQL input",
-          phase: "cyber-code-review",
-          hypothesis: "Untrusted input changes SQL semantics",
-        })
-        yield* env.store.coordination.run(worker, { action: "claim", key: "sql-review", revision: 1 })
         const result = yield* ForkCyberCodeReview.run(env.store, worker, {
           action: "snapshot",
           files: ["vulnerable.ts"],
         })
         if (!("output" in result)) throw new Error("Expected review output")
-        yield* env.store.coordination.run(worker, {
-          action: "complete",
-          key: "sql-review",
-          revision: 2,
-          outcome: "observed",
-          rationale: "Source preserved, validation pending",
-          evidence: [result.output],
-        })
-        expect(yield* env.store.coordination.coverage(actor.owner)).toMatchObject([
-          { status: "completed", completed_executions: 1, evidence_count: 1 },
-        ])
         expect(
           String(
             yield* ForkCyberCodeReview.run(

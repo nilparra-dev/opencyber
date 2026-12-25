@@ -101,7 +101,6 @@ export const Plugin = define({
         )
         const ownerID = yield* runtime.topLevel(event.sessionID)
         yield* runtime.loadNotes(ownerID)
-        const tasks = yield* store.coordination.active({ owner: ownerID, session: event.sessionID, agent: event.agent })
         event.system.push(
           SystemPart.make(ForkCyberToolRuntime.OPERATOR),
           ...(cyberMode === "development"
@@ -121,13 +120,6 @@ export const Plugin = define({
                 : "# Engagement\nNo scope is recorded. Record the operator's explicit targets, exclusions and rules using engagement.manifest before target execution. Local code review does not require a network target.",
           ),
           ...(adapter ? [SystemPart.make(adapter)] : []),
-          ...(tasks.length
-            ? [
-                SystemPart.make(
-                  `Active task: ${tasks[0]?.key}. Read cyber_tasks.get for its durable procedure and hypothesis; use cyber_coverage for remaining work.`,
-                ),
-              ]
-            : []),
         )
         // Capability follows the registered agent: a claimed phase is bookkeeping, and phase
         // lanes bind delegated workers only.

@@ -142,9 +142,6 @@ it.live("coverage requires this task's completed evidence and preserves failed a
   Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
     const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
-    expect(
-      Exit.isFailure(yield* store.start({ ...actor, id: "unclaimed", tool: "read", input: {} }).pipe(Effect.exit)),
-    ).toBe(true)
     expect(yield* store.executions("owner")).toEqual([])
     yield* store.coordination.run(actor, task)
     yield* store.coordination.run(actor, { action: "claim", key: "shared", revision: 1 })
@@ -197,11 +194,6 @@ it.live("coverage requires this task's completed evidence and preserves failed a
     expect(
       Exit.isFailure(
         yield* store.coordination.run(actor, { action: "claim", key: "shared", revision: 3 }).pipe(Effect.exit),
-      ),
-    ).toBe(true)
-    expect(
-      Exit.isFailure(
-        yield* store.start({ ...actor, id: "after-completion", tool: "read", input: {} }).pipe(Effect.exit),
       ),
     ).toBe(true)
     expect(yield* store.executions("owner")).toHaveLength(3)

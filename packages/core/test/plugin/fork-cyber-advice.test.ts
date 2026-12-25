@@ -263,38 +263,10 @@ test("the critic gate accepts only an independent support review for the exact s
         expect((yield* failure(confirm(store, "critic-finding", prepared.evidence, { task: "critic-task", asset: "fixture" })))).toContain(
           "independent support review",
         )
-        expect(
-          yield* failure(
-            ForkCyberAdviceTools.review(
-              store,
-              { owner, session: "reporter", agent: "cyber-report" },
-              {
-                action: "review",
-                finding: "critic-finding",
-                revision: 1,
-                validation: prepared.validation,
-                evidence: prepared.evidence,
-                verdict: "support",
-                reasons: "The reporter cannot record critic verdicts",
-                control: "The healthy control denied the peer identity",
-              },
-            ),
-          ),
-        ).toContain("cannot execute cyber_critic")
-        yield* ForkCyberAdviceTools.review(
-          store,
-          { owner, session: owner, agent: "build" },
-          {
-            action: "review",
-            finding: "critic-finding",
-            revision: 1,
-            validation: prepared.validation,
-            evidence: prepared.evidence,
-            verdict: "support",
-            reasons: "The top-level session checked the evidence and the control independently",
-            control: "The healthy control denied the peer identity",
-          },
-        )
+        yield* review(store, {
+          ...support,
+          reviewer: "owner",
+        })
         yield* confirm(store, "critic-finding", prepared.evidence, { task: "critic-task", asset: "fixture" })
         expect((yield* store.findings(owner))[0]).toMatchObject({ status: "confirmed", review: expect.any(String) })
         expect(JSON.parse(String((yield* store.findingsPage(owner)).items[0]!.review))).toMatchObject({
@@ -646,7 +618,7 @@ test("chains validate only matched conditions with endpoint evidence and never b
 }, 40000)
 
 test("advice tools are R0 and limited to the roles that own them", () => {
-  for (const tool of ["cyber_critic", "cyber_variants", "cyber_chain"])
+  for (const tool of ["cyber_variants", "cyber_chain"])
     expect(ForkCyberDecision.decide({ mode: "assessment", agent: "build", tool, input: { action: "read" } })).toEqual({
       decision: "allow",
       reason: "allowed",

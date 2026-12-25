@@ -58,7 +58,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Operator    | Authority and configuration that live outside the model: profile, scope, approvals   |
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
-| Domains     | 41 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
+| Domains     | 38 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
 | Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
@@ -144,7 +144,7 @@ The approval lasts ten minutes and there is no "always". It does not prove that 
 | `cyber-exploit-net` | R2      | Kali, services, surface, directory, variants, chains               | Only with validation and an independent critic review | No web tools                                                           |
 | `cyber-postex`      | none    | None                                                               | No                            | No tools until a lab VM tier with per-action approval exists           |
 | `cyber-validate`    | R2      | Validation, local validation, directory, variants, chains          | After an independent critic review | Reproduces from scratch and does not improve the finding          |
-| `cyber-critic`      | R0      | Read evidence and report; record `cyber_critic` verdicts           | No                            | Must be a different session from validation; never sends traffic        |
+| `cyber-critic`      | R0      | Read evidence and report; record `findings` review verdicts          | No                            | Must be a different session from validation; never sends traffic        |
 | `cyber-code-review` | R0      | Source review, SARIF, artifacts, binary, directory                 | No                            | Never runs project code                                                |
 | `cyber-report`      | R0      | Read-only: tasks, coverage, findings, report                       | No                            | Never changes scope, notes, findings or the environment                |
 

@@ -9,7 +9,6 @@ const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unkno
 // lenient read branch would swallow partial payloads, while this only fires when the payload
 // carries read-shaped keys (or none), so every other mistake keeps the schema's own error.
 const READ_DEFAULTS: Record<string, { action: string; keep: string[] }> = {
-  cyber_tasks: { action: "list", keep: ["offset"] },
   kali_environment: { action: "status", keep: [] },
 }
 

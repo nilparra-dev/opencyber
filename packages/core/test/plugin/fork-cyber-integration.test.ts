@@ -816,7 +816,7 @@ it.live("findings.review records independent reviews through findings with a sep
   }),
 )
 
-it.live("findings.validate records a validation record on a candidate without cyber_tasks and confirms from it", () =>
+it.live("findings.validate records a validation record on a candidate and confirms from it", () =>
   Effect.gen(function* () {
     const env = yield* project
     const global = yield* Global.Service
@@ -1000,97 +1000,6 @@ it.live("interrupted native subagent calls close evidence without attributing fa
           "does not establish provider failure",
         )
       }
-    }).pipe(env.provide)
-  }),
-)
-
-it.live("a primary claim keeps its build catalog and execution while retaining provenance", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    yield* Effect.gen(function* () {
-      yield* call(env.root.id, "cyber_tasks", {
-        action: "create",
-        key: "primary-recon",
-        asset: "fixture",
-        procedure: "Observe local fixture",
-        phase: "cyber-recon",
-      })
-      yield* call(env.root.id, "cyber_tasks", { action: "claim", key: "primary-recon", revision: 1 })
-      const capabilities = yield* call(env.root.id, "cyber_capabilities", {})
-      const decoded = Schema.decodeUnknownSync(
-        Schema.fromJsonString(
-          Schema.Struct({
-            roles: Schema.Array(
-              Schema.Struct({
-                role: Schema.String,
-                effective_phase: Schema.String,
-                prohibited: Schema.Array(Schema.String),
-              }),
-            ),
-          }),
-        ),
-      )(capabilities)
-      const build = decoded.roles.find((role) => role.role === "build")
-      // Capability follows the registered agent: the claim is bookkeeping, not a downgrade.
-      expect(build).toMatchObject({ effective_phase: "build" })
-      for (const tool of ["kali_run", "http_replay", "subagent"]) expect(build?.prohibited).not.toContain(tool)
-      expect(yield* call(env.root.id, "cyber_tasks", { action: "get", key: "primary-recon" })).toContain(
-        '"agent":"build"',
-      )
-      expect(yield* call(env.root.id, "evidence", {})).toContain('"items":[]')
-      yield* call(env.root.id, "cyber_tasks", { action: "release", key: "primary-recon", revision: 2 })
-      // Execution reaches schema validation instead of a claimed-phase role denial. The argv must pass the
-      // binary allowlist first, so the invalid field is the timeout.
-      const error = yield* call(env.root.id, "kali_run", { argv: ["cat"], timeout_ms: 1 }).pipe(Effect.flip)
-      expect(error.message).toContain("Invalid arguments")
-      expect(error.message).not.toContain("cannot execute")
-    }).pipe(env.provide)
-  }),
-)
-
-it.live("repairs string revisions before claiming and releasing durable cyber tasks", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    yield* Effect.gen(function* () {
-      const decode = Schema.decodeUnknownSync(
-        Schema.fromJsonString(Schema.Struct({ status: Schema.String, revision: Schema.Number })),
-      )
-      // An action-less call lists instead of failing; other payloads keep the schema's error.
-      expect(yield* call(env.root.id, "cyber_tasks", {})).toContain('"items"')
-      expect((yield* call(env.root.id, "cyber_tasks", { key: "orphan" }).pipe(Effect.flip)).message).toContain(
-        "Invalid arguments",
-      )
-      yield* call(env.root.id, "cyber_tasks", {
-        action: "create",
-        key: "fixture-recon",
-        asset: "fixture.txt",
-        procedure: "Read a local fixture",
-        phase: "cyber-recon",
-      })
-      expect(
-        decode(yield* call(env.root.id, "cyber_tasks", { action: "claim", key: "fixture-recon", revision: "1" })),
-      ).toEqual({ status: "active", revision: 2 })
-      expect(
-        (yield* call(env.root.id, "cyber_tasks", {
-          action: "release",
-          key: "fixture-recon",
-          revision: "invalid",
-        }).pipe(Effect.flip)).message,
-      ).toContain("revision: Expected number")
-      expect(
-        (yield* call(env.root.id, "cyber_tasks", {
-          action: "release",
-          key: "fixture-recon",
-          revision: "1",
-        }).pipe(Effect.flip)).message,
-      ).toContain("revision is stale")
-      expect(decode(yield* call(env.root.id, "cyber_tasks", { action: "get", key: "fixture-recon" }))).toEqual({
-        status: "active",
-        revision: 2,
-      })
-      expect(
-        decode(yield* call(env.root.id, "cyber_tasks", { action: "release", key: "fixture-recon", revision: "2" })),
-      ).toEqual({ status: "pending", revision: 3 })
     }).pipe(env.provide)
   }),
 )
@@ -1316,7 +1225,7 @@ it.live("native web planning accepts only completed evidence and retains blocked
   }),
 )
 
-it.live("surface modules are native, require claims and enforce artifact read permissions", () =>
+it.live("surface modules are native and enforce artifact read permissions", () =>
   Effect.gen(function* () {
     const env = yield* project
     yield* Effect.gen(function* () {
@@ -1332,10 +1241,7 @@ it.live("surface modules are native, require claims and enforce artifact read pe
         ).toContain(`Role ${role} cannot execute cyber_surface`)
       yield* Effect.promise(() => Bun.write(path.join(env.directory, "artifact.bin"), "fixture"))
       const input = { module: "binary", action: "import", file: "artifact.bin" }
-      expect(String(yield* call(env.child.id, "cyber_surface", input, "cyber-validate").pipe(Effect.flip))).toContain(
-        "Claim a cyber_tasks task",
-      )
-      expect(yield* call(env.root.id, "cyber_surface", input)).toContain("sha256")
+      expect(yield* call(env.child.id, "cyber_surface", input, "cyber-validate")).toContain("sha256")
       const agents = yield* Agent.Service
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
@@ -1428,7 +1334,7 @@ it.live("exposes English write-boundary guidance while retaining literal evidenc
       yield* plugins.awaitActivation
       const tools = yield* Tool.Service
       const snapshot = yield* tools.snapshot()
-      for (const name of ["subagent", "notes", "cyber_tasks", "findings"]) {
+      for (const name of ["subagent", "notes", "findings"]) {
         const definition = snapshot.definitions.find((tool) => tool.name === name)
         expect(definition).toBeDefined()
         expect(JSON.stringify(definition?.inputSchema)).toContain("English")
@@ -1470,111 +1376,6 @@ it.live("exposes English write-boundary guidance while retaining literal evidenc
   }),
 )
 
-it.live("phase tasks require claims, correlate real evidence and survive compaction and reactivation", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    const file = path.join(env.directory, "proof.txt")
-    yield* Effect.promise(() => Bun.write(file, "coordination proof"))
-    const records = Schema.decodeUnknownSync(
-      Schema.fromJsonString(Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.String }))),
-    )
-    const task = Schema.decodeUnknownSync(
-      Schema.fromJsonString(
-        Schema.Struct({
-          status: Schema.String,
-          revision: Schema.Number,
-          executions: Schema.Array(Schema.Struct({ id: Schema.String })),
-        }),
-      ),
-    )
-    yield* Effect.gen(function* () {
-      expect(String(yield* call(env.child.id, "read", { path: file }, "cyber-recon").pipe(Effect.flip))).toContain(
-        "Claim a cyber_tasks task",
-      )
-      expect(yield* call(env.root.id, "evidence", {})).toBe(
-        JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
-      )
-      yield* call(env.root.id, "cyber_tasks", {
-        action: "create",
-        key: "local-proof",
-        asset: "proof.txt",
-        procedure: "Read the marker",
-        phase: "cyber-recon",
-        hypothesis: "The fixture contains a marker",
-      })
-      expect(yield* call(env.child.id, "cyber_coverage", {}, "cyber-report")).toContain('"completed_executions":0')
-      expect(
-        Exit.isFailure(
-          yield* call(
-            env.child.id,
-            "cyber_tasks",
-            { action: "claim", key: "local-proof", revision: 1 },
-            "cyber-report",
-          ).pipe(Effect.exit),
-        ),
-      ).toBe(true)
-      yield* call(env.child.id, "cyber_tasks", { action: "claim", key: "local-proof", revision: 1 }, "cyber-recon")
-      expect(yield* context(env.child.id, "compaction", "cyber-recon")).toContain("Active task: local-proof")
-      expect(yield* call(env.child.id, "read", { path: file }, "cyber-recon")).toContain("coordination proof")
-      const current = task(yield* call(env.root.id, "cyber_tasks", { action: "get", key: "local-proof" }))
-      expect(current.executions).toHaveLength(1)
-      const artifacts = records(yield* call(env.root.id, "evidence", { execution: current.executions[0]!.id }))
-      const output = artifacts.find((artifact) => artifact.kind === "output")!
-      expect(
-        Exit.isFailure(
-          yield* call(
-            env.child.id,
-            "cyber_tasks",
-            {
-              action: "complete",
-              key: "local-proof",
-              revision: 2,
-              outcome: "supported",
-              rationale: "marker",
-              evidence: [],
-            },
-            "cyber-recon",
-          ).pipe(Effect.exit),
-        ),
-      ).toBe(true)
-      yield* call(
-        env.child.id,
-        "cyber_tasks",
-        {
-          action: "complete",
-          key: "local-proof",
-          revision: 2,
-          outcome: "supported",
-          rationale: "The read returned the fixture marker",
-          evidence: [output.id],
-        },
-        "cyber-recon",
-      )
-      const before = yield* call(env.root.id, "cyber_coverage", {})
-      expect(before).toContain('"status":"completed"')
-      expect(before).toContain('"evidence_count":1')
-      const plugins = yield* Plugin.Service
-      const global = yield* Global.Service
-      const permission = yield* Permission.Service
-      yield* plugins.activate([
-        {
-          id: ForkCyberPlugin.Plugin.id,
-          revision: "coordination-reload",
-          effect: (ctx) =>
-            ForkCyberPlugin.Plugin.effect(ctx).pipe(
-              Effect.provideService(Global.Service, global),
-              Effect.provideService(Permission.Service, permission),
-            ),
-        },
-      ])
-      expect(yield* call(env.child.id, "cyber_coverage", {}, "cyber-report")).toBe(before)
-      expect(
-        task(yield* call(env.child.id, "cyber_tasks", { action: "get", key: "local-proof" }, "cyber-report")),
-      ).toMatchObject({ status: "completed", revision: 3 })
-    }).pipe(env.provide)
-  }),
-)
-
 it.live("local code review is native, enforces read permissions and keeps candidates evidence-linked", () =>
   Effect.gen(function* () {
     const env = yield* project
@@ -1592,30 +1393,6 @@ it.live("local code review is native, enforces read permissions and keeps candid
     yield* Effect.gen(function* () {
       expect(yield* call(env.child.id, "cyber_code_review", { action: "procedures" }, "cyber-code-review")).toContain(
         "local-code-review-v1",
-      )
-      expect(
-        String(
-          yield* call(
-            env.child.id,
-            "cyber_code_review",
-            { action: "snapshot", files: ["source.ts"] },
-            "cyber-code-review",
-          ).pipe(Effect.flip),
-        ),
-      ).toContain("Claim a cyber_tasks task")
-      yield* call(env.root.id, "cyber_tasks", {
-        action: "create",
-        key: "source-review",
-        asset: "source.ts",
-        procedure: "Inspect local source",
-        phase: "cyber-code-review",
-        hypothesis: "The source contains a marker",
-      })
-      yield* call(
-        env.child.id,
-        "cyber_tasks",
-        { action: "claim", key: "source-review", revision: 1 },
-        "cyber-code-review",
       )
       const captured = review(
         yield* call(
@@ -1644,19 +1421,6 @@ it.live("local code review is native, enforces read permissions and keeps candid
           ),
         ),
       ).toContain("cannot confirm")
-      yield* call(
-        env.child.id,
-        "cyber_tasks",
-        {
-          action: "complete",
-          key: "source-review",
-          revision: 2,
-          outcome: "observed",
-          rationale: "Source captured; no security conclusion",
-          evidence: [captured.output],
-        },
-        "cyber-code-review",
-      )
       expect(yield* context(env.child.id, "compaction", "cyber-code-review")).toContain("cyber_code_review")
       expect(yield* call(env.child.id, "findings", {}, "cyber-report")).toContain(captured.output)
       const agents = yield* Agent.Service
@@ -1687,7 +1451,7 @@ it.live("local code review is native, enforces read permissions and keeps candid
       expect(
         yield* call(env.child.id, "evidence", { artifact: captured.files[0]!.artifact }, "cyber-report"),
       ).toContain(captured.files[0]!.sha256)
-      expect(yield* call(env.child.id, "cyber_coverage", {}, "cyber-report")).toContain('"evidence_count":1')
+      expect(yield* call(env.root.id, "cyber_report", {})).toContain('"finding_records"')
     }).pipe(env.provide)
   }),
 )
@@ -1718,23 +1482,12 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
       expect(yield* call(env.root.id, "engagement", {})).toContain("No engagement recorded")
       yield* agents.transform((editor) =>
         editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "cyber_tasks", resource: "*", effect: "deny" })
+          agent.permissions.push({ action: "cyber_interact", resource: "*", effect: "deny" })
         }),
       )
       expect(
-        Exit.isFailure(
-          yield* call(env.root.id, "cyber_tasks", {
-            action: "create",
-            key: "denied",
-            asset: "x",
-            procedure: "x",
-            phase: "cyber-recon",
-          }).pipe(Effect.exit),
-        ),
+        Exit.isFailure(yield* call(env.root.id, "cyber_interact", { action: "list" }).pipe(Effect.exit)),
       ).toBe(true)
-      expect(yield* call(env.child.id, "cyber_tasks", { action: "list" }, "cyber-report")).toBe(
-        JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
-      )
     }).pipe(env.provide)
   }),
 )
@@ -1764,19 +1517,6 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
           rules_of_engagement: { ...manifest.rules_of_engagement, max_rps: 100 },
         },
       })
-      yield* call(env.root.id, "cyber_tasks", {
-        action: "create",
-        key: "http-observation",
-        asset: server.url.href,
-        procedure: "Observe the local endpoint",
-        phase: "cyber-recon",
-      })
-      expect(
-        Exit.isFailure(
-          yield* call(env.child.id, "http_request", { url: server.url.href }, "cyber-recon").pipe(Effect.exit),
-        ),
-      ).toBe(true)
-      yield* call(env.child.id, "cyber_tasks", { action: "claim", key: "http-observation", revision: 1 }, "cyber-recon")
       for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
         expect(
           Exit.isFailure(
@@ -1808,7 +1548,7 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
         )
       }
       expect(requests).toEqual(["GET", "HEAD", "OPTIONS"])
-      expect(yield* call(env.root.id, "cyber_coverage", {})).toContain('"completed_executions":3')
+      expect(yield* call(env.root.id, "evidence", {})).toContain('"tool":"http_request"')
       expect(
         Exit.isFailure(
           yield* call(
@@ -1909,7 +1649,7 @@ it.live("TCP service procedures need no Docker; scan prerequisites and permissio
       )
       yield* call(env.root.id, "engagement", { manifest })
       expect(String(yield* call(env.child.id, "cyber_services", scan, "cyber-enum").pipe(Effect.flip))).toContain(
-        "Claim a cyber_tasks task",
+        "network budgets",
       )
       expect(String(yield* call(env.root.id, "cyber_services", scan).pipe(Effect.flip))).toContain("network budgets")
       const agents = yield* Agent.Service

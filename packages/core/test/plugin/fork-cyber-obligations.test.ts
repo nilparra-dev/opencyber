@@ -338,7 +338,7 @@ test("compiler emits only applicable classes, groups equivalence and is idempote
   )
 }, 20000)
 
-test("reserved obligation tasks cannot be created, claimed or finished through cyber_tasks", async () => {
+test("reserved obligation tasks cannot be created, claimed or finished through coordination", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
