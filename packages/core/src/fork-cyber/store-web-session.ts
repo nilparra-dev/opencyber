@@ -2,11 +2,19 @@ export * as ForkCyberStoreWebSession from "./store-web-session.js"
 
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import path from "node:path"
+import { ForkCyberKeyFile } from "./key-file.js"
 import { ForkCyberWebSession } from "./web-session.js"
 
 // A new lease is valid for one day. The operator can shorten it in the row; a sequence never extends an existing
 // expiry. The sealed state stays apart from the credential table because its binding includes the origin.
 const DEFAULT_LIFETIME_MS = 24 * 60 * 60 * 1000
+
+// The existing operator key protects web session state without involving the credential catalog or exposing
+// cyber_credentials. Keep this path stable so previously sealed sessions remain readable across upgrades.
+export const keyFile = (stateDirectory: string) => path.join(stateDirectory, "opencyber", "credential.key")
+export const loadKey = (stateDirectory: string) => ForkCyberKeyFile.loadKey(keyFile(stateDirectory))
+export const status = (stateDirectory: string) => ForkCyberKeyFile.status(keyFile(stateDirectory))
 
 export function migrate(sql: SqlClient.SqlClient, version = 17) {
   return sql.withTransaction(

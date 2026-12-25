@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test"
 import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import http from "node:http"
-import { mkdir, stat, symlink } from "node:fs/promises"
+import { mkdir, rm, stat, symlink, writeFile } from "node:fs/promises"
 import path from "path"
 import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
@@ -144,6 +144,114 @@ it.live("cyber_credentials lists no credentials until an approved engagement dec
     const env = yield* project
     const listed = yield* call(env.root.id, "cyber_credentials", { action: "list" }).pipe(env.provide)
     expect(JSON.parse(listed)).toMatchObject({ declared: [] })
+  }),
+)
+
+it.live("capabilities reports only web session storage availability and a block reason", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    const keyFile = path.join(global.state, "opencyber", "credential.key")
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const available = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      expect(available.environment.web_session).toEqual({ status: "available" })
+      yield* Effect.promise(() => mkdir(path.dirname(keyFile), { recursive: true }))
+      yield* Effect.promise(() => writeFile(keyFile, Buffer.alloc(16)))
+      const blocked = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      expect(blocked.environment.web_session).toEqual({
+        status: "blocked",
+        reason: "The protected key file is invalid; it must contain 32 bytes.",
+      })
+      const text = JSON.stringify(blocked)
+      expect(text).not.toContain(keyFile)
+      expect(text).not.toContain("credential.key")
+      expect(JSON.parse(yield* call(env.root.id, "cyber_credentials", { action: "list" })).declared).toEqual([])
+    }).pipe(
+      env.provide,
+      Effect.ensuring(Effect.promise(() => rm(keyFile, { force: true }))),
+    )
+  }),
+)
+
+it.live("http_sequence keeps sealed web session state isolated per audit without cyber_credentials", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const sessions = yield* Session.Service
+    const other = yield* sessions.create({ location: { directory: AbsolutePath.make(env.directory) } })
+    const seen: Array<{ path: string; cookie: string | null }> = []
+    const server = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch(request) {
+            const url = new URL(request.url)
+            seen.push({ path: url.pathname, cookie: request.headers.get("cookie") })
+            if (url.pathname.startsWith("/login-"))
+              return new Response("ok", {
+                headers: { "Set-Cookie": `sid=secret-${url.pathname.slice("/login-".length)}; Path=/; HttpOnly` },
+              })
+            return Response.json({ ok: true })
+          },
+        }),
+      ),
+      (server) => Effect.promise(() => server.stop(true)),
+    )
+    const origin = new URL(server.url).origin
+    const scoped: ForkCyberScope.Manifest = {
+      ...manifest,
+      scope: { domains: ["127.0.0.1"], cidrs: [], excluded: [] },
+      rules_of_engagement: {
+        ...manifest.rules_of_engagement,
+        max_rps: 100,
+        web_identities: [{ label: "alice", origin }],
+      },
+    }
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const sequence = (sessionID: Session.ID, steps: Array<Record<string, unknown>>) =>
+        call(sessionID, "http_sequence", { action: "run", label: "alice", origin, steps }, "build")
+      yield* call(env.root.id, "engagement", { manifest: scoped })
+      yield* call(other.id, "engagement", { manifest: scoped })
+
+      const first = yield* sequence(env.root.id, [
+        { name: "login", url: "/login-a", method: "POST" },
+        { name: "who", url: "/who" },
+      ])
+      expect(JSON.parse(first)).toMatchObject({
+        verdict: "passed",
+        lease: { label: "alice", origin, restored: false },
+      })
+      expect(first).not.toContain("secret-a")
+      expect(seen.slice(-2)).toEqual([
+        { path: "/login-a", cookie: null },
+        { path: "/who", cookie: "sid=secret-a" },
+      ])
+
+      const isolated = yield* sequence(other.id, [{ name: "who-before", url: "/who" }])
+      expect(JSON.parse(isolated)).toMatchObject({
+        verdict: "passed",
+        lease: { label: "alice", origin, restored: false, cookies: [] },
+      })
+      expect(seen.at(-1)).toEqual({ path: "/who", cookie: null })
+
+      yield* sequence(other.id, [
+        { name: "login", url: "/login-b", method: "POST" },
+        { name: "who", url: "/who" },
+      ])
+      expect(seen.at(-1)).toEqual({ path: "/who", cookie: "sid=secret-b" })
+
+      const returned = yield* sequence(env.root.id, [{ name: "who", url: "/who" }])
+      expect(JSON.parse(returned)).toMatchObject({
+        verdict: "passed",
+        lease: { label: "alice", origin, restored: true, cookies: ["sid"] },
+      })
+      expect(seen.at(-1)).toEqual({ path: "/who", cookie: "sid=secret-a" })
+      expect(JSON.parse(yield* call(env.root.id, "cyber_credentials", { action: "list" })).declared).toEqual([])
+    }).pipe(env.provide)
   }),
 )
 

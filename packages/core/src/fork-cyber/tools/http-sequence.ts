@@ -1,12 +1,11 @@
 export * as ForkCyberHttpSequenceTools from "./http-sequence.js"
 
 import { Effect, Schema } from "effect"
-import path from "node:path"
-import { ForkCyberCredentials } from "../credentials.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberHttp } from "../http.js"
 import { ForkCyberHttpSequence } from "../http-sequence.js"
 import { ForkCyberScope } from "../scope.js"
+import { ForkCyberStoreWebSession } from "../store-web-session.js"
 import { ForkCyberWebSession } from "../web-session.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
@@ -81,9 +80,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             agent: context.agent,
             source: { type: "tool", messageID: context.messageID, id: context.id },
           })
-          const key = yield* ForkCyberCredentials.loadKey(
-            path.join(global.state, "opencyber", "credential.key"),
-          )
+          const key = yield* ForkCyberStoreWebSession.loadKey(global.state)
           const lease = yield* ForkCyberWebSession.lease({
             provider: store.webSession,
             cipher: ForkCyberWebSession.aes(key, { owner, label: input.label, origin }),
