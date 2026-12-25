@@ -1164,54 +1164,54 @@ it.live("redacts model-visible returns while retaining original capture bytes", 
   }),
 )
 
-it.live("native web planning accepts only completed evidence and retains blocked dimensions in reporting", () =>
+it.live("historical web planning rows remain readable and opening a report starts no traffic", () =>
   Effect.gen(function* () {
     const env = yield* project
     yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const hits: string[] = []
+      const server = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch(request) {
+              hits.push(new URL(request.url).pathname)
+              return new Response("unexpected")
+            },
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      )
       const global = yield* Global.Service
       const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
       const execution = crypto.randomUUID()
-      const input = yield* store.start({
+      yield* store.start({
         owner: env.root.id,
         session: env.root.id,
         agent: "build",
-        tool: "fixture_features",
+        tool: "cyber_web_test",
         id: execution,
-        input: {},
+        input: { action: "plan", site: server.url.href },
+        provenance: { operation_class: "preparation", network: "none" },
       })
-      const action = { features: ["storage", "csp"], evidence: [input[0]!.id] }
-      expect(
-        yield* call(env.root.id, "cyber_web_test", { action: "plan", ...action }).pipe(Effect.isFailure),
-      ).toBe(true)
-      const output = yield* store.finish(env.root.id, execution, "completed", { features: action.features })
-      const parse = Schema.decodeUnknownSync(
-        Schema.fromJsonString(
-          Schema.Struct({
-            execution: Schema.String,
-            completion_evidence: Schema.Array(Schema.String),
-            dimensions: Schema.Array(Schema.Struct({ state: Schema.String, runtime_verified: Schema.Boolean })),
-          }),
-        ),
-      )
-      const plan = parse(
-        yield* call(env.root.id, "cyber_web_test", {
-          action: "plan",
-          ...action,
-          evidence: [output[0]!.id],
-        }),
-      )
-      expect(plan.dimensions).toHaveLength(2)
-      expect(plan.dimensions.every((dimension) => dimension.state === "blocked" && !dimension.runtime_verified)).toBe(
-        true,
-      )
-      expect(plan.completion_evidence).toHaveLength(1)
-      expect((yield* store.readArtifact(env.root.id, plan.completion_evidence[0]!)).execution).toBe(plan.execution)
+      yield* store.finish(env.root.id, execution, "completed", {
+        dimensions: [{ feature: "storage", state: "blocked", runtime_verified: false }],
+      })
       const report = yield* call(env.root.id, "cyber_report", {})
       expect(report).toContain('"tool":"cyber_web_test"')
       expect(report).toContain('"operation_class":"preparation"')
       expect(report).toContain('"state":"blocked"')
       expect(report).toContain('"runtime_verified":false')
       expect(report).not.toContain('"operation_class":"security_test"')
+      const markdown = yield* call(env.root.id, "cyber_report", { format: "markdown" })
+      expect(markdown).toContain("Coverage not evaluated")
+      expect(hits).toEqual([])
+      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const names = capabilities.current.tools.map((tool: { name: string }) => tool.name)
+      for (const retired of ["http_discover", "finding_retest", "cyber_web_test", "cyber_authz"])
+        expect(names).not.toContain(retired)
     }).pipe(env.provide)
   }),
 )

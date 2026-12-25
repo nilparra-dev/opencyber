@@ -56,7 +56,7 @@ Reporting agents may compare and retrieve evidence, but cannot request or replay
 
 ## Discovery
 
-`http_discover` checks a fixed, read-only list of paths under one HTTP(S) base URL. The model chooses a profile, and only `basic` exists, so paths cannot be supplied:
+The `http_discover` tool is retired in Phase 3; its fixed-path discovery checks are documented here for stored data compatibility. Historically, `http_discover` checked a fixed, read-only list of paths under one HTTP(S) base URL. The model chooses a profile, and only `basic` exists, so paths cannot be supplied:
 
 ```json
 { "url": "https://app.example.test", "profile": "basic", "offset": 0, "limit": 25 }

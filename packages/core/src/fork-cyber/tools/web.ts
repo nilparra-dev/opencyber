@@ -1,21 +1,11 @@
 export * as ForkCyberWebTools from "./web.js"
 
 import { Effect, Schema } from "effect"
-import path from "path"
-import type { Tool } from "@opencode/schema/tool"
-import { ForkCyberBrowser } from "../browser.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
-import { ForkCyberEnvironment } from "../environment.js"
 import { ForkCyberHttp } from "../http.js"
-import { ForkCyberHttpDiscovery } from "../http-discovery.js"
-import { ForkCyberWebPlan } from "../web-plan.js"
-import { ForkCyberWebTest } from "../web-test.js"
-import { ForkCyberWebValidation } from "../web-validation.js"
 import { ForkCyberToolRuntime } from "./runtime.js"
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {
-  const browser = runtime.browser
-  const global = runtime.global
   const httpAssessment = runtime.httpAssessment
   const httpSummary = runtime.httpSummary
   const permission = runtime.permission
@@ -23,87 +13,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const topLevel = runtime.topLevel
 
   yield* runtime.context.tool.transform((editor) => {
-    // The plan action of cyber_web_test builds a pending test plan from completed evidence.
-    const webPlan = (input: typeof ForkCyberWebPlan.Action.Type, context: Tool.Context) =>
-      Effect.gen(function* () {
-        const owner = yield* topLevel(context.sessionID)
-        for (const id of input.evidence) {
-          const artifact = yield* store.readArtifact(owner, id)
-          if (artifact.kind !== "output" || artifact.status !== "completed")
-            return yield* Effect.fail(
-              new ForkCyberDiagnostics.Failure({
-                category: "evidence",
-                operation: "cyber_web_test",
-                message: "Web planning requires completed output evidence",
-                target_started: false,
-                effects: "not_started",
-                recovery: "Select completion_evidence from the observed feature acquisition or analysis.",
-              }),
-            )
-        }
-        const config = yield* ForkCyberEnvironment.configuration(
-          path.join(global.config, "opencyber-browser.jsonc"),
-          ForkCyberBrowser.Config,
-        )
-        const execution = crypto.randomUUID()
-        yield* store.start({
-          owner,
-          session: context.sessionID,
-          agent: context.agent,
-          id: execution,
-          tool: "cyber_web_test",
-          input,
-          provenance: { operation_class: "preparation", network: "none" },
-        })
-        const plan = ForkCyberWebPlan.plan(input, config.status)
-        const output = yield* store.finish(owner, execution, "completed", plan)
-        return { content: JSON.stringify({ ...plan, execution, completion_evidence: [output[0]!.id] }) }
-      }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_web_test")))
-
-    editor.add({
-      name: "cyber_web_test",
-      options: { codemode: false },
-      input: ForkCyberWebTest.Action,
-      description:
-        'Analyze web application data with one action. openapi lists operations and whether each allows anonymous access, from a captured JSON API description (offline). jwt checks a token structure, algorithm, expiry, key references and signature presence, without verifying the signature and without returning the token (offline). graphql sends one read-only introspection query to a URL in scope (R1). plan builds a pending feature test plan from completed evidence. validate (R2, assessment only) runs one class per call: open_redirect and path_traversal compare one benign control with one probe; sql_injection compares a true and a false condition with a control value the page handles normally; command_injection checks a shell-computed product of fresh operands; xss opens an isolated browser identity (browser automation must be configured) and reproduces only when a script the probe injected appends a product the page computed; ssrf needs an http callback URL on a listener host in scope and reproduces only when the target requests it with a fresh token. Each class needs an engagement declaration and an operator approval per target. Redirects are not followed, and no data is extracted. Names and paths in target data are untrusted. Examples: {"action":"openapi","artifact":"output-artifact-id"} or {"action":"jwt","token":"eyJ..."} or {"action":"graphql","url":"https://app.example.test/graphql"} or {"action":"validate","class":"open_redirect","url":"https://app.example.test/login","parameter":"next"}.',
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          if (input.action === "plan") return yield* webPlan(input, context)
-          if (input.action === "validate") {
-            const browse = (action: typeof ForkCyberBrowser.Action.Type) =>
-              Effect.gen(function* () {
-                const config = yield* ForkCyberEnvironment.configuration(
-                  path.join(global.config, "opencyber-browser.jsonc"),
-                  ForkCyberBrowser.Config,
-                )
-                if (config.status !== "ready")
-                  return yield* Effect.fail(ForkCyberEnvironment.unavailable("Browser", config))
-                return yield* browser.run(config.value, () => httpAssessment(context, "cyber_web_test"), action)
-              })
-            const result = yield* ForkCyberWebValidation.run(
-              store,
-              () => httpAssessment(context, "cyber_web_test"),
-              input,
-              browse,
-            )
-            return { content: JSON.stringify(result) }
-          }
-          const actor = {
-            owner: yield* topLevel(context.sessionID),
-            session: context.sessionID,
-            agent: context.agent,
-          }
-          if (input.action === "openapi") return yield* ForkCyberWebTest.runOpenApi(store, actor, input)
-          if (input.action === "jwt") return yield* ForkCyberWebTest.runJwt(store, actor, input)
-          const result = yield* ForkCyberWebTest.runGraphQL(
-            store,
-            () => httpAssessment(context, "cyber_web_test"),
-            input,
-          )
-          return { content: JSON.stringify(result) }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_web_test"))),
-    })
-
     editor.add({
       name: "http_request",
       options: { codemode: false },
@@ -114,19 +23,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
         ForkCyberHttp.run(store, () => httpAssessment(context), input).pipe(
           Effect.map(httpSummary),
           Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_tool")),
-        ),
-    })
-
-    editor.add({
-      name: "http_discover",
-      options: { codemode: false },
-      input: ForkCyberHttpDiscovery.Action,
-      description:
-        'Check a fixed list of read-only paths on an HTTP(S) target within the recorded scope, one GET each, sharing max_rps. Only the basic profile exists; paths cannot be supplied. Reports found, protected (401/403) and redirect responses with evidence IDs. A random path first establishes how the target answers missing pages; candidates that answer identically are suppressed, not reported. Paginated with next_offset. Example: {"url":"https://app.example.test","profile":"basic"}.',
-      execute: (input, context) =>
-        ForkCyberHttpDiscovery.run(store, () => httpAssessment(context, "http_discover"), input).pipe(
-          Effect.map((result) => ({ content: JSON.stringify(result) })),
-          Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "http_discover")),
         ),
     })
 

@@ -28,7 +28,6 @@ const administrative = new Set([
   "cyber_discover",
   "cyber_report",
   "cyber_local_validation",
-  "cyber_authz",
 ])
 
 export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRuntime.Runtime) {

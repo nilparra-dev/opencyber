@@ -1,5 +1,7 @@
 # Authorization matrix (A2)
 
+The `cyber_authz` tool is retired in Phase 3; no current tool runs a new authorization matrix. Stored `cyber_authz` executions and `opencyber-authz-v1` summaries remain readable through `evidence` and `cyber_report`, and opening a report sends no traffic. The mechanism record below is historical.
+
 `cyber_authz` is the A2 executor for object-level (BOLA/IDOR) and function-level (BFLA) authorization. It sends the same bodyless read operation as several identities, compares the target with a healthy control, and records a summary artifact. It is a mechanism proof: the local loopback lab is verified, the crAPI run is not.
 
 ## Scope and risk

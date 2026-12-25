@@ -86,10 +86,9 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 4,
+  version: 5,
   tools: [
     "cyber_artifacts",
-    "cyber_authz",
     "cyber_binary",
     "cyber_capabilities",
     "cyber_cloud",
@@ -107,13 +106,10 @@ const contract = {
     "cyber_services",
     "cyber_supply_chain",
     "cyber_surface",
-    "cyber_web_test",
     "engagement",
     "evidence",
-    "finding_retest",
     "findings",
     "http_compare",
-    "http_discover",
     "http_replay",
     "http_request",
     "http_sequence",
@@ -124,7 +120,6 @@ const contract = {
   risks: {
     cyber_artifacts: "R0",
     cyber_binary: { pe: "R0", firmware: "R0" },
-    cyber_authz: { matrix: "R1" },
     cyber_interact: { issue: "R0", list: "R0", poll: "R0" },
     http_sequence: "R1",
     cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
@@ -175,13 +170,10 @@ const contract = {
     cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
     cyber_database: { unauth_check: "R1", config_review: "R0", auth_test: "R2" },
     cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
-    finding_retest: "R1",
-    cyber_web_test: { openapi: "R0", jwt: "R0", plan: "R0", graphql: "R1", validate: "R2" },
     engagement: "R0",
     evidence: "R0",
     findings: "R0",
     http_compare: "R0",
-    http_discover: "R1",
     http_replay: "R1",
     http_request: "R1",
     kali_environment: "R0",
@@ -219,7 +211,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(4)
+      expect(contract.version).toBe(5)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
