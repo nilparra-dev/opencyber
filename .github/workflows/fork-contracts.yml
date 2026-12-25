@@ -1,0 +1,52 @@
+name: fork-contracts
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/fork-setup-bun
+      - name: Test current contracts, evidence integrity and isolation
+        run: >-
+          bun test
+          test/plugin/fork-cyber-architecture.test.ts
+          test/plugin/fork-cyber-native-contract.test.ts
+          test/plugin/fork-cyber-policy.test.ts
+          test/plugin/fork-cyber-integration.test.ts
+          test/plugin/fork-cyber-http.test.ts
+          test/plugin/fork-cyber-http-sequence.test.ts
+          test/plugin/fork-cyber-proxy.test.ts
+          test/plugin/fork-cyber-writeup.test.ts
+          test/plugin/fork-cyber-report-export.test.ts
+
+  delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/fork-setup-bun
+      - name: Build the CLI without runtime components
+        working-directory: packages/cli
+        run: bun run build --single --skip-install --skip-web-ui --outdir=dist/delivery
+      - name: Exercise the compiled CLI delivery workflow
+        working-directory: packages/cli
+        run: bun script/fork-cyber-delivery.ts dist/delivery/cli-linux-x64/bin/opencode

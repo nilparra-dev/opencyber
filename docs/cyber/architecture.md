@@ -45,7 +45,7 @@ A cyber session adds this on top:
 | Data              | `opencode.db`: sessions, messages, credentials, projects, permissions      | `opencode-cyber.db` for OpenCyber, plus a separate `evidence.sqlite`; the official install's database is not read                   |
 | Clients           | Web app, desktop, session UI, SDK                                          | Auto-approval and permission model adjustments in `app`. Desktop untouched                                                              |
 | Build and release | Bun build, `latest` and `beta` channels, npm                               | `cyber` channel build, GitHub Releases, Windows verification, own installer and updater                                                 |
-| CI                | Upstream workflows on hosted and Blacksmith runners (disabled in the fork) | `fork-*` workflows on `ubuntu-latest`: typecheck, tests, Kali, Chromium, code review and surface labs, ledger, release, runner recovery |
+| CI                | Upstream workflows on hosted and Blacksmith runners (disabled in the fork) | `fork-*` workflows on `ubuntu-latest`: typecheck, tests, current contract/delivery lab, ledger, release, runner recovery |
 
 Every change to an upstream file is recorded in the [ledger](../../FORK.md#7-ledger-of-fork-changes-to-upstream-code), and CI fails when one is missing.
 
