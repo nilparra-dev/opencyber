@@ -549,6 +549,165 @@ test("export surfaces distinguish operating-system permission failures from Open
   expect(failure.message).toContain("not an OpenCyber policy denial")
 })
 
+it.live("findings.review records independent reviews through findings with a separate permission", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    const sessions = yield* Session.Service
+    const reviewer = yield* sessions.create({ parentID: env.root.id })
+    yield* Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      yield* plugins.awaitActivation
+      const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        id: "review-tool-run",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "http_request",
+        input: {},
+      })
+      const output = (yield* store.finish(env.root.id, "review-tool-run", "completed", { status: 200 }))[0]!.id
+      const candidate = {
+        id: "review-tool",
+        revision: 0,
+        title: "Review tool candidate",
+        status: "candidate",
+        rationale: "Record review through findings",
+        evidence: [output],
+      }
+      yield* call(env.root.id, "findings", { write: candidate })
+      yield* call(env.root.id, "findings", {
+        validate: {
+          finding: "review-tool",
+          revision: 1,
+          validation: {
+            executions: ["review-tool-run"],
+            asset: "fixture",
+            method: "dynamic",
+            identity: "peer account",
+            expected: "denied",
+            observed: "owner item returned",
+            impact: "peer reads another account item",
+            controls: "healthy control denied",
+            reproduction: "repeat recorded request",
+            remediation: "check ownership",
+          },
+        },
+      })
+      const ownReview = yield* call(
+        env.root.id,
+        "findings",
+        {
+          review: {
+            finding: "review-tool",
+            revision: 1,
+            verdict: "support",
+            reasons: "The validation author cannot review its own validation",
+            control: "Healthy control denied",
+          },
+        },
+        "build",
+      ).pipe(Effect.exit)
+      expect(Exit.isFailure(ownReview)).toBe(true)
+      const review = JSON.parse(
+        yield* call(
+          reviewer.id,
+          "findings",
+          {
+            review: {
+              finding: "review-tool",
+              revision: 1,
+              verdict: "support",
+              reasons: "Reproduced the recorded read and checked the control",
+              control: "Healthy control denied",
+            },
+          },
+          "cyber-critic",
+        ),
+      )
+      expect(review).toMatchObject({
+        finding: "review-tool",
+        revision: 1,
+        verdict: "support",
+        reviewer_session: reviewer.id,
+        reviewer_agent: "cyber-critic",
+      })
+      yield* call(env.root.id, "findings", {
+        write: { ...candidate, revision: 1, status: "confirmed", rationale: "Confirmed through findings review" },
+      })
+      expect(
+        JSON.parse(yield* call(env.root.id, "findings", {})).items.find(
+          (finding: { id: string }) => finding.id === "review-tool",
+        ),
+      ).toMatchObject({ status: "confirmed", revision: 2 })
+
+      // Review permission is separate from findings write: denying it leaves writes available and blocks reviews.
+      yield* call(env.root.id, "findings", {
+        write: {
+          id: "permission-tool",
+          revision: 0,
+          title: "Permission candidate",
+          status: "candidate",
+          rationale: "Second candidate",
+          evidence: [output],
+        },
+      })
+      yield* call(env.root.id, "findings", {
+        validate: {
+          finding: "permission-tool",
+          revision: 1,
+          validation: {
+            executions: ["review-tool-run"],
+            asset: "fixture",
+            method: "dynamic",
+            identity: "peer account",
+            expected: "denied",
+            observed: "owner item returned",
+            impact: "peer reads another account item",
+            controls: "healthy control denied",
+            reproduction: "repeat recorded request",
+            remediation: "check ownership",
+          },
+        },
+      })
+      const agents = yield* Agent.Service
+      yield* agents.transform((editor) =>
+        editor.update(Agent.ID.make("build"), (agent) => {
+          agent.permissions.push({ action: "findings_review", resource: "*", effect: "deny" })
+        }),
+      )
+      const denied = yield* call(
+        reviewer.id,
+        "findings",
+        {
+          review: {
+            finding: "permission-tool",
+            revision: 1,
+            verdict: "support",
+            reasons: "Review permission denied",
+            control: "Healthy control denied",
+          },
+        },
+        "build",
+      ).pipe(Effect.exit)
+      expect(Exit.isFailure(denied)).toBe(true)
+      expect(Exit.isFailure(denied) ? Cause.pretty(denied.cause) : "").toContain("findings_review")
+      // Writing a finding does not need the review permission, so the author can still work after review is denied.
+      yield* call(env.root.id, "findings", {
+        write: {
+          id: "permission-write",
+          revision: 0,
+          title: "Author write after review denial",
+          status: "candidate",
+          rationale: "Author permission is separate from reviewer permission",
+          evidence: [output],
+        },
+      })
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("findings.validate records a validation record on a candidate without cyber_tasks and confirms from it", () =>
   Effect.gen(function* () {
     const env = yield* project

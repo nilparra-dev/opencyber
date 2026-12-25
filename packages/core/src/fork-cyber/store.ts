@@ -392,6 +392,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     validateFinding: findings.validate,
     findings: findings.findings,
     findingsPage: findings.findingsPage,
+    reviewFinding: advice.reviewCandidate,
     report: findings.report,
     startAttempt,
     finishAttempt,

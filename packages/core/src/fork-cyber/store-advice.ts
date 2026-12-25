@@ -242,6 +242,95 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
     }
   })
 
+  // A reviewer records a verdict for the current candidate revision from findings. The validation author and
+  // candidate revision/validation/evidence are loaded and bound by the store, never supplied by the model.
+  const reviewCandidate = Effect.fn("ForkCyberStoreAdvice.reviewCandidate")(function* (
+    owner: string,
+    reviewer: Reviewer,
+    input: {
+      finding: string
+      revision: number
+      verdict: ForkCyberAdvice.Verdict
+      reasons: string
+      control?: string
+      control_evidence?: readonly string[]
+    },
+  ) {
+    const finding = yield* sql<{ revision: number; status: string }>`SELECT revision, status FROM finding
+      WHERE owner = ${owner} AND id = ${input.finding}`
+    if (!finding[0])
+      return yield* Effect.fail(
+        evidenceFailure(
+          "Finding not found in this engagement",
+          "Read findings and review a finding that belongs to this engagement.",
+          { finding: input.finding },
+        ),
+      )
+    if (finding[0].status !== "candidate")
+      return yield* Effect.fail(
+        evidenceFailure(
+          "Only a candidate finding can be reviewed",
+          "Review a candidate before confirmation; confirmed and discarded findings do not take new reviews.",
+          { finding: input.finding, status: finding[0].status },
+        ),
+      )
+    if (finding[0].revision !== input.revision)
+      return yield* Effect.fail(
+        evidenceFailure(
+          "Review revision is stale",
+          "Read the finding again and review the current candidate revision, validation and evidence together.",
+          { finding: input.finding, revision: input.revision, current_revision: finding[0].revision },
+        ),
+      )
+    const stored = yield* sql<{ details: string }>`SELECT details FROM finding_validation
+      WHERE owner = ${owner} AND finding = ${input.finding}`
+    const parsed = stored[0]
+      ? Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.StoredValidation))(stored[0].details)
+      : Option.none<ForkCyberFindings.StoredValidation>()
+    if (!stored[0] || Option.isNone(parsed))
+      return yield* Effect.fail(
+        evidenceFailure(
+          "A review requires a recorded validation for this candidate",
+          "Record validation for the current candidate revision with findings.validate, then review it.",
+          { finding: input.finding, revision: input.revision },
+        ),
+      )
+    if (parsed.value.record && parsed.value.record.revision !== input.revision)
+      return yield* Effect.fail(
+        evidenceFailure(
+          "Recorded validation belongs to another candidate revision",
+          "Record validation for the current candidate revision, then review it.",
+          {
+            finding: input.finding,
+            revision: input.revision,
+            validation_revision: parsed.value.record.revision,
+          },
+        ),
+      )
+    const evidence = (
+      yield* sql<{ artifact: string }>`SELECT artifact FROM finding_evidence
+        WHERE owner = ${owner} AND finding = ${input.finding} ORDER BY artifact`
+    ).map((row) => row.artifact)
+    if (evidence.length === 0)
+      return yield* Effect.fail(
+        evidenceFailure(
+          "A review requires recorded candidate evidence",
+          "Link completed output evidence to the candidate, record validation again, then review it.",
+          { finding: input.finding, revision: input.revision },
+        ),
+      )
+    return yield* review(owner, reviewer, {
+      finding: input.finding,
+      revision: input.revision,
+      validation: ForkCyberFindings.stripRecord(parsed.value),
+      evidence,
+      verdict: input.verdict,
+      reasons: input.reasons,
+      ...(input.control === undefined ? {} : { control: input.control }),
+      ...(input.control_evidence === undefined ? {} : { control_evidence: input.control_evidence }),
+    })
+  })
+
   // Called by the finding store inside the confirmation transaction, before validation and evidence are inserted.
   // Only an independent support review for the exact subject satisfies the gate; a refute or inconclusive verdict
   // never does, and a review recorded by the validation session is ignored even if a row exists.
@@ -625,6 +714,7 @@ export function make(sql: SqlClient.SqlClient, dependencies: { obligations: Obli
 
   return {
     review,
+    reviewCandidate,
     assertConfirmable,
     variants,
     conditions,

@@ -119,11 +119,16 @@ export function allowed(agent: string, tool: string) {
 
 // Upstream permission action for operator approval of one R2 action on one target (OC-401).
 export const validationPermission = "cyber_validation"
+// Recording a review from findings requires a permission separate from writing findings as the author.
+export const reviewPermission = "findings_review"
 
 export function permissions(agent: string) {
   return [
     { action: "*", resource: "*", effect: "deny" as const },
     ...(tools(agent) ?? []).map((action) => ({ action, resource: "*", effect: "allow" as const })),
+    ...(agent === "cyber-critic"
+      ? [{ action: reviewPermission, resource: "*", effect: "allow" as const }]
+      : []),
     // The phase's `*: deny` would otherwise refuse the approval prompt itself; asking is the only permitted outcome.
     ...(ceiling(agent) === "R2" ? [{ action: validationPermission, resource: "*", effect: "ask" as const }] : []),
   ]
