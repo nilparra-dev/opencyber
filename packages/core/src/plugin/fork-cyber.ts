@@ -9,7 +9,6 @@ import { Effect, Option, Schema } from "effect"
 import path from "path"
 import { ForkCyberAdapters } from "../fork-cyber/adapters.js"
 import { ForkCyberAgents } from "../fork-cyber/agents.js"
-import { ForkCyberBrowser } from "../fork-cyber/browser.js"
 import { ForkCyberCommands } from "../fork-cyber/commands.js"
 import { ForkCyberDecision } from "../fork-cyber/decision.js"
 import { ForkCyberDelegation } from "../fork-cyber/delegation.js"
@@ -21,7 +20,6 @@ import { ForkCyberScope } from "../fork-cyber/scope.js"
 import { ForkCyberStore } from "../fork-cyber/store.js"
 import { ForkCyberGovernanceTools } from "../fork-cyber/tools/governance.js"
 import { ForkCyberHttpSequenceTools } from "../fork-cyber/tools/http-sequence.js"
-import { ForkCyberNetworkTools } from "../fork-cyber/tools/network.js"
 import { ForkCyberProxyTools } from "../fork-cyber/tools/proxy.js"
 import { ForkCyberToolHooks } from "../fork-cyber/tools/hooks.js"
 import { ForkCyberToolRuntime } from "../fork-cyber/tools/runtime.js"
@@ -52,8 +50,7 @@ export const Plugin = define({
       }),
     )
     const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite")).pipe(Effect.orDie)
-    const browser = yield* ForkCyberBrowser.make(store)
-    const runtime = ForkCyberToolRuntime.create({ context: ctx, global, permission, store, browser, cyberMode })
+    const runtime = ForkCyberToolRuntime.create({ context: ctx, global, permission, store, cyberMode })
     yield* ForkCyberCommands.register(ctx, runtime)
     yield* ctx.command.transform((editor) => {
       editor.add({
@@ -149,7 +146,6 @@ export const Plugin = define({
     yield* ForkCyberGovernanceTools.register(runtime)
     yield* ForkCyberWebTools.register(runtime)
     yield* ForkCyberProxyTools.register(runtime)
-    yield* ForkCyberNetworkTools.register(runtime)
     yield* ForkCyberHttpSequenceTools.register(runtime)
     yield* ForkCyberToolHooks.register(runtime)
   }),

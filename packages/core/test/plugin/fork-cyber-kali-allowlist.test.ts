@@ -35,18 +35,10 @@ describe("kali_run binary allowlist", () => {
     expect(ForkCyberKaliAllowlist.allows({ argv: [1] })).toBe(false)
   })
 
-  test("the decision refuses a non-allowlisted binary after the risk ceiling", () => {
-    const request = { mode: "development" as const, agent: "build", tool: "kali_run" }
-    expect(ForkCyberDecision.decide({ ...request, input: { argv: ["nmap"] } })).toEqual({
-      decision: "deny",
-      reason: "binary_not_allowlisted",
-      risk: "R1",
-    })
-    expect(ForkCyberDecision.decide({ ...request, input: { argv: ["cat"] } })).toEqual({
-      decision: "allow",
-      reason: "allowed",
-      risk: "R1",
-    })
+  test("retired kali_run has no native decision declaration or catalog availability", () => {
+    expect(ForkCyberDecision.declaration("kali_run")).toBeUndefined()
+    expect(ForkCyberDecision.available("assessment", "cyber-recon", "kali_run")).toBe(false)
+    expect(ForkCyberDecision.available("assessment", "cyber-validate", "kali_run")).toBe(false)
   })
 
   test("the allowlist is versioned with the Kali image recipe", async () => {

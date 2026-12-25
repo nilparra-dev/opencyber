@@ -39,9 +39,6 @@ describe("risk ceilings", () => {
     expect(verdict("free", "cyber-free", "cyber_proxy", { action: "status" })).toMatchObject({
       decision: "allow",
     })
-    expect(verdict("free", "cyber-free", "kali_run", { argv: ["bash", "-c", "id"] })).toMatchObject({
-      decision: "allow",
-    })
     expect(verdict("free", "build", "write", {})).toMatchObject({ decision: "allow" })
   })
 })

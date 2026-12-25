@@ -65,12 +65,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               tool.options?.codemode === false
                 ? tool.id
                 : `tools.${tool.options?.namespace ? `${tool.options.namespace}.` : ""}${normalizedName(tool)}`,
-            availability:
-              tool.options?.namespace === "browse"
-                ? "external"
-                : ["kali_run", "kali_environment"].includes(tool.id)
-                  ? environment.kali.status
-                  : "available",
+            availability: tool.options?.namespace === "browse" ? "external" : "available",
           }))
           const relevant = catalog.filter((tool) => tool.namespace === undefined || !unrelated.has(tool.namespace))
           const otherNamespaces = [...new Set(catalog.flatMap((tool) => (tool.namespace ? [tool.namespace] : [])))]

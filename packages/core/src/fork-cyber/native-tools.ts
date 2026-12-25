@@ -13,7 +13,5 @@ export const names: ReadonlySet<string> = new Set([
   "http_replay",
   "http_request",
   "http_sequence",
-  "kali_environment",
-  "kali_run",
   "notes",
 ])

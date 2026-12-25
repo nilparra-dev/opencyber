@@ -1248,6 +1248,94 @@ it.live("activates in a clean external project without inferring scope from a pr
   }),
 )
 
+it.live("the eleven native tools work in a clean install without Kali, Docker, Podman or WSL", () =>
+  Effect.gen(function* () {
+    const env = yield* project
+    const global = yield* Global.Service
+    for (const file of ["opencyber-runtime.jsonc", "opencyber-kali.jsonc", "opencyber-browser.jsonc"])
+      expect(yield* Effect.promise(() => Bun.file(path.join(global.config, file)).exists())).toBe(false)
+    const requests: string[] = []
+    const server = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch(request) {
+            requests.push(new URL(request.url).pathname)
+            return new Response("local HTTP proof")
+          },
+        }),
+      ),
+      (server) => Effect.promise(() => server.stop(true)),
+    )
+    const origin = new URL(server.url).origin
+    const records = Schema.decodeUnknownSync(
+      Schema.fromJsonString(Schema.Array(Schema.Struct({ evidence: Schema.String, status: Schema.Number }))),
+    )
+    const scoped: ForkCyberScope.Manifest = {
+      ...manifest,
+      scope: { domains: ["127.0.0.1"], cidrs: [], excluded: [] },
+      rules_of_engagement: {
+        ...manifest.rules_of_engagement,
+        max_rps: 100,
+        web_identities: [{ label: "clean-install", origin }],
+      },
+    }
+    yield* Effect.gen(function* () {
+      yield* call(env.root.id, "engagement", { manifest: scoped })
+      yield* call(env.root.id, "notes", { append: "clean install observation" })
+      expect(yield* call(env.root.id, "notes", {})).toContain("clean install observation")
+      const first = records(yield* call(env.root.id, "http_request", { url: server.url.href }))[0]!
+      expect(first.status).toBe(200)
+      const sequence = yield* call(env.root.id, "http_sequence", {
+        action: "run",
+        label: "clean-install",
+        origin,
+        steps: [{ name: "read", url: "/sequence" }],
+      })
+      expect(JSON.parse(sequence)).toMatchObject({ verdict: "passed" })
+      const replay = records(yield* call(env.root.id, "http_replay", { source: first.evidence }))[0]!
+      expect(yield* call(env.root.id, "http_compare", { left: first.evidence, right: replay.evidence })).toContain(
+        '"same_body":true',
+      )
+      expect(yield* call(env.root.id, "evidence", { artifact: first.evidence })).toContain("opencyber-http-v1")
+      yield* call(env.root.id, "findings", {
+        write: {
+          id: "clean-install",
+          revision: 0,
+          title: "Clean install finding",
+          status: "candidate",
+          rationale: "Recorded without any container backend",
+          evidence: [first.evidence],
+        },
+      })
+      const started = JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "start" }))
+      expect(started.running).toBe(true)
+      expect(JSON.parse(yield* call(env.root.id, "cyber_proxy", { action: "stop" }))).toEqual({ running: false })
+      expect(yield* call(env.root.id, "cyber_report", {})).toContain("Clean install finding")
+      const capabilities = JSON.parse(yield* call(env.root.id, "cyber_capabilities", {}))
+      const names = capabilities.current.tools.map((tool: { name: string }) => tool.name)
+      for (const name of [
+        "engagement",
+        "notes",
+        "evidence",
+        "findings",
+        "cyber_report",
+        "cyber_capabilities",
+        "http_request",
+        "http_replay",
+        "http_compare",
+        "http_sequence",
+        "cyber_proxy",
+      ])
+        expect(names).toContain(name)
+      for (const retired of ["kali_run", "kali_environment"])
+        expect(names).not.toContain(retired)
+      expect(requests).toEqual(["/", "/sequence", "/"])
+    }).pipe(env.provide)
+  }),
+)
+
 it.live("requires English operational writing across primary, worker, reporting and auxiliary requests", () =>
   Effect.gen(function* () {
     const env = yield* project
@@ -1457,7 +1545,7 @@ it.live("phase restrictions reject direct tool calls even with permissive agent 
             agent.permissions.push({ action: "*", resource: "*", effect: "allow" })
           }),
         )
-        for (const tool of ["shell", "kali_run", "cyber_proxy", "http_replay", "webfetch", "subagent"]) {
+        for (const tool of ["shell", "http_sequence", "cyber_proxy", "http_replay", "webfetch", "subagent"]) {
           expect(String(yield* call(env.child.id, tool, {}, role).pipe(Effect.flip))).toContain(
             `Role ${role} cannot execute ${tool}`,
           )
@@ -1539,45 +1627,6 @@ it.live("recon HTTP permits observations but denies mutation methods and report 
           ).pipe(Effect.exit),
         ),
       ).toBe(true)
-    }).pipe(env.provide)
-  }),
-)
-
-it.live("Kali tools are native, optional and reject invalid scope, reporting agents and permission denials", () =>
-  Effect.gen(function* () {
-    const env = yield* project
-    const global = yield* Global.Service
-    yield* Effect.gen(function* () {
-      expect(String(yield* call(env.root.id, "kali_run", { argv: ["cat"] }).pipe(Effect.flip))).toContain("disabled")
-      yield* Effect.promise(() =>
-        Bun.write(
-          path.join(global.config, "opencyber-kali.jsonc"),
-          JSON.stringify({
-            image: `sha256:${"a".repeat(64)}`,
-            network: { kind: "none" },
-          }),
-        ),
-      )
-      expect(String(yield* call(env.root.id, "kali_run", { argv: ["cat"] }).pipe(Effect.flip))).toContain(
-        "explicit engagement",
-      )
-      yield* call(env.root.id, "engagement", { manifest })
-      expect(String(yield* call(env.root.id, "kali_run", { argv: ["nmap", "--version"] }).pipe(Effect.flip))).toContain(
-        "refused_by_policy",
-      )
-      expect(
-        Exit.isFailure(yield* call(env.child.id, "kali_run", { argv: ["cat"] }, "cyber-report").pipe(Effect.exit)),
-      ).toBe(true)
-      const agents = yield* Agent.Service
-      yield* agents.transform((editor) =>
-        editor.update(Agent.ID.make("build"), (agent) => {
-          agent.permissions.push({ action: "kali_run", resource: "*", effect: "deny" })
-        }),
-      )
-      expect(Exit.isFailure(yield* call(env.child.id, "kali_run", { argv: ["cat"] }).pipe(Effect.exit))).toBe(true)
-      expect(yield* call(env.root.id, "evidence", {})).toBe(
-        JSON.stringify({ items: [], offset: 0, limit: 25, has_more: false, next_offset: null }),
-      )
     }).pipe(env.provide)
   }),
 )

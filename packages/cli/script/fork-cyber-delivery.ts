@@ -7,14 +7,13 @@ import { cyberProfile } from "../src/fork-cyber-profile"
 
 // Deterministic CLI integration smoke. The local protocol fixture supplies tool calls, not model evaluations.
 const binary = process.argv[2]
-const image = process.env.OPENCYBER_TEST_KALI_IMAGE
-if (!binary || !image) throw new Error("Expected a CLI binary and OPENCYBER_TEST_KALI_IMAGE")
+if (!binary) throw new Error("Expected a CLI binary")
 const root = await mkdtemp(path.join(tmpdir(), "opencyber-delivery-"))
 await mkdir(path.join(root, "tmp"), { recursive: true })
 const project = path.join(root, "project")
 await mkdir(project, { recursive: true })
 const model = "fixture/fixture"
-const steps = ["engagement", "kali_run", "findings"]
+const steps = ["engagement", "http_request", "findings"]
 let step = 0
 const Output = Schema.Struct({ id: Schema.String })
 const Finding = Schema.Struct({ status: Schema.String, revision: Schema.Number })
@@ -22,6 +21,18 @@ const Finding = Schema.Struct({ status: Schema.String, revision: Schema.Number }
 await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
+      const target = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch() {
+              return new Response("delivery smoke target")
+            },
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      )
       yield* Effect.promise(() =>
         Bun.write(
           path.join(project, ".opencode", "cyber", "scope.jsonc"),
@@ -32,12 +43,6 @@ await Effect.runPromise(
             scope: { domains: ["127.0.0.1"], cidrs: [], excluded: [] },
             rules_of_engagement: { no_dos: true, max_rps: 100, window: "test", contact: "operator" },
           }),
-        ),
-      )
-      yield* Effect.promise(() =>
-        Bun.write(
-          path.join(root, "config", "opencode", "opencyber-kali.jsonc"),
-          JSON.stringify({ image, network: { kind: "none" } }),
         ),
       )
       const llm = Bun.serve({
@@ -77,15 +82,15 @@ await Effect.runPromise(
           }
           if (
             index >= 2 &&
-            !archive.query("SELECT id FROM execution WHERE tool = 'kali_run' AND status = 'completed'").get()
+            !archive.query("SELECT id FROM execution WHERE tool = 'http_request' AND status = 'completed'").get()
           )
-            throw new Error(`Kali execution did not complete: ${JSON.stringify(body.messages.at(-1))}`)
+            throw new Error(`HTTP execution did not complete: ${JSON.stringify(body.messages.at(-1))}`)
           const output =
             index >= 2
               ? Schema.decodeUnknownSync(Output)(
                   archive
                     .query(
-                      "SELECT a.id FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'kali_run' AND e.status = 'completed' ORDER BY e.started_at DESC, a.id DESC LIMIT 1",
+                      "SELECT a.id FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'http_request' AND e.status = 'completed' ORDER BY e.started_at DESC, a.id DESC LIMIT 1",
                     )
                     .get(),
                 )
@@ -94,14 +99,14 @@ await Effect.runPromise(
             index === 0
               ? {}
               : index === 1
-                ? { argv: ["true"], network: "none" }
+                ? { url: target.url.href }
                 : {
                     write: {
                       id: "reachable-service",
                       revision: 0,
-                      title: "Fixture offline execution",
+                      title: "Fixture clean-install request",
                       status: "candidate",
-                      rationale: "The operator-owned image executed the fixed command; protocol impact remains pending",
+                      rationale: "The native HTTP tool completed a request without a container runtime; impact remains pending",
                       evidence: [output!.id],
                     },
                   }
@@ -206,7 +211,7 @@ await Effect.runPromise(
         readonly: true,
       })
       const execution = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }))(
-        archive.query("SELECT status FROM execution WHERE tool = 'kali_run' ORDER BY started_at DESC LIMIT 1").get(),
+        archive.query("SELECT status FROM execution WHERE tool = 'http_request' ORDER BY started_at DESC LIMIT 1").get(),
       )
       const finding = Schema.decodeUnknownSync(Finding)(
         archive.query("SELECT status, revision FROM finding WHERE id = 'reachable-service'").get(),

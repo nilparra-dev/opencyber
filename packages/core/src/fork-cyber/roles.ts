@@ -43,13 +43,10 @@ const assess = [
   "http_replay",
   "cyber_proxy",
   "http_sequence",
-  "kali_run",
-  "kali_environment",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
 const web = ["http_replay", "cyber_proxy", "http_sequence"]
-const network = ["kali_run", "kali_environment"]
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return assess
@@ -60,7 +57,7 @@ export function tools(agent: string) {
   if (agent === "cyber-enum") return enumerate
   if (agent === "cyber-recon") return observe
   if (agent === "cyber-exploit-web") return [...observe, ...web]
-  if (agent === "cyber-exploit-net") return [...observe, ...network]
+  if (agent === "cyber-exploit-net") return observe
   // No tools until a laboratory VM tier with per-action approval exists (docs/cyber/toolset.md, R-4).
   if (agent === "cyber-postex") return []
   if (worker(agent)) return assess

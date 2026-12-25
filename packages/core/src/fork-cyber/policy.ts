@@ -37,8 +37,6 @@ const assessmentTools = [
   "http_replay",
   "http_sequence",
   "cyber_proxy",
-  "kali_run",
-  "kali_environment",
 ] as const
 
 // Development and free leave the catalog unrestricted; assessment uses its explicit catalog.

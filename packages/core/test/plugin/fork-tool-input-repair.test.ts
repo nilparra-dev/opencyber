@@ -45,13 +45,11 @@ test("preserves unrestricted alternatives, scalar roots and unsupported composit
     expect(ForkToolInputRepair.select(value, { anyOf: [claim, release] })).toBeUndefined()
 })
 
-test("defaults action-less read payloads only for tools with a read default", () => {
-  expect(ForkToolInputRepair.normalize("kali_environment", {})).toEqual({ action: "status" })
-  expect(ForkToolInputRepair.normalize("kali_environment", "{}")).toEqual({ action: "status" })
+test("retired read defaults no longer rewrite action-less payloads", () => {
+  expect(ForkToolInputRepair.normalize("kali_environment", {})).toEqual({})
+  expect(ForkToolInputRepair.normalize("kali_environment", "{}")).toBe("{}")
   expect(ForkToolInputRepair.normalize("kali_environment", { action: "stop" })).toEqual({ action: "stop" })
-  // Retired tools, foreign keys, unparseable values and other tools keep their own errors.
   expect(ForkToolInputRepair.normalize("cyber_tasks", {})).toEqual({})
-  expect(ForkToolInputRepair.normalize("cyber_tasks", "{}")).toBe("{}")
   expect(ForkToolInputRepair.normalize("kali_environment", { action: null })).toEqual({ action: null })
   expect(ForkToolInputRepair.normalize("kali_environment", { key: "x" })).toEqual({ key: "x" })
   expect(ForkToolInputRepair.normalize("notes", {})).toEqual({})
