@@ -6,6 +6,7 @@ import path from "node:path"
 import { ForkCyberCredentialLease } from "@opencode/core/fork-cyber/credential-lease"
 import { ForkCyberCredentials } from "@opencode/core/fork-cyber/credentials"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberDirectory } from "@opencode/core/fork-cyber/directory"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
@@ -581,35 +582,10 @@ test("the action union decodes the directory actions and refuses write-like oper
   }
 })
 
-test("the risk declarations place each directory action in the expected class and phase", () => {
-  const action = (
-    name: string,
-    input: Record<string, unknown>,
-    mode: "development" | "assessment",
-    agent: string,
-  ) => ForkCyberDecision.decide({ mode, agent, tool: "cyber_directory", input: { action: name, ...input } })
-  expect(ForkCyberDecision.actionID("cyber_directory", { action: "ldap_enum" })).toBe("cyber_directory.ldap_enum")
-  expect(action("ldap_enum", { host: "dc.lab.example.test" }, "development", "build")).toMatchObject({
-    decision: "allow",
-    risk: "R1",
-  })
-  expect(action("ldap_enum", { host: "dc.lab.example.test" }, "assessment", "cyber-code-review")).toMatchObject({
-    decision: "deny",
-    reason: "above_ceiling",
-  })
-  expect(action("kerberos_config", { artifact: "a" }, "assessment", "cyber-code-review")).toMatchObject({
-    decision: "allow",
-    risk: "R0",
-  })
-  expect(action("adcs_templates", { artifact: "a" }, "assessment", "cyber-code-review")).toMatchObject({
-    decision: "allow",
-    risk: "R0",
-  })
-  expect(action("collect", { host: "dc.lab.example.test" }, "assessment", "cyber-enum")).toMatchObject({
-    decision: "allow",
-    risk: "R1",
-  })
-  expect(action("modify", {}, "development", "build")).toMatchObject({ decision: "deny", reason: "undeclared_action" })
+test("retired cyber_directory has no native risk or phase declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_directory")).toBeUndefined()
+  expect(ForkCyberRoles.allowed("cyber-enum", "cyber_directory")).toBe(false)
+  expect(ForkCyberDecision.available("assessment", "cyber-enum", "cyber_directory")).toBe(false)
 })
 
 const engagement = (
@@ -668,7 +644,7 @@ const register = (env: Effect.Success<typeof environment>, label: string) => {
   })
 }
 
-test("a credential lease for an undeclared directory action is refused before any value leaves storage", async () => {
+test("diagnostic directory leases are refused when the native tool is retired", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -683,29 +659,12 @@ test("a credential lease for an undeclared directory action is refused before an
           agent: "build",
           mode: "development",
           label: "reader",
-          action: "cyber_directory.collect",
+          action: "cyber_directory.ldap_enum",
           target: { type: "host", value: "lab.test" },
           execution: "execution-1",
           now,
         }).pipe(Effect.flip)
-        expect(refused).toMatchObject({ diagnostic: { category: "refused_by_policy" } })
-        const granted = yield* ForkCyberCredentialLease.lease({
-          store: env.store,
-          keyFile: env.keyFile,
-          owner,
-          session: "session-1",
-          agent: "build",
-          mode: "development",
-          label: "reader",
-          action: "cyber_directory.ldap_enum",
-          target: { type: "host", value: "lab.test" },
-          execution: "execution-2",
-          now,
-        })
-        // The value is the password; its bind DN is the declared account. The probe reads it from the job file.
-        expect(granted.account).toBe(aliceDn)
-        expect(granted.value.toString()).toBe(alicePassword)
-        granted.release()
+        expect(String(refused)).toContain("no declared risk class")
       }),
     ),
   )

@@ -52,12 +52,8 @@ test("version and probe are typed; probe accepts only its implemented checks; ud
   expect(valid({ action: "probe", host: "10.20.40.2", port: 0, check: "redis_info" })).toBe(false)
 })
 
-test("version, udp_top and probe are scoped R1 actions in the decision function", () => {
-  const decide = (input: unknown) =>
-    ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_services", input })
-  expect(decide({ action: "version", host: "10.20.40.2", ports: [80] })).toMatchObject({ risk: "R1" })
-  expect(decide({ action: "udp_top", host: "10.20.40.2" })).toMatchObject({ risk: "R1" })
-  expect(decide({ action: "probe", host: "10.20.40.2", port: 80, check: "redis_info" })).toMatchObject({ risk: "R1" })
+test("retired cyber_services has no native version or probe decision declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_services")).toBeUndefined()
 })
 
 test("probe and version are refused before any Kali job; udp_top names the missing raw-socket capability", async () => {

@@ -1,5 +1,7 @@
 # Host assessment: `cyber_host` and the Linux host laboratory
 
+The `cyber_host` tool is retired in Phase 3; no current native tool runs SSH host audits. Stored host audit executions and evidence remain readable. The mechanism record below is historical.
+
 Status: `audit` and `privesc_config` are implemented and tested against the Linux laboratory. `patch_inventory` is not implemented. The Windows directory and the VM tier are not built. Work items: OC-301 (Linux half) and OC-302. Rules and the wider catalog are in [toolset.md](toolset.md); the brokering design is in [credentials.md](credentials.md).
 
 ## What the tool does

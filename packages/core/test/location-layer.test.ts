@@ -518,9 +518,6 @@ describe("LocationServiceMap", () => {
               "kali_environment",
               "cyber_proxy",
               "cyber_code_review",
-              "cyber_services",
-              "cyber_database",
-              "cyber_surface",
               "cyber_capabilities",
               "cyber_artifacts",
               "cyber_report",
@@ -528,8 +525,6 @@ describe("LocationServiceMap", () => {
               "cyber_container",
               "cyber_local_validation",
               "cyber_binary",
-              "cyber_host",
-              "cyber_directory",
               "cyber_supply_chain",
               "http_sequence",
             ].includes(name)

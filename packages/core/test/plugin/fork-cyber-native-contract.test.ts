@@ -86,7 +86,7 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 6,
+  version: 7,
   tools: [
     "cyber_artifacts",
     "cyber_binary",
@@ -94,15 +94,10 @@ const contract = {
     "cyber_cloud",
     "cyber_code_review",
     "cyber_container",
-    "cyber_database",
-    "cyber_directory",
-    "cyber_host",
     "cyber_local_validation",
     "cyber_proxy",
     "cyber_report",
-    "cyber_services",
     "cyber_supply_chain",
-    "cyber_surface",
     "engagement",
     "evidence",
     "findings",
@@ -133,36 +128,9 @@ const contract = {
     },
     cyber_capabilities: "R0",
     cyber_code_review: "R0",
-    cyber_host: { procedures: "R0", audit: "R1", privesc_config: "R1" },
-    cyber_directory: {
-      procedures: "R0",
-      ldap_enum: "R1",
-      password_policy: "R1",
-      collect: "R1",
-      kerberos_config: "R0",
-      adcs_templates: "R0",
-      auth_test: "R2",
-      crack: "R2",
-    },
     cyber_local_validation: "R2",
     cyber_report: "R0",
-    cyber_services: { procedures: "R0", scan: "R1", version: "R1", udp_top: "R1", probe: "R1" },
-    cyber_surface: {
-      procedures: "R0",
-      import: "R0",
-      "tls.probe": "R1",
-      "ssh.probe": "R1",
-      "identity.matrix": "R1",
-      "cloud.s3": "R1",
-      "cloud.policy": "R0",
-      "mobile.apk": "R0",
-      "wireless.pcap": "R0",
-      "binary.elf": "R0",
-      "binary.execute": "R2",
-      "ot.modbus": "R1",
-    },
     cyber_cloud: { iam_analyze: "R0", iac_scan: "R0", inventory: "R1", config_audit: "R1", k8s_rbac: "R1" },
-    cyber_database: { unauth_check: "R1", config_review: "R0", auth_test: "R2" },
     cyber_container: { dockerfile_lint: "R0", runtime_review: "R0", image_scan: "R0", pull: "R1" },
     engagement: "R0",
     evidence: "R0",
@@ -204,7 +172,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(6)
+      expect(contract.version).toBe(7)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -222,6 +190,8 @@ it.live("the versioned native tool contract matches registration, policy, roles,
 
       const assessment = new Set(ForkCyberPolicy.modeTools("assessment") ?? [])
       expect(contract.tools.filter((name) => !assessment.has(name))).toEqual([])
+      const upstreamModeTools = new Set(["subagent", "execute", "read", "glob", "grep", "write", "edit", "patch"])
+      expect([...assessment].filter((name) => !nativeSet.has(name) && !upstreamModeTools.has(name))).toEqual([])
       expect(ForkCyberPolicy.modeTools("development")).toBeUndefined()
       expect(ForkCyberPolicy.modeTools("free")).toBeUndefined()
 
@@ -245,6 +215,10 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       }
       const covered = new Set(roles.flatMap((role) => ForkCyberRoles.tools(role) ?? []))
       expect(contract.tools.filter((name) => !covered.has(name))).toEqual([])
+      const upstreamRoleTools = new Set(["execute", "read", "glob", "grep"])
+      for (const role of roles)
+        for (const name of ForkCyberRoles.tools(role) ?? [])
+          expect(nativeSet.has(name) || upstreamRoleTools.has(name)).toBe(true)
 
       const risks: string[] = []
       for (const [tool, declared] of Object.entries(contract.risks)) {

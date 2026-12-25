@@ -3,9 +3,6 @@ import { Effect, Schema } from "effect"
 import { mkdir, mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { ForkCyberServicesLab } from "../../core/test/fixture/fork-cyber-services/lab"
-import { ForkCyberSurfacesLab } from "../../core/test/fixture/fork-cyber-surfaces/lab"
-import { ForkCyberServiceValidation } from "../../core/src/fork-cyber/service-validation"
 import { cyberProfile } from "../src/fork-cyber-profile"
 
 // Deterministic CLI integration smoke. The local protocol fixture supplies tool calls, not model evaluations.
@@ -17,37 +14,31 @@ await mkdir(path.join(root, "tmp"), { recursive: true })
 const project = path.join(root, "project")
 await mkdir(project, { recursive: true })
 const model = "fixture/fixture"
-const surfaces = process.argv.includes("--surfaces")
-const steps = surfaces
-  ? ["engagement", "cyber_services", "cyber_surface", "cyber_surface", "findings"]
-  : ["engagement", "cyber_services", "findings"]
+const steps = ["engagement", "kali_run", "findings"]
 let step = 0
-const Scan = Schema.Struct({ execution: Schema.String })
+const Output = Schema.Struct({ id: Schema.String })
+const Finding = Schema.Struct({ status: Schema.String, revision: Schema.Number })
 
 await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
-      const lab = yield* surfaces ? ForkCyberSurfacesLab.open(image) : ForkCyberServicesLab.open(image)
       yield* Effect.promise(() =>
         Bun.write(
           path.join(project, ".opencode", "cyber", "scope.jsonc"),
-          JSON.stringify(
-            surfaces
-              ? {
-                  ...ForkCyberSurfacesLab.assessment.manifest,
-                  scope: {
-                    domains: [],
-                    cidrs: [],
-                    excluded: [],
-                    services: [{ target: "target", protocol: "tcp", ports: [8001, 8443, 8444] }],
-                  },
-                }
-              : ForkCyberServicesLab.assessment.manifest,
-          ),
+          JSON.stringify({
+            engagement: "delivery-lab",
+            authorized_by: "operator",
+            authorization_ref: "fixture",
+            scope: { domains: ["127.0.0.1"], cidrs: [], excluded: [] },
+            rules_of_engagement: { no_dos: true, max_rps: 100, window: "test", contact: "operator" },
+          }),
         ),
       )
       yield* Effect.promise(() =>
-        Bun.write(path.join(root, "config", "opencode", "opencyber-kali.jsonc"), JSON.stringify(lab.config)),
+        Bun.write(
+          path.join(root, "config", "opencode", "opencyber-kali.jsonc"),
+          JSON.stringify({ image, network: { kind: "none" } }),
+        ),
       )
       const llm = Bun.serve({
         hostname: "127.0.0.1",
@@ -84,75 +75,36 @@ await Effect.runPromise(
               { headers: { "content-type": "text/event-stream" } },
             )
           }
-          if (index >= 2 && !archive.query("SELECT id FROM execution WHERE tool = 'cyber_services' AND status = 'completed'").get())
-            throw new Error(`TCP inventory did not complete: ${JSON.stringify(body.messages.at(-1))}`)
+          if (
+            index >= 2 &&
+            !archive.query("SELECT id FROM execution WHERE tool = 'kali_run' AND status = 'completed'").get()
+          )
+            throw new Error(`Kali execution did not complete: ${JSON.stringify(body.messages.at(-1))}`)
           const output =
             index >= 2
-              ? Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, data: Schema.String }))(
+              ? Schema.decodeUnknownSync(Output)(
                   archive
                     .query(
-                      "SELECT id, data FROM artifact WHERE kind = 'output' AND execution IN (SELECT id FROM execution WHERE tool = 'cyber_services' AND status = 'completed') ORDER BY rowid DESC LIMIT 1",
+                      "SELECT a.id FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'kali_run' AND e.status = 'completed' ORDER BY e.started_at DESC, a.id DESC LIMIT 1",
                     )
                     .get(),
                 )
               : undefined
-          const scan = output
-            ? {
-                evidence: output.id,
-                ...Schema.decodeUnknownSync(Schema.fromJsonString(Scan))(Buffer.from(output.data, "base64").toString()),
-              }
-            : undefined
-          const tls =
-            surfaces && index >= 4
-              ? Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String, data: Schema.String })))(
-                  archive
-                    .query(
-                      "SELECT a.id, a.data FROM artifact a JOIN execution e ON e.id = a.execution AND e.owner = a.owner WHERE a.kind = 'output' AND e.tool = 'cyber_surface' AND e.status = 'completed' ORDER BY e.started_at, e.id",
-                    )
-                    .all(),
-                )
-              : []
-          if (surfaces && index >= 4) {
-            const reports = tls.map(
-              (item) =>
-                Schema.decodeUnknownSync(
-                  Schema.fromJsonString(
-                    Schema.Struct({ capture: Schema.Struct({ report: ForkCyberServiceValidation.Report }) }),
-                  ),
-                )(Buffer.from(item.data, "base64").toString()).capture.report,
-            )
-            if (
-              reports.length !== 2 ||
-              reports[0]?.protocol !== "tls" ||
-              reports[1]?.protocol !== "tls" ||
-              !reports[0].versions.some((row) => row.version === "TLSv1" && row.accepted) ||
-              reports[1].versions.some((row) => row.version === "TLSv1" && row.accepted) ||
-              !reports[1].versions.some((row) => row.version === "TLSv1.2" && row.accepted)
-            )
-              throw new Error("CLI TLS validation or healthy control failed")
-          }
-          const evidence = [...(scan ? [scan.evidence] : []), ...tls.map((item) => item.id)]
           const input =
             index === 0
               ? {}
               : index === 1
-                ? { action: "scan", host: "target", ports: surfaces ? [8444, 8001] : [8000, 8001] }
-                : surfaces && index === 2
-                  ? { module: "tls", action: "probe", host: "target", port: 8444 }
-                  : surfaces && index === 3
-                    ? { module: "tls", action: "probe", host: "target", port: 8443 }
-                    : {
-                        write: {
-                          id: "reachable-service",
-                          revision: 0,
-                          title: surfaces ? "Fixture legacy TLS" : "Fixture TCP listener",
-                          status: "candidate",
-                          rationale: surfaces
-                            ? "TLSv1 handshake succeeds and healthy control negotiates TLSv1.2; independent validation review remains pending"
-                            : "Reachable listener; protocol impact remains pending",
-                          evidence,
-                        },
-                      }
+                ? { argv: ["true"], network: "none" }
+                : {
+                    write: {
+                      id: "reachable-service",
+                      revision: 0,
+                      title: "Fixture offline execution",
+                      status: "candidate",
+                      rationale: "The operator-owned image executed the fixed command; protocol impact remains pending",
+                      evidence: [output!.id],
+                    },
+                  }
           step++
           const delta = {
             role: "assistant",
@@ -254,27 +206,19 @@ await Effect.runPromise(
         readonly: true,
       })
       const execution = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }))(
-        archive.query("SELECT status FROM execution WHERE tool = 'cyber_services'").get(),
+        archive.query("SELECT status FROM execution WHERE tool = 'kali_run' ORDER BY started_at DESC LIMIT 1").get(),
       )
-      const finding = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String, revision: Schema.Number }))(
+      const finding = Schema.decodeUnknownSync(Finding)(
         archive.query("SELECT status, revision FROM finding WHERE id = 'reachable-service'").get(),
       )
-      const tlsCount = surfaces
-        ? Schema.decodeUnknownSync(Schema.Struct({ count: Schema.Number }))(
-            archive
-              .query("SELECT COUNT(*) AS count FROM execution WHERE tool = 'cyber_surface' AND status = 'completed'")
-              .get(),
-          ).count
-        : 2
       if (
         execution.status !== "completed" ||
         finding.status !== "candidate" ||
         finding.revision !== 1 ||
-        tlsCount !== 2 ||
         step !== steps.length + 1
       )
         throw new Error(`Delivery acceptance failed; inspect ${root}`)
-      console.log(`CLI ${surfaces ? "TCP and TLS" : "TCP"} workflow passed; artifacts retained at ${root}`)
+      console.log(`CLI execution workflow passed; artifacts retained at ${root}`)
     }),
   ),
 )

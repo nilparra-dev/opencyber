@@ -1,5 +1,7 @@
 # Directory credential checks (OC-403)
 
+The `cyber_directory` auth_test and crack actions are retired in Phase 3; no current native tool tests or cracks directory credentials. Stored reports and evidence remain readable. The mechanism record below is historical.
+
 Design for issue [#89](https://github.com/nilparra-dev/opencyber/issues/89). [toolset.md](toolset.md) sets the rules (R-2, D-2, OC-403). The approval rules are in [approval.md](approval.md) and credential custody in [credentials.md](credentials.md).
 
 `cyber_directory` gains two R2 actions, `auth_test` and `crack`. Both are disabled by default. The read-only actions of the same tool (#74) live in a separate module.

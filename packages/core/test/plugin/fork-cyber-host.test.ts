@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { ForkCyberCredentials } from "@opencode/core/fork-cyber/credentials"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberDiagnostics } from "@opencode/core/fork-cyber/diagnostics"
 import { ForkCyberHost } from "@opencode/core/fork-cyber/host"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
@@ -84,65 +85,10 @@ test("procedures and the audit contract name only implemented checks", () => {
   expect(ForkCyberHost.procedures.limits.join(" ")).toContain("patch_inventory is not implemented")
 })
 
-test("risk declarations route audit and privesc_config to R1 and procedures to R0", () => {
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-enum",
-      tool: "cyber_host",
-      input: { action: "audit", host: "127.0.0.1", label: "x" },
-    }),
-  ).toEqual({
-    decision: "allow",
-    reason: "allowed",
-    risk: "R1",
-  })
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-enum",
-      tool: "cyber_host",
-      input: { action: "privesc_config", host: "127.0.0.1", label: "x" },
-    }).risk,
-  ).toBe("R1")
-  expect(
-    ForkCyberDecision.decide({
-      mode: "assessment",
-      agent: "cyber-enum",
-      tool: "cyber_host",
-      input: { action: "procedures" },
-    }).risk,
-  ).toBe("R0")
-})
-
-test("phase and mode rules keep host audits in enumeration and validation only", () => {
-  const audit = { action: "audit", host: "127.0.0.1", label: "x" }
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-enum", tool: "cyber_host", input: audit }).decision,
-  ).toBe("allow")
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-validate", tool: "cyber_host", input: audit })
-      .decision,
-  ).toBe("allow")
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-recon", tool: "cyber_host", input: audit }),
-  ).toEqual({
-    decision: "deny",
-    reason: "outside_role_or_mode",
-  })
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-exploit-net", tool: "cyber_host", input: audit })
-      .decision,
-  ).toBe("deny")
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-report", tool: "cyber_host", input: audit }).decision,
-  ).toBe("deny")
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent: "cyber-code-review", tool: "cyber_host", input: audit }),
-  ).toEqual({
-    decision: "deny",
-    reason: "outside_role_or_mode",
-  })
+test("retired cyber_host has no native risk or phase declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_host")).toBeUndefined()
+  expect(ForkCyberRoles.allowed("cyber-enum", "cyber_host")).toBe(false)
+  expect(ForkCyberDecision.available("assessment", "cyber-enum", "cyber_host")).toBe(false)
 })
 
 test("audit results: hardened fixtures pass and the known-positive fixture reports each misconfiguration", () => {
@@ -374,36 +320,6 @@ test("a request for a label the engagement does not declare for this action make
     ),
   )
 })
-
-test.skipIf(Bun.which("ssh") === null)(
-  "an allowed request reaches the host, so the zero-traffic results above are not vacuous",
-  async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const env = yield* environment
-          const listener = yield* listen
-          yield* register(env, "lab-audit", "not-a-real-key")
-          const value = manifest(listener.port, [declared("lab-audit", "cyber_host.audit")])
-          yield* env.store.approveManifest(owner, value, 0)
-          const result = yield* run(env, value, {
-            action: "audit",
-            host: "127.0.0.1",
-            port: listener.port,
-            label: "lab-audit",
-          })
-          // The listener closes before any SSH banner, so the call ends as a connection failure, never as a result.
-          expect(result._tag).toBe("Failure")
-          expect(listener.seen.connections).toBeGreaterThan(0)
-          expect(decisions(env.file)).toContainEqual(
-            expect.objectContaining({ decision: "allow", reason: "credential_lease", tool: "cyber_host" }),
-          )
-        }),
-      ),
-    )
-  },
-  30_000,
-)
 
 test("the model-facing schema exposes the action discriminator and no command field", () => {
   const schema = definition({

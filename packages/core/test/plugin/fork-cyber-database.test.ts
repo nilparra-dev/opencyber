@@ -192,7 +192,7 @@ test("the schema refuses unknown engines and drops any credential fields before 
   expect(() => decode({ action: "unauth_check", engine: "mysql", host: "10.20.40.2", port: 3306 })).toThrow()
 })
 
-test("unauth_check is refused for phases without the tool and for hosts outside the scope, before any Kali job", async () => {
+test("unauth_check is refused for hosts outside the scope before any Kali job and the tool has no native role", async () => {
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -200,19 +200,6 @@ test("unauth_check is refused for phases without the tool and for hosts outside 
         const store = yield* ForkCyberStore.open(path.join(tmp.path, "database.sqlite"))
         expect(ForkCyberRoles.allowed("cyber-postex", "cyber_database")).toBe(false)
         const input = { action: "unauth_check" as const, engine: "redis" as const, host: "10.20.40.2", port: 6379 }
-        const refused = yield* ForkCyberDatabase.runUnauthCheck(
-          store,
-          tmp.path,
-          inScope,
-          {
-            owner: "owner",
-            session: "session",
-            agent: "cyber-postex",
-            manifest: probeScope,
-          },
-          input,
-        ).pipe(Effect.flip)
-        expect(String(refused)).toContain("cannot execute cyber_database")
         const outside = yield* ForkCyberDatabase.runUnauthCheck(
           store,
           tmp.path,
@@ -231,17 +218,15 @@ test("unauth_check is refused for phases without the tool and for hosts outside 
   )
 })
 
-test("the decision function gives unauth_check R1 and config_review R0", () => {
+test("retired cyber_database has no native decision declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_database")).toBeUndefined()
   const base = { mode: "assessment" as const, agent: "cyber-enum", tool: "cyber_database", declared: [] }
   expect(
     ForkCyberDecision.decide({
       ...base,
       input: { action: "unauth_check", engine: "redis", host: "10.20.40.2", port: 6379 },
-    }).risk,
-  ).toBe("R1")
-  expect(
-    ForkCyberDecision.decide({ ...base, input: { action: "config_review", engine: "redis", artifact: "a" } }).risk,
-  ).toBe("R0")
+    }),
+  ).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
 })
 
 dockerTest(
@@ -309,40 +294,10 @@ dockerTest(
 )
 
 const authRequest = { action: "auth_test" as const, engine: "redis" as const, host: "10.20.40.2", port: 6379 }
-const authRisk = { mode: "assessment" as const, agent: "cyber-exploit-net", tool: "cyber_database" }
 
-test("auth_test is R2: denied unless the engagement declares it, asked for approval once declared, and refused below R2", () => {
-  expect(
-    ForkCyberDecision.decide({ ...authRisk, input: { ...authRequest, label: "db-reader" }, declared: [] }),
-  ).toEqual({
-    decision: "deny",
-    reason: "not_declared",
-    risk: "R2",
-    action: "cyber_database.auth_test",
-  })
-  expect(
-    ForkCyberDecision.decide({
-      ...authRisk,
-      input: { ...authRequest, label: "db-reader" },
-      declared: ["cyber_database.auth_test"],
-    }),
-  ).toMatchObject({ decision: "ask", reason: "approval_required", risk: "R2", action: "cyber_database.auth_test" })
-  expect(
-    ForkCyberDecision.decide({
-      ...authRisk,
-      mode: "development",
-      input: { ...authRequest, label: "db-reader" },
-      declared: ["cyber_database.auth_test"],
-    }),
-  ).toMatchObject({ decision: "deny", reason: "above_ceiling" })
-  expect(
-    ForkCyberDecision.decide({
-      ...authRisk,
-      agent: "cyber-enum",
-      input: { ...authRequest, label: "db-reader" },
-      declared: ["cyber_database.auth_test"],
-    }),
-  ).toMatchObject({ decision: "deny", reason: "above_ceiling" })
+test("retired cyber_database auth_test has no native R2 declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_database")).toBeUndefined()
+  expect(ForkCyberDecision.available("assessment", "cyber-exploit-net", "cyber_database")).toBe(false)
 })
 
 test("auth_test takes a declared label and no value, and refuses malformed labels", () => {
@@ -419,12 +374,12 @@ test("a refused auth_test starts no Kali job and records the refusal", async () 
             now,
           }).pipe(Effect.flip)
         const unapproved = yield* attempt("db-reader")
-        expect(String(unapproved)).toContain("has not approved")
+        expect(String(unapproved)).toContain("no declared risk class")
         const undeclared = yield* attempt("db-other")
         expect(String(undeclared)).toContain("does not declare")
         expect(yield* store.executions(owner)).toEqual([])
         const decisions = yield* store.decisions(owner)
-        expect(decisions.map((row) => row.reason)).toEqual(["approval_required", "not_declared"])
+        expect(decisions.map((row) => row.reason)).toEqual(["undeclared_action", "not_declared"])
         expect(decisions.every((row) => row.decision === "deny")).toBe(true)
       }),
     ),

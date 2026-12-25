@@ -34,13 +34,10 @@ const assessmentTools = [
   "cyber_capabilities",
   "cyber_report",
   "http_request",
-  "cyber_services",
   "cyber_artifacts",
   "cyber_binary",
-  "cyber_directory",
   "cyber_cloud",
   "cyber_container",
-  "cyber_database",
   "http_replay",
   "http_sequence",
   "cyber_supply_chain",
@@ -48,8 +45,6 @@ const assessmentTools = [
   "kali_run",
   "kali_environment",
   "cyber_code_review",
-  "cyber_surface",
-  "cyber_host",
   "cyber_local_validation",
 ] as const
 

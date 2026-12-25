@@ -27,7 +27,7 @@ const declared = (overrides: Partial<Declaration> = {}): Declaration => ({
   kind: "directory_bind",
   read_only: true,
   targets: [{ type: "host", value: "lab.test" }],
-  actions: ["cyber_services.version"],
+  actions: ["cyber_cloud.inventory"],
   ...overrides,
 })
 
@@ -78,7 +78,7 @@ const request = (
   agent: "cyber-enum",
   mode: "assessment",
   label: "ad-reader",
-  action: "cyber_services.version",
+  action: "cyber_cloud.inventory",
   target: { type: "host", value: "lab.test" },
   execution: "execution-1",
   now,
@@ -130,13 +130,13 @@ test("grants a declared read-only lease, records it and zeroes the value on rele
           expect.objectContaining({
             outcome: "granted",
             reason: "declared",
-            action: "cyber_services.version",
+            action: "cyber_cloud.inventory",
             label: "ad-reader",
             target: "host:lab.test",
           }),
         ])
         expect(decisionRows(env)).toEqual([
-          expect.objectContaining({ tool: "cyber_services", decision: "allow", reason: "credential_lease", risk: "R1" }),
+          expect.objectContaining({ tool: "cyber_cloud", decision: "allow", reason: "credential_lease", risk: "R1" }),
         ])
       }),
     ),
@@ -151,7 +151,7 @@ test("refuses leases the engagement does not declare, and records each refusal",
         yield* register(env)
         expect(yield* outcome(env)).toBe("refused_by_policy")
         yield* approve(env, [declared()])
-        expect(yield* outcome(env, { action: "cyber_services.scan" })).toBe("refused_by_policy")
+        expect(yield* outcome(env, { action: "cyber_cloud.config_audit" })).toBe("refused_by_policy")
         expect(yield* outcome(env, { target: { type: "host", value: "other.test" } })).toBe("refused_by_policy")
         expect(yield* outcome(env, { label: "other-label" })).toBe("refused_by_policy")
         expect(leaseRows(env).map((row) => row.reason)).toEqual([
@@ -184,7 +184,7 @@ test("refuses targets outside the recorded scope, write-capable actions and unde
         expect(
           yield* outcome(env, {
             label: "bucket-reader",
-            action: "cyber_services.version",
+            action: "cyber_cloud.inventory",
             target: { type: "cloud_resource", value: "arn:aws:s3:::other-bucket" },
           }),
         ).toBe("outside_scope")

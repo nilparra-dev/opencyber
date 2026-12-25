@@ -20,8 +20,6 @@ const administrative = new Set([
   "kali_environment",
   "cyber_proxy",
   "cyber_code_review",
-  "cyber_services",
-  "cyber_surface",
   "cyber_capabilities",
   "cyber_artifacts",
   "cyber_binary",

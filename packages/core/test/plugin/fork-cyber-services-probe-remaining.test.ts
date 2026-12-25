@@ -60,16 +60,8 @@ test("the remaining probe checks are typed; anonymous FTP login is not an accept
   expect(ForkCyberServices.procedures.probe.not_implemented).toEqual(["ftp_anonymous"])
 })
 
-test("every remaining probe check is a scoped R1 action in the decision function", () => {
-  const decide = (check: string) =>
-    ForkCyberDecision.decide({
-      mode: "development",
-      agent: "build",
-      tool: "cyber_services",
-      input: { action: "probe", host: "10.20.50.2", port: 389, check },
-    })
-  const checks = ["ldap_root_dse", "smb_signing", "nfs_exports", "mongodb_build_info"]
-  checks.forEach((check) => expect(decide(check)).toMatchObject({ risk: "R1" }))
+test("retired cyber_services has no native probe decision declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_services")).toBeUndefined()
 })
 
 test("refused remaining probes name their reason and start no Kali job", async () => {

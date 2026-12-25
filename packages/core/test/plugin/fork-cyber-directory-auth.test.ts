@@ -6,6 +6,7 @@ import path from "node:path"
 import { ForkCyberCredentialLease } from "@opencode/core/fork-cyber/credential-lease"
 import { ForkCyberCredentials } from "@opencode/core/fork-cyber/credentials"
 import { ForkCyberDecision } from "@opencode/core/fork-cyber/decision"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberDiagnostics } from "@opencode/core/fork-cyber/diagnostics"
 import { ForkCyberDirectoryAuth } from "@opencode/core/fork-cyber/directory-auth"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
@@ -114,25 +115,10 @@ test("the directory actions are auth_test and crack, and nothing else decodes", 
   expect(decode({ action: "crack", format: "bcrypt", hashes: "artifact-id", wordlist: "words-id" })._tag).toBe("None")
 })
 
-test("auth_test and crack are R2 and need a declaration and an approval in assessment mode", () => {
-  const authInput = { action: "auth_test", label: "lab-alice", host }
-  const crackInput = { action: "crack", format: "nt", hashes: "hashes-id", wordlist: "words-id" }
-  const declared = ["cyber_directory.auth_test", "cyber_directory.crack"]
-  expect(ForkCyberDecision.decide({ mode: "assessment", agent, tool: "cyber_directory", input: authInput })).toEqual({
-    decision: "deny",
-    reason: "not_declared",
-    risk: "R2",
-    action: "cyber_directory.auth_test",
-  })
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent, tool: "cyber_directory", input: authInput, declared }),
-  ).toEqual({ decision: "ask", reason: "approval_required", risk: "R2", action: "cyber_directory.auth_test" })
-  expect(
-    ForkCyberDecision.decide({ mode: "assessment", agent, tool: "cyber_directory", input: crackInput, declared }),
-  ).toEqual({ decision: "ask", reason: "approval_required", risk: "R2", action: "cyber_directory.crack" })
-  expect(
-    ForkCyberDecision.decide({ mode: "development", agent, tool: "cyber_directory", input: authInput, declared }),
-  ).toEqual({ decision: "deny", reason: "above_ceiling", risk: "R2" })
+test("retired cyber_directory has no native auth_test or crack declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_directory")).toBeUndefined()
+  expect(ForkCyberRoles.allowed("cyber-validate", "cyber_directory")).toBe(false)
+  expect(ForkCyberDecision.available("assessment", "cyber-validate", "cyber_directory")).toBe(false)
 })
 
 test("each crack approval covers only its exact input, and an auth_test approval covers its host", () => {
@@ -143,46 +129,18 @@ test("each crack approval covers only its exact input, and an auth_test approval
   expect(target({ action: "auth_test", label: "lab-alice", host })).toBe(host)
 })
 
-test("a lease needs the declaration, the approval and a usable window, and releases its value", () =>
-  Effect.runPromise(
+test("diagnostic directory auth leases are refused when the native tool is retired", async () => {
+  await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const env = yield* fixture
-        const undeclared = yield* leaseAt(env, "lab-bob", now).pipe(Effect.flip)
-        expect(reason(undeclared)).toContain("does not declare")
-        const unapproved = yield* leaseAt(env, "lab-alice", now).pipe(Effect.flip)
-        expect(reason(unapproved)).toContain("not approved")
         yield* approve(env, "cyber_directory.auth_test", now + 3 * hour)
-        const granted = yield* leaseAt(env, "lab-alice", now)
-        expect(granted.value.toString("utf8")).toBe(valid)
-        granted.release()
-        expect(granted.value.every((byte) => byte === 0)).toBe(true)
+        const refused = yield* leaseAt(env, "lab-alice", now).pipe(Effect.flip)
+        expect(reason(refused)).toContain("no declared risk class")
       }),
     ),
-  ))
-
-test("the same label and host are paced for a minute and capped at three attempts in thirty minutes", () =>
-  Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const env = yield* fixture
-        yield* approve(env, "cyber_directory.auth_test", now + 5 * hour)
-        const first = yield* leaseAt(env, "lab-alice", now)
-        first.release()
-        const paced = yield* leaseAt(env, "lab-alice", now + 30_000).pipe(Effect.flip)
-        expect(reason(paced)).toContain("pacing window")
-        const second = yield* leaseAt(env, "lab-alice", now + minute + 1000)
-        second.release()
-        const third = yield* leaseAt(env, "lab-alice", now + 2 * minute + 2000)
-        third.release()
-        const capped = yield* leaseAt(env, "lab-alice", now + 3 * minute + 3000).pipe(Effect.flip)
-        expect(reason(capped)).toContain("used its attempts")
-        // Attempts older than the thirty-minute window no longer count.
-        const later = yield* leaseAt(env, "lab-alice", now + 2 * minute + 2000 + 30 * minute + 1000)
-        later.release()
-      }),
-    ),
-  ))
+  )
+})
 
 test("crack accepts only operator-supplied artifacts and never a credential label", () =>
   Effect.runPromise(

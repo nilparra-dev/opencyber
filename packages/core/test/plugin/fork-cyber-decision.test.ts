@@ -58,7 +58,7 @@ describe("declarations", () => {
     expect(classes).not.toContain("R3")
   })
 
-  test("R2 actions are exactly the database and directory credential tests, local validation and the surface binary", () => {
+  test("R2 actions are exactly local validation", () => {
     const r2 = [...granted].flatMap((tool) => {
       const governed = ForkCyberDecision.declaration(tool)
       if (governed === undefined) return []
@@ -67,13 +67,7 @@ describe("declarations", () => {
         .filter(([, risk]) => risk === "R2")
         .map(([action]) => `${tool}:${action}`)
     })
-    expect(r2.sort()).toEqual([
-      "cyber_database:auth_test",
-      "cyber_directory:auth_test",
-      "cyber_directory:crack",
-      "cyber_local_validation",
-      "cyber_surface:binary.execute",
-    ])
+    expect(r2.sort()).toEqual(["cyber_local_validation"])
   })
 })
 
@@ -107,19 +101,6 @@ describe("decisions", () => {
     ).toEqual({ decision: "ask", reason: "approval_required", risk: "R2", action: "cyber_local_validation" })
   })
 
-  test("declaring one R2 action does not declare another", () => {
-    const input = { module: "binary", action: "execute" }
-    expect(
-      ForkCyberDecision.decide({
-        mode: "assessment",
-        agent: "cyber-exploit-net",
-        tool: "cyber_surface",
-        input,
-        declared: ["cyber_local_validation"],
-      }),
-    ).toEqual({ decision: "deny", reason: "not_declared", risk: "R2", action: "cyber_surface.binary.execute" })
-  })
-
   test("a declaration never lifts the mode ceiling", () => {
     expect(
       ForkCyberDecision.decide({
@@ -132,21 +113,9 @@ describe("decisions", () => {
     ).toEqual({ decision: "deny", reason: "above_ceiling", risk: "R2" })
   })
 
-  test.each(["development", "assessment"] as const)("R2 surface binary execution is refused in %s", (mode) => {
-    const input = { module: "binary", action: "execute" }
-    const decision = verdict(mode, "cyber-exploit-net", "cyber_surface", input)
-    expect(decision.decision).toBe("deny")
-    expect(decision.risk).toBe("R2")
-  })
-
   test("action identifiers name the tool and its variant", () => {
     expect(ForkCyberDecision.actionID("cyber_local_validation", {})).toBe("cyber_local_validation")
-    expect(ForkCyberDecision.actionID("cyber_surface", { module: "binary", action: "execute" })).toBe(
-      "cyber_surface.binary.execute",
-    )
-    expect(ForkCyberDecision.actionID("cyber_surface", { action: "procedures", module: "ot" })).toBe(
-      "cyber_surface.procedures",
-    )
+    expect(ForkCyberDecision.actionID("cyber_proxy", { action: "history" })).toBe("cyber_proxy.history")
   })
 
   test("approval targets are endpoints without query strings", () => {
@@ -163,39 +132,6 @@ describe("decisions", () => {
     expect(first).toStartWith("input:")
     expect(ForkCyberDecision.approvalTarget({ source: "artifact-1" })).toBe(first)
     expect(ForkCyberDecision.approvalTarget({ source: "artifact-2" })).not.toBe(first)
-  })
-
-  test("surface variants are classified by module and action", () => {
-    const decide = (input: unknown) => verdict("assessment", "cyber-exploit-net", "cyber_surface", input).decision
-    expect(decide({ module: "binary", action: "elf" })).toBe("allow")
-    expect(decide({ module: "cloud", action: "policy" })).toBe("allow")
-    expect(decide({ module: "cloud", action: "s3" })).toBe("allow")
-    expect(decide({ module: "tls", action: "probe" })).toBe("allow")
-    expect(decide({ action: "procedures", module: "ot" })).toBe("allow")
-  })
-
-  test("an undeclared variant of a governed tool is denied as undeclared", () => {
-    expect(verdict("assessment", "cyber-exploit-net", "cyber_surface", { module: "ot", action: "probe" })).toEqual({
-      decision: "deny",
-      reason: "undeclared_action",
-    })
-    expect(verdict("assessment", "cyber-exploit-net", "cyber_services", { action: "unknown" })).toEqual({
-      decision: "deny",
-      reason: "undeclared_action",
-    })
-  })
-
-  test("R1 services scan is allowed for recon, and inventory procedures are R0", () => {
-    expect(verdict("assessment", "cyber-recon", "cyber_services", { action: "scan" })).toEqual({
-      decision: "allow",
-      reason: "allowed",
-      risk: "R1",
-    })
-    expect(verdict("assessment", "cyber-recon", "cyber_services", { action: "procedures" })).toEqual({
-      decision: "allow",
-      reason: "allowed",
-      risk: "R0",
-    })
   })
 
   test("R0 code-review tools stay available in development mode, including offline HTTP comparison", () => {
@@ -244,10 +180,5 @@ describe("catalog availability", () => {
 
   test("an R2 tool is offered in assessment, and each declared action is still decided separately", () => {
     expect(ForkCyberDecision.available("assessment", "cyber-validate", "cyber_local_validation")).toBe(true)
-  })
-
-  test("a tool with at least one permitted action is offered", () => {
-    expect(ForkCyberDecision.available("assessment", "cyber-exploit-net", "cyber_surface")).toBe(true)
-    expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_services")).toBe(true)
   })
 })

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import path from "node:path"
+import { ForkCyberRoles } from "@opencode/core/fork-cyber/roles"
 import { ForkCyberServices } from "@opencode/core/fork-cyber/services"
 import { ForkCyberKali } from "@opencode/core/fork-cyber/kali"
 import { ForkCyberScope } from "@opencode/core/fork-cyber/scope"
@@ -57,8 +58,8 @@ test("preflight scope, family, budget and role failures never contact Docker or 
         expect(String(yield* scan({ ...assessment, manifest: { ...assessment.manifest, derived: true } }))).toContain(
           "explicit engagement",
         )
-        expect(String(yield* scan({ ...assessment, agent: "cyber-report" }))).toContain("cannot execute")
-        expect(String(yield* scan({ ...assessment, agent: "cyber-code-review" }))).toContain("cannot execute")
+        expect(ForkCyberRoles.allowed("cyber-report", "cyber_services")).toBe(false)
+        expect(ForkCyberRoles.allowed("cyber-code-review", "cyber_services")).toBe(false)
         expect(
           String(
             yield* scan({

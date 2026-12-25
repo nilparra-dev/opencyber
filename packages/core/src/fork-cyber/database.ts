@@ -6,7 +6,6 @@ import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberHttp } from "./http.js"
 import { ForkCyberKali } from "./kali.js"
 import { ForkCyberOfflineAnalysis } from "./offline-analysis.js"
-import { ForkCyberRoles } from "./roles.js"
 import { ForkCyberScope } from "./scope.js"
 import { ForkCyberServices } from "./services.js"
 
@@ -66,8 +65,6 @@ export const runUnauthCheck = Effect.fn(function* (
   assessment: ForkCyberHttp.Assessment,
   input: Extract<Action, { action: "unauth_check" }>,
 ) {
-  if (!assessment.manifest.unrestricted && !ForkCyberRoles.allowed(assessment.agent, "cyber_database"))
-    return yield* Effect.fail(new Error(`Phase ${assessment.agent} cannot execute cyber_database`))
   const result = yield* ForkCyberServices.probe(store, profile, config, assessment, {
     action: "probe",
     host: input.host,

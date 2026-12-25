@@ -36,16 +36,13 @@ const read = [
 const observe = [
   ...read,
   "http_request",
-  "cyber_services",
   "cyber_artifacts",
   "cyber_binary",
-  "cyber_directory",
   "cyber_cloud",
   "cyber_container",
-  "cyber_database",
 ]
 // Host audits use brokered read-only logins (OC-302), so only enumeration and validation reach them.
-const enumerate = [...observe, "cyber_host"]
+const enumerate = [...observe]
 const assess = [
   ...observe,
   "http_replay",
@@ -54,13 +51,11 @@ const assess = [
   "kali_run",
   "kali_environment",
   "cyber_code_review",
-  "cyber_surface",
-  "cyber_host",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
 const web = ["http_replay", "cyber_proxy", "http_sequence"]
-const network = ["kali_run", "kali_environment", "cyber_surface", "cyber_directory"]
+const network = ["kali_run", "kali_environment"]
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return [...assess, "cyber_local_validation"]
@@ -68,7 +63,7 @@ export function tools(agent: string) {
   if (agent === "cyber-critic") return read
   if (agent === "cyber-report") return read
   if (agent === "cyber-code-review")
-    return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_directory", "cyber_supply_chain"]
+    return [...read, "cyber_code_review", "cyber_artifacts", "cyber_binary", "cyber_supply_chain"]
   if (agent === "cyber-enum") return enumerate
   if (agent === "cyber-recon") return observe
   if (agent === "cyber-exploit-web") return [...observe, ...web]

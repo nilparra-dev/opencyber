@@ -80,13 +80,10 @@ describe("fork-cyber mode tools", () => {
       "cyber_capabilities",
       "cyber_report",
       "http_request",
-      "cyber_services",
       "cyber_artifacts",
       "cyber_binary",
-      "cyber_directory",
       "cyber_cloud",
       "cyber_container",
-      "cyber_database",
       "http_replay",
       "http_sequence",
       "cyber_supply_chain",
@@ -94,12 +91,9 @@ describe("fork-cyber mode tools", () => {
       "kali_run",
       "kali_environment",
       "cyber_code_review",
-      "cyber_surface",
-      "cyber_host",
       "cyber_local_validation",
     ])
     expect(new Set(tools).size).toBe(tools.length)
-    expect(tools).toContain("cyber_directory")
     expect(tools).toContain("cyber_local_validation")
     expect(ForkCyberPolicy.allowed("assessment", "build", "write")).toBe(true)
     expect(ForkCyberPolicy.allowed("assessment", "cyber-report", "write")).toBe(false)
@@ -464,7 +458,16 @@ it.live("assessment applies exclusions to primary and generic children and treat
         availability: "available",
       })
       expect(enumeration.roles.find((role) => role.role === "cyber-enum")!.prohibited).toContain("kali_run")
+      const retired = [
+        "cyber_services",
+        "cyber_surface",
+        "cyber_host",
+        "cyber_directory",
+        "cyber_database",
+      ]
+      for (const tool of retired) expect(enumeration.current.tools.map((item) => item.name)).not.toContain(tool)
       const validation = yield* capabilities("cyber-validate")
+      for (const tool of retired) expect(validation.current.tools.map((item) => item.name)).not.toContain(tool)
       expect(validation.current.tools).toContainEqual({
         name: "kali_run",
         invocation: "direct",
