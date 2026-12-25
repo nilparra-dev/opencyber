@@ -17,7 +17,6 @@ import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
-import { createRuntimeSource } from "../../fork-cyber-runtime/ui"
 
 export default Runtime.handler(Commands, (input) =>
   Effect.gen(function* () {
@@ -110,7 +109,6 @@ export default Runtime.handler(Commands, (input) =>
     const runFork = Effect.runForkWith(context)
     const runPromise = Effect.runPromiseWith(context)
     const service = server.service
-    const global = yield* Global.Service
     const channel = process.env.OPENCODE_TUI_CHANNEL ?? OPENCODE_CHANNEL
     const { run } = yield* Effect.promise(() => import("@opencode/tui"))
     yield* run({
@@ -147,7 +145,6 @@ export default Runtime.handler(Commands, (input) =>
         get: () => runPromise(config.get()),
         update: (update) => runPromise(config.update(update)),
       },
-      runtime: createRuntimeSource(global.config),
       updater: {
         remote: requestedServer !== undefined,
         subscribe: (notify) => {

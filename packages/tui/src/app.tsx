@@ -70,7 +70,6 @@ import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
 import { DialogUsage } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
-import { DialogRuntime } from "./component/dialog-runtime"
 import { DialogConfig } from "./component/dialog-config"
 import { DialogDebug } from "./component/dialog-debug"
 import { DialogPair } from "./component/dialog-pair"
@@ -101,7 +100,6 @@ import { PromptRefProvider, usePromptRef } from "./context/prompt"
 import { Config, ConfigProvider, useConfig } from "./config"
 import { newSessionLocation } from "./config/new-session-location"
 import { UpdateNotificationProvider, useUpdateNotification, type UpdateSource } from "./context/update-notification"
-import { RuntimeStatusProvider, type RuntimeSource } from "./context/runtime-status"
 import { PluginProvider, usePlugin, type PackageSource } from "./plugin/context"
 import { localPluginDirectories } from "./plugin/discovery"
 import { PluginRoute, Slot } from "./plugin/render"
@@ -205,7 +203,6 @@ export type TuiInput = {
   args: Args
   config: Config.Interface
   updater?: UpdateSource
-  runtime?: RuntimeSource
   packages: PackageSource
   environment?: Readonly<Record<string, string>>
   terminalHandoff?: () => Promise<
@@ -426,7 +423,6 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                           <ClientMcp />
                                                           <LocalProvider>
                                                             <PromptStashProvider>
-                                                              <RuntimeStatusProvider source={input.runtime}>
                                                               <DialogProvider>
                                                                 <FrecencyProvider>
                                                                   <PromptHistoryProvider>
@@ -453,7 +449,6 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                                   </PromptHistoryProvider>
                                                                 </FrecencyProvider>
                                                               </DialogProvider>
-                                                              </RuntimeStatusProvider>
                                                             </PromptStashProvider>
                                                           </LocalProvider>
                                                         </ThemeProvider>
@@ -1114,15 +1109,6 @@ function App() {
         slash: { name: "status" },
         run: () => {
           dialog.replace(() => <DialogStatus />)
-        },
-        category: "System",
-      },
-      {
-        name: "opencode.runtime",
-        title: "Assessment runtime",
-        slash: { name: "runtime", aliases: ["setup-runtime"] },
-        run: () => {
-          dialog.replace(() => <DialogRuntime />)
         },
         category: "System",
       },

@@ -5,7 +5,6 @@ import { Global } from "@opencode/util/global"
 import type { TuiInput } from "../../src/app"
 import type { Config } from "../../src/config"
 import type { UpdateSource } from "../../src/context/update-notification"
-import type { RuntimeSource } from "../../src/context/runtime-status"
 import { tmpdir } from "./fixture"
 import { createEventStream, createFetch, type FetchHandler } from "./tui-client"
 
@@ -22,7 +21,6 @@ export async function createAppFixture(
     fetch?: FetchHandler
     // fork: drives the update notice with a fake updater (F-017)
     updater?: UpdateSource
-    runtime?: RuntimeSource
     // A renderer whose owner already set up its terminal, such as the simulation renderer.
     setup?: TestRendererSetup
   } = {},
@@ -70,7 +68,6 @@ export async function createAppFixture(
       terminalHandoff: async () => ({ renderer: setup.renderer, mode: "dark", complete: ready.resolve }),
       args: input.args ?? {},
       updater: input.updater, // fork: drives the update notice with a fake updater (F-017)
-      runtime: input.runtime,
       reconnectDelay: input.reconnectDelay,
       log: () => {},
     }).pipe(

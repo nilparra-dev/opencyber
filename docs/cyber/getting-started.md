@@ -7,7 +7,7 @@ This guide takes you from a fresh install to a first scoped assessment of a loca
 - Windows x64 or Linux x64 for the released binary.
 - A model provider account. Any provider OpenCode supports works, and Anthropic also accepts a Claude Pro/Max login.
 - For the operator scripts used below: a clone of this repository and [Bun](https://bun.sh) at the version in `package.json` (`packageManager`).
-- Optional: the assessment runtime for Kali jobs (Windows uses WSL2; Linux uses rootless Podman) and a Chromium executable for browser identities. Docker Desktop is not required.
+- No Kali, Docker, Podman, WSL, container engine or browser installation is required.
 
 ## Install
 
@@ -41,8 +41,8 @@ The profile directory must be absolute. The launcher gives the process its own d
 
 | Mode         | What it allows                                                                                              |
 | ------------ | ----------------------------------------------------------------------------------------------------------- |
-| `assessment` | Scoped HTTP, browser, Kali and surface tools up to R2. Scope changes become proposals the operator approves |
-| `free`       | Default. Every exposed tool and permission, including R2 and MCP servers. No scope, role or approval gate   |
+| `assessment` | The 11 native HTTP and API assessment tools within scope up to R2. Scope changes become proposals the operator approves |
+| `free`       | Default. Every tool and permission, including R2 and configured MCP servers. No scope, role or approval gate |
 
 A new profile has no logins. Authenticate inside it the first time (`/connect` in the TUI, or `opencyber auth login opencode` from the CLI). If you use Anthropic with a subscription, choose "Claude Pro/Max". To use the OpenCode Go models, choose the OpenCode account; the device login is stored in opencyber's own database.
 
@@ -74,14 +74,13 @@ If you already used an older `opencyber` build that shared `opencode.db`, export
 
 ## Check the setup
 
-Diagnose the profile before touching a target. These commands only read and write the profile's configuration:
+Diagnose the profile before touching a target. This command only reads and writes the profile's configuration:
 
 ```powershell
 bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/acme
-bun packages/core/script/fork-cyber-setup.ts --profile C:/labs/acme --runtime
 ```
 
-`--runtime` also inspects the configured engine (Docker, Podman, WSL2, Lima or remote SSH), the pinned image and the network with read-only commands. Inside a session, the model can call `cyber_capabilities` for the same diagnosis plus what each role is allowed to call. A valid configuration is not proof that a backend starts, only that it is set up.
+Inside a session, the model calls `cyber_capabilities` to inspect its role catalog, workspace permissions and the optional browser configuration used for PDF export. The 11 native tools need no container engine, WSL distribution or runtime setup.
 
 ## Record the scope
 
@@ -116,20 +115,15 @@ bun packages/core/script/fork-cyber-authorize.ts C:/labs/acme ses_example C:/lab
 
 The model cannot run this command. For a single web service, `packages/core/script/fork-cyber-web-scope.ts` writes a service-only proposal from a URL. The scope fields (typed targets, services, S3 resources and exclusions) are described in the [plan](plan.md#phase-1-usage-and-migration).
 
-## Optional backends
+## Clean-install runtime
 
-- **Kali jobs.** Run `opencyber runtime setup`. On Windows it installs a managed WSL2 rootfs and never uses Docker Desktop; on Linux it uses rootless Podman. Then run `opencyber runtime doctor`. The TUI shows a `/runtime` notice and the same dialog when setup is needed. Outside free mode, `kali_run` only accepts allowlisted binaries. See the [signed runtime](runtime.md), the [Kali guide](kali.md) and the [network controls](network.md).
-- **Browser identities.** Register a Chromium executable with `fork-cyber-setup.ts --chromium <path>`. See the [browser guide](browser.md).
-
-Code review, offline artifact analysis and the HTTP tools work without Docker.
+All 11 native tools run without Kali, Docker, Podman, WSL, a container engine or an automatically downloaded browser component. The first run only starts OpenCyber with its normal update check; it does not download a Kali rootfs, container image, browser or MCP package. Historical Kali, browser, cloud and analyzer records remain readable through `evidence` and `cyber_report`. Report export works offline; when an already-installed Chrome, Edge or Chromium is available it may additionally render PDF, otherwise HTML and Markdown are produced.
 
 ## Run an assessment
 
-Start the TUI in your profile and describe the work in plain language. The primary agent reads the engagement, plans tasks with `cyber_tasks`, and delegates to phase agents. Delegation is manual by default: you approve each subagent call, or switch with `/subagents automatic`.
+Start the TUI in your profile and describe the work in plain language. The primary agent reads the engagement, sends scoped HTTP requests and sequences, records observations and blockers with `notes`, and delegates when useful. Delegation is manual by default: you approve each subagent call, or switch with `/subagents automatic`.
 
-You can also start with `/audit <target>`. The command checks the approved engagement before anything runs. If the engagement covers the target, it starts the exhaustive assessment runbook. If it does not, the agent records a scope proposal and stops before sending traffic; approve the proposal with `fork-cyber-authorize.ts` and run `/audit` again. `/audit` without a target resumes work against the current engagement. Intrusive R2 actions still require their own operator approval.
-
-Every tool call is checked against mode, role, risk and scope before it runs, and the decision is logged. Evidence lands in the profile's `evidence.sqlite`. A finding can only be confirmed after a `cyber-validate` task reproduces it. `cyber_report` gives the counts and pending coverage for the final report.
+Every tool call is checked against mode, role, risk and scope before it runs, and the decision is logged. Evidence lands in the profile's `evidence.sqlite`. A finding can only be confirmed after a supported validation record is bound to the candidate revision with completed output evidence and an independent reviewer supports that revision. `findings` records candidates, validation and reviews; `cyber_report` gives the counts and pending coverage for the final report; `/writeup` exports the report bundle offline.
 
 ## Export and clean up
 

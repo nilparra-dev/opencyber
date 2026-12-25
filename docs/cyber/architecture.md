@@ -14,7 +14,7 @@ flowchart LR
   client --> server[OpenCode server<br/>channel cyber]
   server --> models[(Model providers)]
   server --> plugin[ForkCyberPlugin]
-  plugin --> backends[HTTP, Kali, Chromium,<br/>cloud and local backends]
+  plugin --> backends[Scoped HTTP client, proxy,<br/>sequences and local evidence]
   backends --> targets[(In-scope targets)]
   server --> opencodedb[(opencode-cyber.db)]
   plugin --> evidencedb[(evidence.sqlite)]
@@ -59,14 +59,14 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 | Integration | Session lifecycle hooks: context, `execute.before`, `execute.after`, compaction      |
 | Policy      | Mode, role, risk class, scope and approval                                           |
 | Domains     | 11 typed tools grouped by target type, listed in the [tool reference](tools.md)      |
-| Backends    | Isolated, bounded execution: HTTP client, Kali jobs, Chromium identities, cloud APIs |
+| Backends    | Bounded execution: scoped HTTP client, capture proxy, sequences and local evidence; historical runtime records stay readable |
 | Evidence    | Artifacts, decisions, tasks, coverage and findings, across all planes                |
 
 The code lives in `packages/core/src/fork-cyber/` (one module per domain), with tool registrations and the session hooks under `packages/core/src/fork-cyber/tools/`. `packages/core/src/plugin/fork-cyber.ts` is the thin plugin entrypoint. Tests are in `packages/core/test/plugin/fork-cyber*.test.ts`.
 
 What is stored: the input and output of every non-administrative execution, binary artifacts with hashes, provenance, effective scope, allow and deny decisions, approvals, tasks, coverage and findings.
 
-What is not stored: model reasoning, provider secrets, credential values (only leases), and the internal state of Kali or Chromium.
+What is not stored: model reasoning or provider secrets. Secrets recorded historically inside evidence remain protected by the same redaction and access rules; retired runtime internal state was never stored.
 
 ## What happens in a tool call
 
@@ -118,7 +118,7 @@ Each decision, allowed or denied, is written to `cyber_decision` before anything
 
 ### Modes
 
-`assessment` and `free` both disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions. `assessment` scopes HTTP, browser, Kali and surface tools and enforces roles, ceilings, declarations and approvals; `free` leaves the exposed global catalog unrestricted and is the published default. The server reports its effective mode on `/api/info`; clients verify it matches the requested mode before opening or resuming an audit and display the active mode in the startup notice and TUI footers. The internal `development` mode keeps ordinary OpenCode access and project discovery for foreign channels and source builds; it is not an OpenCyber mode. Retired `review` and `development` values stop OpenCyber startup with guidance, and profiles are never upgraded automatically. The [audit corrections](audit.md#controlled-modes) explain the details.
+`assessment` and `free` both disable target configuration, plugins, MCP servers, agents and instruction discovery before the Location starts, so a reviewed repository cannot load its own extensions. `assessment` scopes the 11 native HTTP and API tools and enforces roles, ceilings, declarations and approvals; `free` leaves the exposed global catalog unrestricted and is the published default. Neither mode installs or requires Kali, Docker, Podman, WSL or a browser. The server reports its effective mode on `/api/info`; clients verify it matches the requested mode before opening or resuming an audit and display the active mode in the startup notice and TUI footers. The internal `development` mode keeps ordinary OpenCode access and project discovery for foreign channels and source builds; it is not an OpenCyber mode. Retired `review` and `development` values stop OpenCyber startup with guidance, and profiles are never upgraded automatically. The [audit corrections](audit.md#controlled-modes) explain the details.
 
 Modes are policy, not a process sandbox. Approved operator plugins keep the service's OS permissions.
 
@@ -138,15 +138,15 @@ The approval lasts ten minutes and there is no "always". It does not prove that 
 | Agent               | Ceiling | Main lane                                                          | Can confirm findings          | Notes                                                                  |
 | ------------------- | ------- | ------------------------------------------------------------------ | ----------------------------- | ---------------------------------------------------------------------- |
 | primary (top-level) | By mode | Full assessment set plus delegation                                | Yes, with validation evidence and an independent critic support review | Only agent that can propose or change scope. In assessment it proposes |
-| `cyber-recon`       | R1      | Observe: read, glob, grep, HTTP GET/HEAD/OPTIONS                    | No                            | Never exploits. No shell, no arbitrary Kali                            |
-| `cyber-enum`        | R1      | Read, HTTP, artifacts and analysis surfaces                        | No                            | Produces candidates for exploitation                                   |
-| `cyber-exploit-web` | R2      | HTTP replay, sequence and proxy                                    | Only with validation and an independent critic review | No Kali, no host shell                                                 |
+| `cyber-recon`       | R1      | Observe: read, glob, grep, HTTP GET/HEAD/OPTIONS                    | No                            | Never exploits. No shell or replay                                  |
+| `cyber-enum`        | R1      | Read, notes, evidence and HTTP requests                            | No                            | Produces candidates for exploitation                                   |
+| `cyber-exploit-web` | R2      | HTTP replay, sequence and proxy                                    | Only with validation and an independent critic review | No host shell                                                           |
 | `cyber-exploit-net` | R2      | HTTP request and offline evidence analysis                         | Only with validation and an independent critic review | No web tools                                                           |
 | `cyber-postex`      | none    | None                                                               | No                            | No tools until a lab VM tier with per-action approval exists           |
 | `cyber-validate`    | R2      | HTTP, evidence and findings validation                             | After an independent critic review | Reproduces from scratch and does not improve the finding          |
 | `cyber-critic`      | R0      | Read evidence and report; record `findings` review verdicts          | No                            | Must be a different session from validation; never sends traffic        |
-| `cyber-code-review` | R0      | Source review, SARIF, artifacts, binary                            | No                            | Never runs project code                                                |
-| `cyber-report`      | R0      | Read-only: tasks, coverage, findings, report                       | No                            | Never changes scope, notes, findings or the environment                |
+| `cyber-code-review` | R0      | Read local source, notes, evidence and findings                    | No                            | Historical source-review records; never runs project code              |
+| `cyber-report`      | R0      | Read-only: historical coverage, findings, report                   | No                            | Never changes scope, notes, findings or the environment                |
 
 The role lanes are in `packages/core/src/fork-cyber/roles.ts` and the risk table in `packages/core/src/fork-cyber/decision.ts`.
 

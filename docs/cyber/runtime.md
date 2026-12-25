@@ -1,5 +1,7 @@
 # Signed assessment runtime
 
+Phase 3 retired every Kali-backed tool. This document is a historical record of the managed runtime; no current native tool requires it, the TUI `/runtime` notice and dialog are removed, and first run downloads no runtime component. Existing configurations, WSL distributions and files are left untouched for historical data.
+
 Phase B1 of [coverage and runtime](coverage-runtime.md) makes the toolbox image operator-managed. The operator installs one digest-pinned image; OpenCyber verifies its cosign keyless signature, pulls it by digest, records the local image ID and uses that ID for every job. The model never chooses the image, the signature, the backend or runtime flags.
 
 ## One-command setup

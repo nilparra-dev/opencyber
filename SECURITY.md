@@ -10,13 +10,13 @@ OpenCyber exists for authorized security testing. Running it against a system wi
 
 ### The agent is not sandboxed
 
-The permission system is a UX control: it asks before actions, and the operator can deny them. It is not an isolation boundary. An approved shell command, plugin, MCP server or Kali job runs with the permissions of the OpenCyber process.
+The permission system is a UX control: it asks before actions, and the operator can deny them. It is not an isolation boundary. An approved shell command, plugin or configured MCP server runs with the permissions of the OpenCyber process.
 
-If you need isolation, run OpenCyber in a VM or container, or use the `review` and `assessment` profiles. Those profiles disable target configuration, target plugins, MCP servers, agent discovery and instruction discovery before the Location starts. They still run as your operating-system user; they are a policy boundary, not a process sandbox.
+If you need isolation, run OpenCyber in a VM or container, or use the `assessment` profile. Assessment and free modes disable target configuration, target plugins, MCP servers, agent discovery and instruction discovery before the Location starts. They still run as your operating-system user; they are a policy boundary, not a process sandbox.
 
-### Kali and browser isolation are bounded
+### Current native tools have no container or browser sandbox
 
-Kali jobs run in a fresh container with explicit inputs, outputs and network policy. Docker is the boundary; a container escape or kernel bug is outside the assessment design. The browser manager launches a separate Chromium process with one context per identity and never uses your everyday browser profile. WebSockets, service workers, downloads and popups are not covered capture paths.
+Phase 3 retired the Kali-backed and browser tools. The 11 remaining native tools send scoped HTTP/API requests from the OpenCyber process, keep a local intercept proxy and archive evidence in local SQLite. They run on a clean install without Kali, Docker, Podman, WSL or a browser download. Historical findings, analyzer reports and captured evidence remain readable. An external MCP server or plugin you configure yourself runs outside this trust boundary and is counted apart from the native tools.
 
 ### Evidence and credentials are sensitive
 
@@ -41,7 +41,7 @@ The local server is opt-in. Set `OPENCODE_SERVER_PASSWORD` to require HTTP Basic
 | Permission-system bypass with an approval you granted | The permission system is not a sandbox |
 | LLM provider data handling | Governed by the provider you choose |
 | MCP servers, plugins and configuration you install | Outside the project's trust boundary |
-| Docker, Chromium or target-side compromise | Depends on the operator's environment and the target |
+| Target-side compromise or components you install | Depends on the target and the operator's environment |
 
 ## Reporting a vulnerability
 
