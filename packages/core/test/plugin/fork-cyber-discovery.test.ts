@@ -113,13 +113,8 @@ test("certificate transparency falls back from crt.sh to certspotter and records
     }),
   ))
 
-test("discovery decisions keep certificates and passive DNS at R0 and active actions at R1", () => {
-  const decide = (input: unknown) =>
-    ForkCyberDecision.decide({ mode: "development", agent: "build", tool: "cyber_discover", input })
-  expect(decide({ action: "passive_dns", host: "app.example.test", type: "A" })).toMatchObject({ risk: "R0" })
-  expect(decide({ action: "certificates", domain: "example.test" })).toMatchObject({ risk: "R0" })
-  expect(decide({ action: "host_sweep", cidr: "10.20.30.0/29" })).toMatchObject({ risk: "R1" })
-  expect(decide({ action: "fingerprint", url: "https://app.example.test/" })).toMatchObject({ risk: "R1" })
+test("retired cyber_discover has no native decision declaration", () => {
+  expect(ForkCyberDecision.declaration("cyber_discover")).toBeUndefined()
 })
 
 test("certificate lookups are refused without the declaration or outside scope, before any request", async () => {

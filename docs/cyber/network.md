@@ -110,7 +110,7 @@ Before network access, SQLite atomically reserves the full `bytes_per_job` again
 
 The command deadline is the smallest of the requested timeout, operator ceiling and engagement `duration_ms`. Existing CPU, memory, filesystem and output limits still apply. Each execution records the manifest and configuration, plus `kali.network.policy` with the resolved addresses, nftables rules, budget and cumulative reservation. `kali.network.counters` records terminal kernel counters when the guard remains available. Losing that audit or failing cleanup makes the execution an error. Cancellation still preserves available command output and cleans up containers.
 
-`cyber_fuzz` profile runs use this scoped profile because Schemathesis and Nuclei must reach the target. Offline imports do not start a Kali job. The profile's rate limit is enforced by the engine, while the separate connection, packet and byte budgets still bound the container network.
+Historically `cyber_fuzz` profile runs used this scoped profile because Schemathesis and Nuclei had to reach the target; the tool is retired in Phase 3. Offline imports did not start a Kali job. The profile's rate limit was enforced by the engine, while the separate connection, packet and byte budgets still bound the container network.
 
 A job uses the scope snapshot admitted at its start. Stop active work before changing its scope. Addresses behind a permitted host may serve other virtual hosts; an IP firewall cannot distinguish them. These numeric controls do not prove a request is nondestructive, enforce the free-text time window, or interpret `no_dos` as a semantic classifier. They do not cover raw sockets, devices, an allowed remote proxy's onward traffic, or unsupported browser capture paths.
 

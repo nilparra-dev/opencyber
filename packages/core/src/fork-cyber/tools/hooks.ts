@@ -25,7 +25,6 @@ const administrative = new Set([
   "cyber_capabilities",
   "cyber_artifacts",
   "cyber_binary",
-  "cyber_discover",
   "cyber_report",
   "cyber_local_validation",
 ])

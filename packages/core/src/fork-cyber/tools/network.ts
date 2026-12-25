@@ -7,14 +7,12 @@ import { ForkCyberDatabase } from "../database.js"
 import { ForkCyberDiagnostics } from "../diagnostics.js"
 import { ForkCyberDirectory } from "../directory.js"
 import { ForkCyberDirectoryAuth } from "../directory-auth.js"
-import { ForkCyberDiscovery } from "../discovery.js"
 import { ForkCyberHost } from "../host.js"
 import { ForkCyberIdentityCloud } from "../identity-cloud.js"
 import { ForkCyberKali } from "../kali.js"
 import { ForkCyberKaliAllowlist } from "../kali-allowlist.js"
 import { ForkCyberModules } from "../modules.js"
 import { ForkCyberOt } from "../ot.js"
-import { ForkCyberRoles } from "../roles.js"
 import { ForkCyberServiceValidation } from "../service-validation.js"
 import { ForkCyberServices } from "../services.js"
 import { ForkCyberSurface } from "../surface.js"
@@ -33,40 +31,6 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
   const topLevel = runtime.topLevel
 
   yield* runtime.context.tool.transform((editor) => {
-    editor.add({
-      name: "cyber_discover",
-      options: { codemode: false },
-      input: ForkCyberDiscovery.Action,
-      description:
-        "Discover within the engagement. passive_dns queries one authorized exact hostname for A, AAAA, CAA, CNAME, TXT, MX, NS or SOA through harness-controlled DNS and records resolver, records, TTL and no-records, NXDOMAIN, timeout and unsupported states. certificates lists in-scope names from public certificate transparency only when the engagement declares passive OSINT. host_sweep checks one declared IPv4 range from /24 to /32 with unprivileged Nmap ping probes in network-enabled Kali (host in free mode on WSL2, scoped Docker, or the Docker engagement network); it needs network budgets and, for workers, an active task claim. fingerprint reads one in-scope HTTP(S) URL and reports technology hints from headers, cookie names and HTML. Results are candidates or observations, not findings. Example: {\"action\":\"passive_dns\",\"host\":\"app.example.test\",\"type\":\"CAA\"}.",
-      execute: (input, context) =>
-        Effect.gen(function* () {
-          const assessment = yield* httpAssessment(context, "cyber_discover")
-          yield* permission.assert({
-            action: "cyber_discover",
-            resources: [ForkCyberDiscovery.target(input)],
-            save: [ForkCyberDiscovery.target(input)],
-            sessionID: context.sessionID,
-            agent: context.agent,
-            source: { type: "tool", messageID: context.messageID, id: context.id },
-          })
-          if (ForkCyberRoles.worker(context.agent)) yield* store.coordination.requireClaim(assessment)
-          if (input.action === "host_sweep") {
-            const runtime = yield* kali(context, "cyber_discover")
-            return {
-              content: JSON.stringify(
-                yield* ForkCyberDiscovery.sweep(store, global.data, runtime.configuration, runtime.assessment, input),
-              ),
-            }
-          }
-          return {
-            content: JSON.stringify(
-              yield* ForkCyberDiscovery.run(store, () => httpAssessment(context, "cyber_discover"), input),
-            ),
-          }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "cyber_discover"))),
-    })
-
     editor.add({
       name: "cyber_surface",
       options: { codemode: false },

@@ -31,17 +31,14 @@ const read = [
   "http_compare",
   "cyber_capabilities",
   "cyber_report",
-  "cyber_interact",
   "cyber_supply_chain",
 ]
 const observe = [
   ...read,
   "http_request",
-  "cyber_fuzz",
   "cyber_services",
   "cyber_artifacts",
   "cyber_binary",
-  "cyber_discover",
   "cyber_directory",
   "cyber_cloud",
   "cyber_container",

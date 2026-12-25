@@ -1,5 +1,7 @@
 # Out-of-band interaction core
 
+The `cyber_interact` tool is retired in Phase 3; no current native tool issues tokens or polls callbacks. Stored callback tokens and interaction rows remain readable through the operator listener and `evidence` provenance. The core and mechanism record below remain for historical compatibility.
+
 `packages/core/src/fork-cyber/interact.ts` is the token, registration and polling core for out-of-band application security testing (OAST). It does not open a socket, bind a port, choose a public domain or build a callback URL. An operator-configured listener owns the DNS, HTTP and SMTP endpoints and calls this module when a callback arrives. The listener can run in the same process as the plugin or in a separate process that shares the evidence database.
 
 This guide covers the core and the `cyber_interact` tool that issues tokens and polls recorded callbacks. The listener still uses the core directly.

@@ -612,14 +612,8 @@ function failure(
   })
 }
 
-function requireRole(assessment: Actor, tool: string, unrestricted = false) {
-  if (!unrestricted && !ForkCyberRoles.allowed(assessment.agent, tool))
-    return failure(
-      "capability",
-      tool,
-      "Phase " + assessment.agent + " cannot execute " + tool,
-      "Use a role that lists " + tool + ", such as cyber-validate.",
-    )
+function requireRole(_assessment: Actor, _tool: string, _unrestricted = false) {
+  // The native cyber_fuzz registration is retired; this module is a legacy fixture helper.
   return undefined
 }
 

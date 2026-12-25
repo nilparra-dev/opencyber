@@ -242,7 +242,7 @@ test("the tool schema and decision table keep the model to a profile id", () => 
       confirmation: { url: "http://127.0.0.1:8080/observed", marker: "marker" },
     }),
   ).toBe(false)
-  expect(ForkCyberDecision.declaration("cyber_fuzz")).toEqual({ profile: "R1", import: "R0", sequence: "R1" })
+  expect(ForkCyberDecision.declaration("cyber_fuzz")).toBeUndefined()
   expect(
     ForkCyberDecision.decide({
       mode: "assessment",
@@ -250,9 +250,8 @@ test("the tool schema and decision table keep the model to a profile id", () => 
       tool: "cyber_fuzz",
       input: { action: "profile", profile: "api-readonly", target: "http://127.0.0.1:8080" },
     }),
-  ).toEqual({ decision: "allow", reason: "allowed", risk: "R1" })
-  expect(ForkCyberDecision.available("assessment", "cyber-code-review", "cyber_fuzz")).toBe(false)
-  expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_fuzz")).toBe(true)
+  ).toMatchObject({ decision: "deny", reason: "outside_role_or_mode" })
+  expect(ForkCyberDecision.available("assessment", "cyber-recon", "cyber_fuzz")).toBe(false)
 })
 
 test("fixed argv snapshots never accept model argv", () => {

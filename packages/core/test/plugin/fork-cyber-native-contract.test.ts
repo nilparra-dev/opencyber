@@ -86,7 +86,7 @@ const call = Effect.fn(function* (sessionID: Session.ID, name: string, input: un
 // Explicit versioned list during the transition to the eleven-tool catalog. Update this constant and its version
 // together when a native tool name or action risk changes on purpose.
 const contract = {
-  version: 5,
+  version: 6,
   tools: [
     "cyber_artifacts",
     "cyber_binary",
@@ -96,10 +96,7 @@ const contract = {
     "cyber_container",
     "cyber_database",
     "cyber_directory",
-    "cyber_discover",
-    "cyber_fuzz",
     "cyber_host",
-    "cyber_interact",
     "cyber_local_validation",
     "cyber_proxy",
     "cyber_report",
@@ -120,10 +117,8 @@ const contract = {
   risks: {
     cyber_artifacts: "R0",
     cyber_binary: { pe: "R0", firmware: "R0" },
-    cyber_interact: { issue: "R0", list: "R0", poll: "R0" },
     http_sequence: "R1",
     cyber_supply_chain: { osv: "R0", sbom: "R0", vex: "R0", image: "R0" },
-    cyber_fuzz: { profile: "R1", import: "R0", sequence: "R1" },
     cyber_proxy: {
       start: "R1",
       status: "R0",
@@ -138,7 +133,6 @@ const contract = {
     },
     cyber_capabilities: "R0",
     cyber_code_review: "R0",
-    cyber_discover: { passive_dns: "R0", certificates: "R0", host_sweep: "R1", fingerprint: "R1" },
     cyber_host: { procedures: "R0", audit: "R1", privesc_config: "R1" },
     cyber_directory: {
       procedures: "R0",
@@ -185,7 +179,6 @@ const contract = {
 const nativeSet: ReadonlySet<string> = new Set(contract.tools)
 const readNative = [
   "cyber_capabilities",
-  "cyber_interact",
   "cyber_report",
   "cyber_supply_chain",
   "engagement",
@@ -211,7 +204,7 @@ it.live("the versioned native tool contract matches registration, policy, roles,
       const inventory = yield* tools.list()
       const byId = new Map(inventory.map((tool) => [tool.id, tool]))
 
-      expect(contract.version).toBe(5)
+      expect(contract.version).toBe(6)
       expect([...ForkCyberNativeTools.names].sort()).toEqual([...contract.tools].sort())
       const actualNative = inventory
         .filter((tool) => ForkCyberDecision.declaration(tool.id) !== undefined)
@@ -346,13 +339,29 @@ it.live("native tool hooks record decisions and executions for offline tools", (
       const hooks = yield* PluginHooks.Service
       expect(yield* hooks.has("tool", "execute.before")).toBe(true)
       expect(yield* hooks.has("tool", "execute.after")).toBe(true)
-      const result = JSON.parse(yield* call(env.root.id, "cyber_interact", { action: "list" }))
-      expect(result).toHaveProperty("execution")
       const store = yield* ForkCyberStore.open(path.join(global.data, "opencyber", "evidence.sqlite"))
+      yield* store.start({
+        id: "seed-hook-artifact",
+        owner: env.root.id,
+        session: env.root.id,
+        agent: "build",
+        tool: "http_request",
+        input: {},
+      })
+      const [artifact] = yield* store.artifact(
+        env.root.id,
+        "seed-hook-artifact",
+        "input",
+        Buffer.from("offline artifact text"),
+        "text/plain",
+      )
+      yield* store.finish(env.root.id, "seed-hook-artifact", "completed", {})
+      const result = JSON.parse(yield* call(env.root.id, "cyber_artifacts", { artifacts: [artifact!.id] }))
+      expect(result).toHaveProperty("execution")
       const executions = yield* store.executions(env.root.id)
-      expect(executions.some((row) => row.tool === "cyber_interact" && row.status === "completed")).toBe(true)
+      expect(executions.some((row) => row.tool === "cyber_artifacts" && row.status === "completed")).toBe(true)
       const decisions = yield* store.decisions(env.root.id)
-      expect(decisions.some((row) => row.tool === "cyber_interact" && row.decision === "allow")).toBe(true)
+      expect(decisions.some((row) => row.tool === "cyber_artifacts" && row.decision === "allow")).toBe(true)
     }).pipe(env.provide)
   }),
 )
