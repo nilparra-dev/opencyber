@@ -18,7 +18,7 @@ describe("shared error categories", () => {
   test("a failure reports its shared category, keeps its cause, and defaults to the category recovery", () => {
     const failure = new ForkCyberDiagnostics.Failure({
       category: "scope",
-      operation: "http_request",
+      operation: "request",
       message: "outside",
       target_started: false,
       effects: "not_started",
@@ -33,7 +33,7 @@ describe("shared error categories", () => {
   test("an explicit recovery replaces the category default", () => {
     const failure = new ForkCyberDiagnostics.Failure({
       category: "transport",
-      operation: "http_request",
+      operation: "request",
       message: "unreachable",
       target_started: true,
       effects: "unknown",

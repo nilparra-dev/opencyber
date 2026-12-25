@@ -28,11 +28,11 @@ Each mode has a ceiling: internal `development` allows R0 and R1, `assessment` a
 
 | Tool             | Risk                                                     | What it does                                                                                         | Guide                                      |
 | ---------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `http_request`   | R1                                                       | One HTTP(S) request inside scope. Every redirect is checked and the exact response bytes are stored. | [http](http.md)                     |
+| `request`   | R1                                                       | One HTTP(S) request inside scope. Every redirect is checked and the exact response bytes are stored. | [http](http.md)                     |
 | `cyber_proxy`    | `start`, `forward` R1. The other actions R0.             | Local HTTP(S) intercepting proxy: pause, edit, forward, drop, synthesize, match/replace rules and history. | [proxy](proxy.md)                   |
-| `http_sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. The jar stays sealed in the per-audit web session store; no credential tool is exposed. | [http sequence](http-sequence.md)   |
-| `http_replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
-| `http_compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
+| `sequence`  | R1                                                       | Runs up to 16 same-origin steps with one operator-declared web identity and a sealed cookie jar. The jar stays sealed in the per-audit web session store; no credential tool is exposed. | [http sequence](http-sequence.md)   |
+| `replay`    | R1                                                       | Replays a captured request, optionally with other headers to test another account.                   | [http](http.md)                     |
+| `compare`   | R0                                                       | Compares two captured responses without network traffic.                                             | [http](http.md)                     |
 
 ## Errors
 

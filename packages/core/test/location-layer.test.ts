@@ -502,7 +502,7 @@ describe("LocationServiceMap", () => {
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
           // fork: native cyber HTTP tools are present in every Location (F-014).
-          expect(blockedTools).toContain("http_request")
+          expect(blockedTools).toContain("request")
           // fork: cyber native tools have their own integration suite; preserve this upstream provider-isolation assertion (F-014).
           const upstreamTool = (name: string) =>
             builtIn(name) &&
@@ -511,13 +511,13 @@ describe("LocationServiceMap", () => {
               "notes",
               "evidence",
               "findings",
-              "http_request",
-              "http_replay",
-              "http_compare",
+              "request",
+              "replay",
+              "compare",
               "cyber_proxy",
               "capabilities",
               "report",
-              "http_sequence",
+              "sequence",
             ].includes(name)
           expect(blockedTools.filter(upstreamTool).sort()).toEqual([
             "edit",
@@ -537,7 +537,7 @@ describe("LocationServiceMap", () => {
           expect(allowedState.providers.some((provider) => provider.id === allowedID)).toBe(true)
           expect(allowedState.providers.some((provider) => provider.id === blockedID)).toBe(false)
           const allowedTools = allowedState.tools.map((tool) => tool.name)
-          expect(allowedTools).toContain("http_request")
+          expect(allowedTools).toContain("request")
           expect(blockedTools.includes("execute")).toBe(allowedTools.includes("execute"))
           media.forEach((name) => expect(allowedTools.includes(name)).toBe(blockedTools.includes(name)))
           expect(allowedTools.filter(upstreamTool).sort()).toEqual([

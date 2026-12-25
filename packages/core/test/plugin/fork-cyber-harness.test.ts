@@ -67,7 +67,7 @@ it.live("analyzes original late-body bytes and over sixteen captured chunks with
           yield* store.start({
             ...actor,
             id,
-            tool: "http_request",
+            tool: "request",
             input: {},
             provenance: { operation_class: "acquisition", url: `http://example.test/assets/${index}.js` },
           })
@@ -107,7 +107,7 @@ it.live("analyzes original late-body bytes and over sixteen captured chunks with
       remaining: 936,
       unit: "bytes",
     })
-    expect((yield* store.executionsPage(actor.owner, { tool: "http_request" })).items).toHaveLength(20)
+    expect((yield* store.executionsPage(actor.owner, { tool: "request" })).items).toHaveLength(20)
     const bounded = yield* ForkCyberArtifacts.run(store, actor, { artifacts: [artifacts[0]!], max_bytes: 1 })
     expect(bounded.capture.entries[0]!.status).toBe("byte_limit")
     expect(bounded.capture.coverage).toBe("partial")
@@ -132,7 +132,7 @@ it.live(
             yield* store.start({
               ...worker,
               id: `request-${index}`,
-              tool: "http_request",
+              tool: "request",
               input: {},
               provenance: { operation_class: "acquisition", password: "synthetic-detail-secret" },
             })
@@ -140,9 +140,9 @@ it.live(
             return finished[0]!.id
           }),
       )
-      const first = yield* store.executionsPage(actor.owner, { task: task.key, tool: "http_request" })
+      const first = yield* store.executionsPage(actor.owner, { task: task.key, tool: "request" })
       expect(first).toMatchObject({ limit: 25, has_more: true, next_offset: 25 })
-      const second = yield* store.executionsPage(actor.owner, { offset: first.next_offset!, tool: "http_request" })
+      const second = yield* store.executionsPage(actor.owner, { offset: first.next_offset!, tool: "request" })
       expect(second.items).toHaveLength(5)
       expect(second.has_more).toBe(false)
       expect(new Set([...first.items, ...second.items].map((row) => row.id)).size).toBe(30)
@@ -258,7 +258,7 @@ it.live("reports seven completed tasks and a blocked predecessor without extendi
         yield* store.start({
           ...worker,
           id: key,
-          tool: index ? "http_request" : "cyber_services",
+          tool: index ? "request" : "cyber_services",
           input: {},
           provenance: { operation_class: "acquisition" },
         })
@@ -303,7 +303,7 @@ it.live("reports seven completed tasks and a blocked predecessor without extendi
       { predecessor: "blocked", predecessor_status: "blocked", successor: "successor", successor_status: "completed" },
     ])
     expect(report.operations).toContainEqual({
-      tool: "http_request",
+      tool: "request",
       status: "completed",
       operation_class: "acquisition",
       count: 6,

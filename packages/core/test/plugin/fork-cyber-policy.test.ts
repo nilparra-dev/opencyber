@@ -47,7 +47,7 @@ describe("fork-cyber mode tools", () => {
   test("free leaves the catalog and every role unrestricted", () => {
     expect(ForkCyberPolicy.modeTools("free")).toBeUndefined()
     expect(ForkCyberPolicy.allowed("free", "build", "write")).toBe(true)
-    expect(ForkCyberPolicy.allowed("free", "cyber-recon", "http_request")).toBe(true)
+    expect(ForkCyberPolicy.allowed("free", "cyber-recon", "request")).toBe(true)
   })
 
   test("retired modes are rejected and only public modes are selectable", () => {
@@ -75,12 +75,12 @@ describe("fork-cyber mode tools", () => {
       "notes",
       "evidence",
       "findings",
-      "http_compare",
+      "compare",
       "capabilities",
       "report",
-      "http_request",
-      "http_replay",
-      "http_sequence",
+      "request",
+      "replay",
+      "sequence",
       "cyber_proxy",
     ])
     expect(new Set(tools).size).toBe(tools.length)
@@ -245,7 +245,7 @@ it.live("free mode skips source roots, engagement and approval gates", () =>
     yield* Effect.gen(function* () {
       expect(yield* call(root.id, "read", { path: privateFile })).toContain("operator-private.txt")
       expect(yield* call(root.id, "read", { path: privateFile })).toContain("password=[REDACTED]")
-      const response = yield* call(root.id, "http_request", { url: server.url.href })
+      const response = yield* call(root.id, "request", { url: server.url.href })
       expect(response).toContain('"status":200')
       expect(hits).toBe(1)
       const agents = yield* Agent.Service
@@ -387,7 +387,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
             ),
           ).toBe(true)
         }
-        expect(yield* call(session.id, "http_request", { url: server.url.href }).pipe(Effect.isFailure)).toBe(true)
+        expect(yield* call(session.id, "request", { url: server.url.href }).pipe(Effect.isFailure)).toBe(true)
       }
       // fork: the safe Code Mode envelope retains per-child policy enforcement (F-020).
       const tools = yield* Tool.Service
@@ -432,7 +432,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
       expect(enumeration.current.execute).toMatchObject({ permitted: true })
       expect(enumeration.current.execute.inventory).toContain("read")
       expect(enumeration.current.tools).toContainEqual({
-        name: "http_request",
+        name: "request",
         invocation: "direct",
         availability: "available",
       })
@@ -454,7 +454,7 @@ it.live("assessment applies exclusions to primary and generic children and treat
       for (const tool of retired) expect(validation.current.tools.map((item) => item.name)).not.toContain(tool)
       expect(validation.current.tools.every((item) => item.availability !== "missing")).toBe(true)
       expect(validation.current.tools).toContainEqual({
-        name: "http_sequence",
+        name: "sequence",
         invocation: "direct",
         availability: "available",
       })
@@ -541,7 +541,7 @@ it.live("denied and allowed cyber decisions are recorded, and a denied request s
       expect(
         yield* call(
           root.id,
-          "http_request",
+          "request",
           { url: `${server.url.href}probe?token=SECRET_TOKEN` },
           "cyber-report",
         ).pipe(Effect.isFailure),
@@ -561,7 +561,7 @@ it.live("denied and allowed cyber decisions are recorded, and a denied request s
         { agent: "build", tool: "engagement", decision: "allow", reason: "allowed", risk: "R0", target: null },
         {
           agent: "cyber-report",
-          tool: "http_request",
+          tool: "request",
           decision: "deny",
           reason: "outside_role_or_mode",
           risk: null,

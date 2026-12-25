@@ -8,10 +8,10 @@ Phase 4 shortens the seven native tool names that carried a `cyber_` or `http_` 
 | --- | --- | --- | --- |
 | `cyber_capabilities` | `capabilities` | `capabilities` | old rows and rules resolve to `capabilities` |
 | `cyber_report` | `report` | `report` | old rows and rules resolve to `report` |
-| `http_compare` | `compare` | `http_compare` | mapped once `compare` is registered |
-| `http_replay` | `replay` | `http_replay` | mapped once `replay` is registered |
-| `http_request` | `request` | `http_request` | mapped once `request` is registered |
-| `http_sequence` | `sequence` | `http_sequence` | mapped once `sequence` is registered |
+| `http_compare` | `compare` | `compare` | old rows and rules resolve to `compare` |
+| `http_replay` | `replay` | `replay` | old rows and rules resolve to `replay` |
+| `http_request` | `request` | `request` | old rows and rules resolve to `request` |
+| `http_sequence` | `sequence` | `sequence` | old rows and rules resolve to `sequence` |
 | `cyber_proxy` | `proxy` | `cyber_proxy` | mapped once `proxy` is registered |
 
 Retired tools from earlier phases have no replacement. Their stored records remain readable under their historical names and no role or mode offers them again.

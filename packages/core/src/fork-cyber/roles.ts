@@ -28,25 +28,25 @@ const read = [
   "notes",
   "evidence",
   "findings",
-  "http_compare",
+  "compare",
   "capabilities",
   "report",
 ]
 const observe = [
   ...read,
-  "http_request",
+  "request",
 ]
 // Host audits use brokered read-only logins (OC-302), so only enumeration and validation reach them.
 const enumerate = [...observe]
 const assess = [
   ...observe,
-  "http_replay",
+  "replay",
   "cyber_proxy",
-  "http_sequence",
+  "sequence",
 ]
 
 // Exploitation phases split the assessment tools by surface, so each phase gets only its own surface.
-const web = ["http_replay", "cyber_proxy", "http_sequence"]
+const web = ["replay", "cyber_proxy", "sequence"]
 
 export function tools(agent: string) {
   if (agent === "cyber-validate") return assess

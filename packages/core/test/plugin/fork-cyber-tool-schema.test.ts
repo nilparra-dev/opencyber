@@ -18,7 +18,7 @@ import { tmpdirScoped } from "../fixture/tmpdir"
 
 test("HTTP tool schemas describe large body limits without expanding the provider grammar", () => {
   const schema = definition({
-    name: "http_request",
+    name: "request",
     description: "Scoped HTTP request",
     input: ForkCyberHttp.Request,
     execute: () => Effect.succeed({ content: "unused" }),
@@ -63,7 +63,7 @@ test.each(models)(
             prompt: "hola",
             tools: [
               definition({
-                name: "http_request",
+                name: "request",
                 description: "Scoped HTTP request",
                 input: ForkCyberHttp.Request,
                 execute: () => Effect.succeed({ content: "unused" }),
@@ -72,7 +72,7 @@ test.each(models)(
           }),
         )
         const body = JSON.stringify(prepared.body)
-        expect(body).toContain("http_request")
+        expect(body).toContain("request")
         expect(body).toContain("base64")
         expect(body).toContain("1 MiB")
         expect(body).not.toMatch(/"maxLength":(?:1048576|1398104)\b/)

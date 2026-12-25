@@ -14,7 +14,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
 
   yield* runtime.context.tool.transform((editor) => {
     editor.add({
-      name: "http_request",
+      name: "request",
       options: { codemode: false },
       input: ForkCyberHttp.Request,
       description:
@@ -27,7 +27,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     })
 
     editor.add({
-      name: "http_replay",
+      name: "replay",
       options: { codemode: false },
       description:
         "Replay an HTTP output artifact under current scope and rate limits. changes.headers replaces all original custom headers, allowing another account or an anonymous control. URL changes stay on the same origin. This sends a new request, potentially repeating side effects.",
@@ -40,7 +40,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         ForkCyberHttp.replay(
           store,
-          () => httpAssessment(context, "http_replay"),
+          () => httpAssessment(context, "replay"),
           input.source,
           input.changes ?? {},
         ).pipe(
@@ -50,7 +50,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
     })
 
     editor.add({
-      name: "http_compare",
+      name: "compare",
       options: { codemode: false },
       description:
         "Compare two captured HTTP output artifacts from this engagement, without network activity. Returns status, body hashes/lengths and header equality. Similarity alone does not prove an access-control failure.",
@@ -58,7 +58,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       execute: (input, context) =>
         Effect.gen(function* () {
           yield* permission.assert({
-            action: "http_compare",
+            action: "compare",
             resources: [input.left, input.right],
             save: ["*"],
             sessionID: context.sessionID,

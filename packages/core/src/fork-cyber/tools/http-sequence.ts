@@ -28,7 +28,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
 
   yield* runtime.context.tool.transform((editor) => {
     editor.add({
-      name: "http_sequence",
+      name: "sequence",
       options: { codemode: false },
       input: Action,
       description:
@@ -41,7 +41,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             return yield* Effect.fail(
               new ForkCyberDiagnostics.Failure({
                 category: "scope",
-                operation: "http_sequence",
+                operation: "sequence",
                 message: "A web sequence requires an explicit, approved engagement",
                 target_started: false,
                 effects: "not_started",
@@ -53,7 +53,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             catch: (error) =>
               new ForkCyberDiagnostics.Failure({
                 category: "input",
-                operation: "http_sequence",
+                operation: "sequence",
                 message: error instanceof Error ? error.message : String(error),
                 target_started: false,
                 effects: "not_started",
@@ -64,7 +64,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             return yield* Effect.fail(
               new ForkCyberDiagnostics.Failure({
                 category: "capability",
-                operation: "http_sequence",
+                operation: "sequence",
                 message: `The engagement does not declare web identity ${input.label} at ${origin}`,
                 target_started: false,
                 effects: "not_started",
@@ -73,7 +73,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               }),
             )
           yield* permission.assert({
-            action: "http_sequence",
+            action: "sequence",
             resources: [origin],
             save: [origin],
             sessionID: context.sessionID,
@@ -88,7 +88,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             label: input.label,
             origin,
           })
-          const assessment = yield* httpAssessment(context, "http_sequence")
+          const assessment = yield* httpAssessment(context, "sequence")
           const identityHeaders = new Set(["cookie", ...lease.describe().headers.map((name) => name.toLowerCase())])
           const execute: ForkCyberHttpSequence.Executor = (request) =>
             Effect.gen(function* () {
@@ -123,7 +123,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
             session: context.sessionID,
             agent: context.agent,
             id: execution,
-            tool: "http_sequence",
+            tool: "sequence",
             input: { action: input.action, label: input.label, origin: input.origin, step_count: input.steps.length },
             provenance: { operation_class: "validation", network: "scoped", identity: input.label },
           })
@@ -143,7 +143,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               completion_evidence: [output[0]!.id],
             }),
           }
-        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "http_sequence"))),
+        }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "sequence"))),
     })
   })
 })

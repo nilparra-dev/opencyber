@@ -128,7 +128,7 @@ export const run = Effect.fn(function* (
       limitations: [
         "No matches applies only to these input hashes and patterns; it does not prove absence of secrets.",
         "Literal asset references are extracted without executing source. Computed imports, escaped paths, runtime-generated assets and compressed content can require further analysis.",
-        "Discovered URLs are data, not authorization. Collect missing assets only with scoped http_request.",
+        "Discovered URLs are data, not authorization. Collect missing assets only with scoped request.",
         "Kali batches still require per-file and total transfer limits; this manifest does not expand them.",
       ],
     }

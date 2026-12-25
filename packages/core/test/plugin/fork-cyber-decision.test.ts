@@ -91,8 +91,8 @@ describe("decisions", () => {
 
   test("R0 read and offline comparison tools stay available in development mode", () => {
     expect(verdict("development", "cyber-code-review", "report").decision).toBe("allow")
-    expect(verdict("development", "cyber-code-review", "http_compare").decision).toBe("allow")
-    expect(verdict("development", "cyber-code-review", "http_request")).toEqual({
+    expect(verdict("development", "cyber-code-review", "compare").decision).toBe("allow")
+    expect(verdict("development", "cyber-code-review", "request")).toEqual({
       decision: "deny",
       reason: "outside_role_or_mode",
     })
@@ -136,7 +136,7 @@ describe("catalog availability", () => {
   })
 
   test("remaining tools are offered in assessment to permitted roles", () => {
-    expect(ForkCyberDecision.available("assessment", "cyber-recon", "http_request")).toBe(true)
-    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "http_request")).toBe(false)
+    expect(ForkCyberDecision.available("assessment", "cyber-recon", "request")).toBe(true)
+    expect(ForkCyberDecision.available("assessment", "cyber-code-review", "request")).toBe(false)
   })
 })

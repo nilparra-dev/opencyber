@@ -48,7 +48,7 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
           owner,
           session: owner,
           agent: "cyber-free",
-          tool: "http_request",
+          tool: "request",
           input: { url: "https://api.example.test/v1/echo" },
         })
         const [cliRow] = yield* store.finish(owner, "exec-cli", "completed", {

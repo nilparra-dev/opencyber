@@ -160,7 +160,7 @@ async function seed(file: string) {
           owner: auditA,
           session: auditA,
           agent: "build",
-          tool: "http_request",
+          tool: "request",
           input: { url: "http://127.0.0.1:1/" },
         })
         yield* store.finish(auditA, "baseline-http-execution", "completed", {
@@ -245,7 +245,7 @@ async function seed(file: string) {
           owner: auditB,
           session: auditB,
           agent: "build",
-          tool: "http_request",
+          tool: "request",
           input: { url: "http://127.0.0.1:1/" },
         })
         yield* store.finish(auditB, "baseline-incomplete-execution", "completed", {

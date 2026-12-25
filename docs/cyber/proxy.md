@@ -1,8 +1,8 @@
 # Intercepting proxy
 
-`cyber_proxy` is a local HTTP/1.1 intercepting proxy. It pauses an exchange, returns it to the model, and resumes it after the model edits, forwards, drops or answers it. It is the Burp-style loop built into the harness: request interception, response interception, match and replace, history, and the same scope, pacing and evidence path as `http_request`.
+`cyber_proxy` is a local HTTP/1.1 intercepting proxy. It pauses an exchange, returns it to the model, and resumes it after the model edits, forwards, drops or answers it. It is the Burp-style loop built into the harness: request interception, response interception, match and replace, history, and the same scope, pacing and evidence path as `request`.
 
-The proxy does not replace the remaining tools. `http_replay` is still the replay path for a captured exchange and `http_compare` compares two captures; the former `cyber_fuzz` and `cyber_interact` tools are retired, and their stored runs and callbacks remain readable as evidence.
+The proxy does not replace the remaining tools. `replay` is still the replay path for a captured exchange and `compare` compares two captures; the former `cyber_fuzz` and `cyber_interact` tools are retired, and their stored runs and callbacks remain readable as evidence.
 
 ## Start it
 
@@ -130,7 +130,7 @@ With `response` or `both`, the same loop runs after the target responds. The res
 }
 ```
 
-Filters are `url_contains`, `host`, `method`, `status`, `outcome`, `phase` and `edited`. Use `detail: "full"` for headers and the full body preview, or `get` with a flow ID for one full flow. With interception off, every exchange still appears in history with its evidence ID. For an edited request, history shows the final headers and body that were sent, and `edited_artifact` points at the stored request artifact. For an edited response, history shows the final status, headers and body, and `edited_artifact` points at the stored response body. The original upstream response stays in `evidence`. A forwarded flow's `evidence` ID is an HTTP output artifact, so `http_replay` can repeat it with another account or another body.
+Filters are `url_contains`, `host`, `method`, `status`, `outcome`, `phase` and `edited`. Use `detail: "full"` for headers and the full body preview, or `get` with a flow ID for one full flow. With interception off, every exchange still appears in history with its evidence ID. For an edited request, history shows the final headers and body that were sent, and `edited_artifact` points at the stored request artifact. For an edited response, history shows the final status, headers and body, and `edited_artifact` points at the stored response body. The original upstream response stays in `evidence`. A forwarded flow's `evidence` ID is an HTTP output artifact, so `replay` can repeat it with another account or another body.
 
 ## Rules
 
@@ -161,7 +161,7 @@ Rules are ordered. `match` supports a URL prefix, methods, one header (name and 
 
 ## Scope, evidence and limits
 
-Every forwarded hop goes through the same `ForkCyberHttp` path as `http_request`: the destination is checked against the engagement scope, DNS answers are checked and the chosen address is pinned, and the shared `max_rps` budget applies. A CONNECT to an out-of-scope host is refused before the TLS handshake. Changing the URL in a flow is checked again.
+Every forwarded hop goes through the same `ForkCyberHttp` path as `request`: the destination is checked against the engagement scope, DNS answers are checked and the chosen address is pinned, and the shared `max_rps` budget applies. A CONNECT to an out-of-scope host is refused before the TLS handshake. Changing the URL in a flow is checked again.
 
 The proxy only accepts HTTP/1.1 over HTTP and HTTPS. WebSockets, HTTP/2, protocol upgrades and non-HTTP CONNECT tunnels are rejected. The client must trust the proxy CA for HTTPS. TLS verification to the target remains enabled; there is no insecure switch.
 

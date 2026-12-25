@@ -30,12 +30,12 @@ const assessmentTools = [
   "notes",
   "evidence",
   "findings",
-  "http_compare",
+  "compare",
   "capabilities",
   "report",
-  "http_request",
-  "http_replay",
-  "http_sequence",
+  "request",
+  "replay",
+  "sequence",
   "cyber_proxy",
 ] as const
 

@@ -514,7 +514,7 @@ test("interruption aborts the socket and never records a completed exchange", as
           diagnostic: {
             category: "tool_failure",
             kind: "interruption",
-            operation: "http_request",
+            operation: "request",
             target_started: true,
             effects: "unknown",
             recovery: "Reconcile this execution before repeating a request.",

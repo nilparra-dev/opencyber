@@ -38,7 +38,7 @@ test("primary validation retains its executor and checks task/session provenance
               yield* store.coordination.run(unauthorized, { action: "claim", key, revision: 1 }).pipe(Effect.isFailure),
             ).toBe(true)
           yield* store.coordination.run(actor, { action: "claim", key, revision: 1 })
-          yield* store.start({ ...actor, id: key, tool: "http_request", input: {} })
+          yield* store.start({ ...actor, id: key, tool: "request", input: {} })
           const output = (yield* store.finish("owner", key, "completed", {
             private_data: "synthetic object",
             healthy_control: 403,
@@ -523,7 +523,7 @@ test("internal validation binds authorship, revision, result and execution refer
         const failure = <A, E>(effect: Effect.Effect<A, E>) =>
           Effect.map(Effect.flip(effect), (error) => String(error instanceof Error ? error.message : error))
 
-        yield* store.start({ ...primary, id: "validation-run", tool: "http_request", input: {} })
+        yield* store.start({ ...primary, id: "validation-run", tool: "request", input: {} })
         const output = (yield* store.finish("owner", "validation-run", "completed", { status: 200 }))[0]!.id
         yield* store.finding("owner", candidate("internal", [output]))
 
@@ -590,7 +590,7 @@ test("internal validation binds authorship, revision, result and execution refer
         expect((yield* store.exportArchive("owner")).finding_validation).toHaveLength(1)
 
         // A validation included when creating a candidate is stored against the new candidate revision.
-        yield* store.start({ ...primary, id: "second-run", tool: "http_request", input: {} })
+        yield* store.start({ ...primary, id: "second-run", tool: "request", input: {} })
         const second = (yield* store.finish("owner", "second-run", "completed", { status: 201 }))[0]!.id
         yield* store.finding("owner", {
           ...candidate("inline", [second]),
@@ -629,7 +629,7 @@ test("internal validation binds authorship, revision, result and execution refer
         expect(
           yield* failure(store.validateFinding("owner", { finding: "incomplete", revision: 1, validation: validationFor([]) })),
         ).toContain("completed output evidence")
-        yield* store.start({ ...primary, id: "failed-run", tool: "http_request", input: {} })
+        yield* store.start({ ...primary, id: "failed-run", tool: "request", input: {} })
         yield* store.finish("owner", "failed-run", "error", { message: "fixture failure" })
         expect(
           yield* failure(
