@@ -3,7 +3,8 @@
 Free mode is the default for the published `cyber` build. It removes the cyber layer's scope, role, risk, approval,
 permission and source-root gates for the whole session tree so the model can use every tool the installation exposes,
 including globally configured MCP servers such as `browse`. It is intended for authorized engagements where the
-operator has decided that the harness should not stand between the model and the work.
+operator has decided that the harness should not stand between the model and the work. The [modes guide](modes.md)
+covers the quick start for both modes, effective-mode checks and migration from `review` and `development`.
 
 ## Start it
 
