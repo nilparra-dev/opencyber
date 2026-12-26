@@ -9,6 +9,7 @@ Start with [getting started](getting-started.md) to run a first scoped assessmen
 | Document | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Install, isolated profiles, modes, recording scope, clean-install workflow and exports |
+| [Modes and migration](modes.md) | Current default mode, quick start for both modes, effective-mode checks and migration from retired modes |
 | [Architecture](architecture.md) | Runtime, the cyber layer, the decision chain, roles and data ownership |
 | [Coverage and runtime](coverage-runtime.md) | Attack Surface Graph, obligation compiler, oracles, benchmark, managed audit runtime and delivery plan |
 | [Attack surface](attack-surface.md) | ASG node and edge kinds, static ingestion, gaps and the A1 corpus benchmark |
