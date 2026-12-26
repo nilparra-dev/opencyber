@@ -9,8 +9,8 @@ name: fork-release
 # - A manual run publishes the next <upstream>-cyber.N from the current custom,
 #   or, with publish=false, only builds and runs the verify jobs.
 # Other pushes to custom (docs, workflows, install scripts) do nothing.
-# Every publication is gated on verify-windows, which runs the packaged Windows
-# executable and its install/service/update paths (script/fork-verify-release.ps1).
+# Every publication is gated on verify-windows and verify-linux, which run the packaged
+# executables, their install/service/update paths and the synthetic packaged audit workflow.
 
 on:
   push:
@@ -170,8 +170,51 @@ jobs:
           PREVIOUS: ${{ needs.plan.outputs.previous }}
         run: powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File script/fork-verify-release.ps1 -Version "$env:VERSION" -Zip "release/opencyber-windows-x64.zip" -Previous "$env:PREVIOUS"
 
+      - uses: ./.github/actions/fork-setup-bun
+        with:
+          install: "false"
+
+      - name: Verify the packaged Windows audit workflow
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          args=(--artifact release/opencyber-windows-x64.zip --version "$VERSION" --output packaged-audit-windows.json)
+          if [ -n "$PREVIOUS" ]; then args+=(--previous "$PREVIOUS"); fi
+          bun packages/cli/script/fork-cyber-packaged-audit.ts "${args[@]}"
+
+  # Runs the packaged Linux archive and the same synthetic audit workflow on a clean runner.
+  verify-linux:
+    needs: [plan, build]
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: fork-release
+          path: release
+
+      - uses: ./.github/actions/fork-setup-bun
+        with:
+          install: "false"
+
+      - name: Verify the packaged Linux audit workflow
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          args=(--artifact release/opencyber-linux-x64.tar.gz --version "$VERSION" --output packaged-audit-linux.json)
+          if [ -n "$PREVIOUS" ]; then args+=(--previous "$PREVIOUS"); fi
+          bun packages/cli/script/fork-cyber-packaged-audit.ts "${args[@]}"
+
   publish:
-    needs: [plan, build, verify-windows]
+    needs: [plan, build, verify-windows, verify-linux]
     # verify-only runs keep every dependency green, so the input gates this explicitly.
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
