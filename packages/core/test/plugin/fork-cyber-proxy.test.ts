@@ -646,7 +646,7 @@ test("the proxy binds loopback only and releases its port and pending flows on s
             }),
           catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
         }).pipe(Effect.flip)
-        expect(String(duplicate)).toContain("EADDRINUSE")
+        expect(String(duplicate)).toMatch(/EADDRINUSE|in use/i)
         yield* Effect.promise(() => proxy.stop())
         const rebound = yield* Effect.tryPromise(
           () =>

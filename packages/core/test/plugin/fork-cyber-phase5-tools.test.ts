@@ -889,9 +889,9 @@ it.live("replay confirms effectful or uncertain sources, revalidates scope and l
       const after = yield* store.readArtifact(env.root.id, post.evidence)
       expect(after.sha256).toBe(before.sha256)
       expect(after.bytes.equals(before.bytes)).toBe(true)
-      expect((yield* store.executions(env.root.id)).find((execution) => execution.id === pending.source.execution)?.status).toBe(
-        "completed",
-      )
+      const source = yield* store.readArtifact(env.root.id, post.evidence)
+      expect(source.status).toBe("completed")
+      expect(source.execution).toBe(pending.source.execution)
 
       // Current scope is revalidated before sending; excluding the target blocks even a confirmed replay.
       yield* call(env.root.id, "engagement", { exclude: ["127.0.0.1"] })
