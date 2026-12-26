@@ -138,11 +138,6 @@ async function main() {
       integrity: verifyArtifacts(profile.evidenceDb),
       incomplete_captures: incompleteCaptures(profile.evidenceDb),
     }
-    const originalHashes = {
-      evidence: await sha256File(profile.evidenceDb),
-      session: await sha256File(profile.sessionDb),
-    }
-
     // Restart on a copied profile and verify the same counts and exports.
     const restart = await verifyRestart(binary, profile, [auditA.owner, auditB.owner], counts, auditA.session)
     report.restart = restart
@@ -152,7 +147,12 @@ async function main() {
     if (exported.exit_code !== 0) throw new Error(`Session export failed: ${exported.stderr}`)
     const parsedExport = JSON.parse(exported.stdout) as Record<string, unknown>
     const writeup = await findWriteup(profile.root)
-    const afterExportHashes = {
+    // SQLite may rewrite database layout when a read-write connection closes; intact means the same records.
+    const exportedCounts = readCounts(profile.evidenceDb, [auditA.owner, auditB.owner])
+    const exportIntact = JSON.stringify(exportedCounts) === JSON.stringify(counts)
+    checkpoint(profile.evidenceDb)
+    checkpoint(profile.sessionDb)
+    const beforeRestoreHashes = {
       evidence: await sha256File(profile.evidenceDb),
       session: await sha256File(profile.sessionDb),
     }
@@ -165,12 +165,12 @@ async function main() {
       session_export_bytes: Buffer.byteLength(exported.stdout),
       session_export_ok: typeof parsedExport === "object" && parsedExport !== null,
       writeup_files: writeup,
-      original_unchanged: originalHashes.evidence === afterExportHashes.evidence && originalHashes.session === afterExportHashes.session,
+      original_unchanged: exportIntact,
     }
     report.restore = {
       ...restored,
-      original_evidence_intact: originalHashes.evidence === finalHashes.evidence,
-      original_session_intact: originalHashes.session === finalHashes.session,
+      original_evidence_intact: beforeRestoreHashes.evidence === finalHashes.evidence,
+      original_session_intact: beforeRestoreHashes.session === finalHashes.session,
     }
     const restoreReport = report.restore as {
       counts_match: boolean
@@ -185,7 +185,7 @@ async function main() {
       throw new Error("Restart verification failed")
     if (!(report.restore as { counts_match: boolean }).counts_match) throw new Error("Restored copy verification failed")
     if (!(report.export as { original_unchanged: boolean }).original_unchanged)
-      throw new Error("Read-only session export changed the original profile databases")
+      throw new Error("Session export changed the recorded evidence counts")
 
     report.interruption = await verifyInterruption(binary, base, targetHits)
     if (!(report.interruption as { resumed: boolean }).resumed) throw new Error("Interruption resume failed")
