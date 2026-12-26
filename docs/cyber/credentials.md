@@ -1,5 +1,7 @@
 # Credential brokering (OC-307)
 
+> **Historical record.** The credential catalog tool is retired; sealed historical records remain readable under the current access rules, and `capabilities` reports only web-session availability. See the [tool reference](tools.md) and [network](network.md).
+
 Design for issue [#72](https://github.com/nilparra-dev/opencyber/issues/72). Status: all five steps of the build order are built, in #108, #109, #111, #112 and the PR for step 5. One item stays open: decision 4 (web identities), under Limits. Issue #72 closes with the PR that adds the wrapped forms. [toolset.md](toolset.md) sets the rules (R-6, D-4) and section 10 records the status.
 
 ## Problem

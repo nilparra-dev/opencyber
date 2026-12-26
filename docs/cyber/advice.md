@@ -1,5 +1,7 @@
 # Model roles, variants, chains and the critic (A4)
 
+> **Historical record.** Variant and chain tooling is retired; independent finding review remains a `findings` function with the `cyber-critic` role and `findings_review` permission. See [storage](storage.md) and the [tool reference](tools.md).
+
 This is the A4 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It adds the
 `cyber-critic` role, a critic gate on finding confirmation, deterministic variant analysis and an ordered chain
 engine. It is a reasoning and evidence layer: nothing here sends target traffic, invents an asset or turns a

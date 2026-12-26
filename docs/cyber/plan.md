@@ -1,5 +1,7 @@
 # OpenCyber implementation plan
 
+> **Historical record.** This document preserves earlier delivery phases and acceptance tests. Current OpenCyber exposes `assessment` and `free` modes and 11 native tools; see [tool reference](tools.md), [modes](modes.md), [opening old audits](opening-old-audits.md) and the [roadmap](roadmap.md).
+
 ## Goal and boundaries
 
 Build a security assessment system that records what was tested, how a finding was validated, and what remains unexamined. Preserve OpenCode V2 session execution, recovery, permissions and compaction. Add domain behavior through plugins and fork-owned files.

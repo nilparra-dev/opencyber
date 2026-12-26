@@ -20,7 +20,7 @@ flowchart LR
   plugin --> evidencedb[(evidence.sqlite)]
 ```
 
-The `opencyber` binary is the client. The engine runs in a local background server (`opencode serve --service` on the `cyber` channel), so tools run in the server and not in the TUI. The server opens SQLite, talks to the model and starts the backends. Evidence stays on the operator's machine.
+The `opencyber` binary is the client. The engine runs in a local background server (`opencode serve --service` on the `cyber` channel), so tools run in the server and not in the TUI. The server opens SQLite, talks to the model and starts the backends. Evidence stays on the operator's machine. Each top-level assessment session also gets a stable audit workspace with `notes/`, `research/`, `reports/` and `tmp/` folders under the profile; raw evidence stays in `evidence.sqlite` outside those editable folders.
 
 ## Runtime
 
@@ -64,7 +64,7 @@ The cyber layer is a built-in plugin that hooks into the OpenCode session lifecy
 
 The code lives in `packages/core/src/fork-cyber/` (one module per domain), with tool registrations and the session hooks under `packages/core/src/fork-cyber/tools/`. `packages/core/src/plugin/fork-cyber.ts` is the thin plugin entrypoint. Tests are in `packages/core/test/plugin/fork-cyber*.test.ts`.
 
-What is stored: the input and output of every non-administrative execution, binary artifacts with hashes, provenance, effective scope, allow and deny decisions, approvals, tasks, coverage and findings.
+What is stored: the input and output of every non-administrative execution, binary artifacts with hashes, provenance, effective scope, allow and deny decisions, approvals, findings, validation and independent reviews, plus historical tasks, coverage and retired-tool artifacts. Current work uses the 11 native tools listed in the [tool reference](tools.md).
 
 What is not stored: model reasoning or provider secrets. Secrets recorded historically inside evidence remain protected by the same redaction and access rules; retired runtime internal state was never stored.
 
@@ -156,7 +156,7 @@ There are two databases with different owners and lifecycles.
 
 **`opencode-cyber.db`** is OpenCyber's own OpenCode database, under `~/.local/share/opencyber`. It holds sessions, messages, events, credentials, projects, permissions and schedules, including the full transcript of an assessment with its targets and results. It is separate from the official install's `opencode.db` (F-004); upstream owns its migrations and the fork avoids touching them. Deleting a chat does not delete cyber evidence.
 
-**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, tasks, coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 16. A4 adds finding reviews, conditions, variants, chains and chain links; they are exported with the archive and removed by purge. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle.
+**`evidence.sqlite`** belongs to the harness and lives in `~/.local/share/opencyber/opencyber` (or the profile's data root). It holds engagements, notes, executions, artifacts, findings, reviews, proposals, historical tasks and coverage, decisions, approvals, sealed credentials, budgets and attempt traces, at schema version 20. Schema 20 adds structured `note_metadata` (kind and validated references) and durable `engagement_proposal` rows; finding reviews, conditions, variants, chains and chain links remain stored for historical reports. Each artifact has a SHA-256 hash. `cyber_decision` and `cyber_credential_lease` are append-only by trigger. Export and purge are manual and need the server stopped. The [storage guide](storage.md) covers the lifecycle and [opening old audits](opening-old-audits.md) covers forward migration and backups.
 
 ### Shared and isolated profiles
 

@@ -1,5 +1,7 @@
 # Fuzz executors (A3)
 
+> **Historical record.** The fuzz executor tool is retired; stored profiles, reports and evidence remain readable through `evidence` and `report`. See the [tool reference](tools.md).
+
 The `cyber_fuzz` tool is retired in Phase 3; no current native tool runs fuzz profiles or records new import/sequence actions. Stored fuzz executions, observations, imported scanner reports and provenance remain readable through `evidence` and `report`. The mechanism record below is historical.
 
 This is the A3 deliverable of [coverage and runtime](coverage-runtime.md): operator-owned fuzz profiles, the

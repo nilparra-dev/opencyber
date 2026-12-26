@@ -1,5 +1,7 @@
 # Coverage gates and the unknown register (A5)
 
+> **Historical record.** Coverage-gate tooling and compilation are retired; recorded projections remain readable through `report`. See the [tool reference](tools.md) and [roadmap](roadmap.md).
+
 This is the A5 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It does two things:
 
 1. `report` shows the compiled coverage register explicitly: tested, refuted, supported, observed, inconclusive, blocked and not_started, by asset and class, with the reason, blocker and next action of every current unknown.

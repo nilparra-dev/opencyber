@@ -1,5 +1,7 @@
 # Coverage scoreboard
 
+> **Historical record.** The scoreboard belongs to the retired coverage workflow; current evaluation results and limits are in [evaluation](evaluation.md) and [roadmap](roadmap.md).
+
 The scoreboard turns coverage claims into a pinned comparison. It reads a corpus manifest (the ground truth), one or more observation documents (what a run discovered and reported), and a recorded baseline, then writes a deterministic report and fails when a gate is not met.
 
 The scoreboard is the A0 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It is a measurement mechanism, not a capability claim: A0 records what can be measured deterministically in CI and leaves the section 4.10 benchmark unpinned until real corpus runs exist. See [mechanism corpus versus benchmark](#mechanism-corpus-versus-benchmark).

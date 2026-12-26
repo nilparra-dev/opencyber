@@ -34,21 +34,25 @@ irm https://opencyber.tech/install.ps1 | iex
 The installer places `opencyber` in `~/.opencyber/bin`. On Windows it adds that directory to your user `PATH`; on Linux it prints the line to add to your shell profile. To pin a release:
 
 ```bash
-curl -fsSL https://opencyber.tech/install | OPENCYBER_VERSION=2.4.1-cyber.1 bash
+curl -fsSL https://opencyber.tech/install | OPENCYBER_VERSION=2.6.5-cyber.30 bash
 ```
 
 ```powershell
-$env:OPENCYBER_VERSION = "2.4.1-cyber.1"; irm https://opencyber.tech/install.ps1 | iex
+$env:OPENCYBER_VERSION = "2.6.5-cyber.30"; irm https://opencyber.tech/install.ps1 | iex
 ```
 
-Prebuilt archives and `SHA256SUMS` are on [Releases](https://github.com/nilparra-dev/opencyber/releases). `opencyber --version` prints the upstream version with the fork marker, for example `2.4.1 (Cyber)`.
+Prebuilt archives and `SHA256SUMS` are on [Releases](https://github.com/nilparra-dev/opencyber/releases). `opencyber --version` prints the upstream version with the fork marker, for example `2.6.5 (Cyber)`. Before publishing a release, CI verifies packaged installs and the synthetic audit workflow on Windows and Linux.
 
 ## Quick start
 
+`opencyber` starts in `free` mode, where every exposed tool is available without scope, role or approval gates. For scoped client work, start an isolated profile in `assessment` mode:
+
 ```bash
 cd /path/to/your/project
-opencyber
+bun script/fork-cyber-profile.ts --assessment /path/to/audit-profile -- opencyber
 ```
+
+The flag selects the hardened mode before anything loads; the launcher keeps its own data, configuration, state and evidence. By default `opencyber` is independent of the official `opencode` install: it uses `~/.config/opencyber`, its own `opencode-cyber.db`, `cyber` TUI state and data/cache/state/temporary roots. Save the approved scope in the profile's `config/opencode/cyber/scope.jsonc`, or approve a session scope with `packages/core/script/fork-cyber-authorize.ts`. The [modes guide](docs/cyber/modes.md) and [getting started](docs/cyber/getting-started.md) cover both modes and the exact commands.
 
 Declare the engagement, then ask for the audit:
 
@@ -58,18 +62,18 @@ Exclude admin.staging.example.com. I own this target and authorize testing.
 Map the web app, test one hypothesis at a time, and write the report to ./report.
 ```
 
-The agent records scope with the built-in `engagement` tool, observes with `notes`, sends authorized requests with `http_request`, `http_sequence`, `http_replay` and `http_compare`, stores and verifies evidence with `evidence`, records and reviews findings with `findings`, and exports with `cyber_report`. `cyber_proxy` controls local intercepted traffic. See the [tool reference](docs/cyber/tools.md) and [architecture](docs/cyber/architecture.md).
+The agent records scope with `engagement`, observes with `notes`, sends authorized requests with `request`, `sequence`, `replay` and `compare`, controls intercepted traffic with `proxy`, stores and verifies evidence with `evidence`, records and reviews findings with `findings`, checks its role and permissions with `capabilities`, and exports with `report`. See the [tool reference](docs/cyber/tools.md) and [architecture](docs/cyber/architecture.md).
 
 ### Evidence and vulnerability writeups
 
-Every execution and artifact is archived in `evidence.sqlite`. `evidence` verifies stored bytes before showing redacted previews, `findings` binds candidates to completed evidence and independent review, and `/writeup` with `cyber_report` exports Markdown, HTML and an optional PDF offline from archived evidence. No runtime, container engine, WSL or browser is installed or downloaded on first run. If you configure an external Browse MCP yourself it is optional, counted apart from the 11 native tools and never added automatically.
+Every execution and artifact is archived in `evidence.sqlite`. `evidence` verifies stored bytes before showing redacted previews, `findings` binds candidates to completed evidence, validation and independent review, and `/writeup` with `report` exports Markdown, HTML and an optional PDF offline from archived evidence. Private notes and captures not linked to a finding are excluded by default; a preview lists the exact inclusion manifest before writing. No runtime, container engine, WSL or browser is installed or downloaded on first run. If you configure an external Browse MCP yourself it is optional, counted apart from the 11 native tools and never added automatically.
 
 ## What a run produces
 
 - **Scope first.** Hosts, CIDR ranges, services, exclusions and rate limits are structured operator data enforced by the harness, not text in the prompt.
 - **Evidence, not prose.** Executions and artifacts are stored outside the model context, and findings link back to the request and response that proved them.
-- **Hypotheses and coverage.** The report lists what was tested, what was ruled out and what remains unexamined.
-- **Clean install, verified history.** The 11 native tools run without Kali, Docker, Podman, WSL or browser downloads. Historical findings, analyzer reports and evidence remain readable and verifiable.
+- **Hypotheses and coverage.** The report lists what was tested, what was ruled out and what remains unexamined, and says `Coverage not evaluated` when no coverage was recorded.
+- **Clean install, verified history.** The 11 native tools run without Kali, Docker, Podman, WSL or browser downloads. Historical findings, analyzer reports and evidence remain readable and verifiable; see [opening old audits](docs/cyber/opening-old-audits.md).
 - **Your model.** Use any provider opencode supports, including existing logins and configuration.
 
 A finding in a report looks like this:
@@ -84,21 +88,33 @@ Cookie: session=<user B>
 Fix: verify that the invoice belongs to the session's account before returning it.
 ```
 
+## Current limits
+
+- OpenCyber assesses authorized web and API targets. The 11 native tools cover engagement, notes, evidence, findings, reporting, capabilities, scoped HTTP request/replay/compare/sequence and a local HTTP/1.1 intercepting proxy. It is not an operating-system sandbox and it cannot verify that the authorization behind a scope is real.
+- Retired discovery, browser, Kali, cloud, container, binary, source-review and surface tools remain readable as history but are not installed or callable.
+- `free` mode removes scope, role, approval and instruction gates; the evidence store, redaction, rate limits and deadlines remain. `assessment` adds recorded scope, roles, ceilings and approvals up to R2.
+- The latest packaged audit verification and cross-release results are recorded in [evaluation](docs/cyber/evaluation.md) and the [cyber guides index](docs/cyber/README.md).
+
 ## Documentation
 
 | Topic | Guide |
 | --- | --- |
-| All cyber assessment guides | [Cyber assessment guides](docs/cyber/README.md) |
-| Roadmap, phases and acceptance tests | [Roadmap](docs/cyber/plan.md) |
-| Tool catalog and design rules | [Tool catalog](docs/cyber/toolset.md) |
+| Install, profiles and first assessment | [Getting started](docs/cyber/getting-started.md) |
+| Default mode, both quick starts and migration | [Modes and migration](docs/cyber/modes.md) |
+| All cyber guides and reference | [Cyber assessment guides](docs/cyber/README.md) |
+| How the runtime, policy and evidence fit together | [Architecture](docs/cyber/architecture.md) |
+| The 11 native tools and risk classes | [Tool reference](docs/cyber/tools.md) |
+| Opening previous sessions and evidence | [Opening old audits](docs/cyber/opening-old-audits.md) |
+| Recorded evaluations and limits | [Evaluation](docs/cyber/evaluation.md) |
 | Fork maintenance, sync and ledger | [FORK.md](FORK.md) |
+| Historical design records | [Implementation plan](docs/cyber/plan.md), [toolset design](docs/cyber/toolset.md) |
 
-Each guide states its verified limits. Some workflows are local and bounded: live cloud accounts, emulators and devices, radio equipment and physical OT validation remain pending. Laboratory fixtures are not capability claims.
+Each guide states its verified limits. Laboratory fixtures are not capability claims. Live cloud accounts, emulators, devices, radio equipment and physical OT validation remain outside the current native workflow.
 
 ## Requirements
 
 - Linux x64 or Windows x64 for the prebuilt binary.
-- A model provider configured in `~/.config/opencode/`, or an interactive login on first run.
+- A model provider configured in `~/.config/opencyber/`, or an interactive login on first run.
 - Permission to test the target.
 - No container runtime, WSL distribution or browser installation is required. Report PDF rendering uses an already-installed Chrome, Edge or Chromium only when available; Markdown and HTML always export offline.
 

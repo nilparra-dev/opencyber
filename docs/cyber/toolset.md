@@ -1,5 +1,7 @@
 # OpenCyber audit toolset: design and roadmap
 
+> **Historical record.** The target catalog, risk classes and delivery waves below are kept for design history. The callable catalog is the 11-tool [tool reference](tools.md); see [modes](modes.md) and the [roadmap](roadmap.md) for current behavior.
+
 Status: accepted with the recommendations in section 7 (#81). Implementation status is in section 10. Baseline when proposed: `origin/custom` at `bc43767fcf`.
 
 This document defines the target catalog of tools for authorized security assessments and the rules every tool must follow. It extends the phase plan in [plan.md](plan.md): phases 0 to 6 remain the implemented foundation, and new surface modules are planned here. Work items below use stable IDs (`OC-###`) and are tracked as GitHub issues.
