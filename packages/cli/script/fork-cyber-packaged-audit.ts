@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
@@ -860,10 +860,10 @@ async function verifyRestart(
   sessionID: string,
 ) {
   const directory = path.join(root, "restart-copy")
-  await cp(profile.root, directory, { recursive: true })
-  const evidence = path.join(directory, "data", "opencode", "opencyber", "evidence.sqlite")
-  const copiedCounts = readCounts(evidence, owners)
-  const archives = owners.map((owner) => archiveCounts(evidence, owner))
+  const copy = await createProfile(directory)
+  await copyProfileFiles(profile, copy)
+  const copiedCounts = readCounts(copy.evidenceDb, owners)
+  const archives = owners.map((owner) => archiveCounts(copy.evidenceDb, owner))
   const expected = owners.map((owner) => archiveCounts(profile.evidenceDb, owner))
   const env = profileEnv(directory)
   const exported = await run(binaryPath, ["session", "export", sessionID, "--standalone", "--profile", "analysis"], env, path.join(directory, "project"))
@@ -885,9 +885,9 @@ async function verifyRestore(
   sessionID: string,
 ) {
   const directory = path.join(parent, "restored-profile")
-  await cp(profile.root, directory, { recursive: true })
-  const evidence = path.join(directory, "data", "opencode", "opencyber", "evidence.sqlite")
-  const copiedCounts = readCounts(evidence, owners)
+  const restoredProfile = await createProfile(directory)
+  await copyProfileFiles(profile, restoredProfile)
+  const copiedCounts = readCounts(restoredProfile.evidenceDb, owners)
   const env = profileEnv(directory)
   const exportResult = await run(
     binaryPath,
@@ -900,6 +900,14 @@ async function verifyRestore(
     counts_match: JSON.stringify(copiedCounts) === JSON.stringify(counts),
     export_ok: true,
   }
+}
+
+async function copyProfileFiles(source: Profile, target: Profile) {
+  await cp(path.join(source.root, "config"), path.join(target.root, "config"), { recursive: true })
+  await mkdir(path.dirname(target.evidenceDb), { recursive: true })
+  await mkdir(path.dirname(target.sessionDb), { recursive: true })
+  await copyFile(source.evidenceDb, target.evidenceDb)
+  await copyFile(source.sessionDb, target.sessionDb)
 }
 
 function profileEnv(root: string) {
