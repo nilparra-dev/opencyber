@@ -196,12 +196,18 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
           screenshotArtifacts = saved
         }
       }
-      const metadata = (value: Tool.Metadata | undefined) =>
-        value
-          ? Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))(
-              ForkCyberRedaction.text(JSON.stringify(value)),
-            )
-          : undefined
+      const metadata = (value: Tool.Metadata | undefined) => {
+        if (!value) return undefined
+        const sessionID =
+          typeof value === "object" && value !== null && "sessionID" in value && typeof value.sessionID === "string"
+            ? value.sessionID
+            : undefined
+        const redacted = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))(
+          ForkCyberRedaction.text(JSON.stringify(value)),
+        )
+        // Subagent progress needs its internal session handle; it is not a credential.
+        return sessionID === undefined ? redacted : { ...redacted, sessionID }
+      }
       // Store original evidence first; only the model-visible return is redacted.
       if (event.status === "error") {
         event.error = new Tool.Error({
