@@ -50,8 +50,21 @@ const report = {
   export: null as unknown,
   restore: null as unknown,
   install: null as unknown,
+  metrics: {
+    runs: 0,
+    tool_calls: 0,
+    tool_errors: 0,
+    argument_errors: 0,
+    interventions: 0,
+    known_tokens: { input: 0, output: 0, reasoning: 0, cache_read: 0, cache_write: 0 },
+    token_attempts: 0,
+    token_attempts_without_usage: 0,
+    reported_cost: 0,
+  },
   duration_ms: 0,
 }
+
+const metrics = report.metrics
 
 type ChatMessage = { readonly role: string; readonly content: unknown }
 
@@ -513,6 +526,7 @@ async function runScenario(
     )
     await writeFile(path.join(profile.root, `${title.replaceAll(" ", "-").toLowerCase()}.stdout.jsonl`), execution.stdout)
     await writeFile(path.join(profile.root, `${title.replaceAll(" ", "-").toLowerCase()}.stderr.txt`), execution.stderr)
+    recordMetrics(execution.stdout, execution.stderr)
     if (execution.timed_out) throw new Error(`${title} timed out`)
     if (execution.exit_code !== 0) throw new Error(`${title} exited ${execution.exit_code}: ${execution.stderr}`)
     const session = sessionID ?? latestRootSession(profile.sessionDb)
@@ -798,6 +812,46 @@ function countToolExecutions(file: string, owner: string, tool: string) {
   )
 }
 
+function recordMetrics(stdout: string, stderr: string) {
+  metrics.runs++
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    try {
+      const event = JSON.parse(line) as {
+        type?: string
+        part?: {
+          tool?: string
+          state?: { status?: string; error?: unknown }
+          tokens?: { input?: number; output?: number; reasoning?: number; cache?: { read?: number; write?: number } }
+          cost?: number
+        }
+      }
+      if (event.type === "tool_use") {
+        metrics.tool_calls++
+        if (event.part?.state?.status === "error") {
+          metrics.tool_errors++
+          const error = JSON.stringify(event.part.state.error ?? "")
+          if (error.includes('"category":"invalid_input"') || error.includes("invalid_input")) metrics.argument_errors++
+        }
+      }
+      if (event.type === "step_finish") {
+        const tokens = event.part?.tokens
+        if (!tokens) metrics.token_attempts_without_usage++
+        else {
+          metrics.token_attempts++
+          metrics.known_tokens.input += Number(tokens.input ?? 0)
+          metrics.known_tokens.output += Number(tokens.output ?? 0)
+          metrics.known_tokens.reasoning += Number(tokens.reasoning ?? 0)
+          metrics.known_tokens.cache_read += Number(tokens.cache?.read ?? 0)
+          metrics.known_tokens.cache_write += Number(tokens.cache?.write ?? 0)
+          metrics.reported_cost += Number(event.part?.cost ?? 0)
+        }
+      }
+    } catch {}
+  }
+  metrics.interventions += (stderr.match(/permission requested:/g) ?? []).length
+}
+
 async function verifyRestart(
   binaryPath: string,
   profile: Profile,
@@ -1047,9 +1101,16 @@ function summarizeCatalog(capabilities: unknown) {
     current?: { role?: unknown; tools?: Array<{ name?: unknown }>; execute?: unknown }
     roles?: Array<{ role?: unknown; permitted_count?: unknown; prohibited?: unknown }>
   }
+  const expected =
+    typeof value.native_catalog === "object" &&
+    value.native_catalog !== null &&
+    Array.isArray((value.native_catalog as { expected?: unknown }).expected)
+      ? (value.native_catalog as { expected: unknown[] }).expected.length
+      : null
   return {
     mode: value.mode,
     native_catalog: value.native_catalog ?? null,
+    size: expected,
     current: {
       role: value.current?.role,
       tools: value.current?.tools?.map((tool) => tool.name),
