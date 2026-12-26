@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import http from "node:http"
 import type { IncomingHttpHeaders } from "node:http"
 import https from "node:https"
+import net from "node:net"
 import path from "node:path"
 import tls from "node:tls"
 import { ForkCyberProxy } from "@opencode/core/fork-cyber/proxy"
@@ -607,6 +608,243 @@ test("the proxy applies request and response rules before interception", async (
         expect(seen).toBe("rule:rule-body")
         expect(reply.headers["x-rule"]).toBe("yes")
         expect(reply.body).toBe("rule-response")
+      }),
+    ),
+  )
+})
+
+const rawExchange = (proxy: string, payload: string) =>
+  new Promise<string>((resolve, reject) => {
+    const address = new URL(proxy)
+    const socket = net.connect(Number(address.port), address.hostname, () => socket.write(payload))
+    const chunks: Buffer[] = []
+    socket.on("data", (chunk: Buffer) => chunks.push(chunk))
+    socket.on("end", () => resolve(Buffer.concat(chunks).toString()))
+    socket.on("close", () => resolve(Buffer.concat(chunks).toString()))
+    socket.on("error", reject)
+    socket.setTimeout(2000, () => socket.destroy(new Error("raw exchange timed out")))
+  })
+
+test("the proxy binds loopback only and releases its port and pending flows on stop", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "proxy.sqlite"))
+        const proxy = yield* open(tmp.path, store)
+        const status = proxy.status()
+        expect(status).toMatchObject({ running: true, bind: "127.0.0.1", loopback_only: true })
+        expect(status.url).toBe(`http://127.0.0.1:${status.port}`)
+        const duplicate = yield* Effect.tryPromise({
+          try: () =>
+            ForkCyberProxy.start({
+              directory: path.join(tmp.path, "proxy-duplicate"),
+              store,
+              resolve,
+              intercept: "off",
+              port: status.port,
+            }),
+          catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
+        }).pipe(Effect.flip)
+        expect(String(duplicate)).toContain("EADDRINUSE")
+        yield* Effect.promise(() => proxy.stop())
+        const rebound = yield* Effect.tryPromise(
+          () =>
+            new Promise<boolean>((done, fail) => {
+              const server = net.createServer()
+              server.once("error", fail)
+              server.listen(status.port, "127.0.0.1", () => server.close(() => done(true)))
+            }),
+        )
+        expect(rebound).toBe(true)
+        expect(status.protocols.supported).toEqual(["http/1.1"])
+      }),
+    ),
+  )
+})
+
+test("a paused flow expires after hold_ms, forwards unchanged and records timed_out", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "proxy.sqlite"))
+        let calls = 0
+        const target = yield* lab((incoming, response) => {
+          calls++
+          response.end(`upstream ${incoming.url}`)
+        })
+        const proxy = yield* Effect.tryPromise(() =>
+          ForkCyberProxy.start({
+            directory: path.join(tmp.path, "proxy"),
+            store,
+            resolve,
+            intercept: "request",
+            hold_ms: 80,
+          }),
+        )
+        yield* Effect.addFinalizer(() => Effect.tryPromise(() => proxy.stop()).pipe(Effect.orDie))
+        expect(proxy.status().hold_ms).toBe(80)
+        const reply = yield* Effect.tryPromise(() => request(proxy.url, `${target.url}/expired`))
+        expect(reply.status).toBe(200)
+        expect(reply.body).toBe("upstream /expired")
+        expect(calls).toBe(1)
+        const flow = proxy.history(0, 10)[0]!
+        expect(flow).toMatchObject({
+          outcome: "timed_out",
+          response_source: "original",
+          request_source: "original",
+          status: 200,
+        })
+        expect(proxy.status().pending).toBe(0)
+      }),
+    ),
+  )
+})
+
+test("the proxy CA key stays private and out of evidence archives", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "proxy.sqlite"))
+        const proxy = yield* open(tmp.path, store)
+        yield* Effect.addFinalizer(() => Effect.tryPromise(() => proxy.stop()).pipe(Effect.orDie))
+        const keyFile = path.join(path.dirname(proxy.ca_file), "ca-key.pem")
+        const key = yield* Effect.tryPromise(() => fs.readFile(keyFile, "utf8"))
+        expect(key).toContain("BEGIN PRIVATE KEY")
+        expect(proxy.ca_pem).not.toContain("BEGIN PRIVATE KEY")
+        expect(proxy.status()).not.toHaveProperty("ca_key")
+        if (process.platform !== "win32") {
+          const keyStat = yield* Effect.tryPromise(() => fs.stat(keyFile))
+          const dirStat = yield* Effect.tryPromise(() => fs.stat(path.dirname(proxy.ca_file)))
+          expect(keyStat.mode & 0o777).toBe(0o600)
+          expect(dirStat.mode & 0o777).toBe(0o700)
+        }
+        const archive = yield* store.exportArchive("owner")
+        expect(JSON.stringify(archive)).not.toContain("PRIVATE KEY")
+      }),
+    ),
+  )
+})
+
+test("history distinguishes original, modified, synthetic and unavailable responses and applied rules", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "proxy.sqlite"))
+        const target = yield* lab((_incoming, response) => response.end("upstream"))
+        const proxy = yield* open(tmp.path, store)
+        yield* Effect.addFinalizer(() => Effect.tryPromise(() => proxy.stop()).pipe(Effect.orDie))
+        yield* Effect.tryPromise(() => request(proxy.url, `${target.url}/original`))
+        const original = proxy.history(0, 1)[0]!
+        expect(original).toMatchObject({
+          request_source: "original",
+          response_source: "original",
+          request_modified: false,
+          response_modified: false,
+          request_rules_applied: [],
+          response_rules_applied: [],
+        })
+
+        proxy.setIntercept("request")
+        const syntheticPending = request(proxy.url, `${target.url}/synthetic`)
+        const syntheticFlow = yield* Effect.promise(() => proxy.next("request", 2000))
+        yield* Effect.promise(() =>
+          proxy.respond(syntheticFlow!.id, { status: 418, body: "synthetic body" }),
+        )
+        expect((yield* Effect.promise(() => syntheticPending)).status).toBe(418)
+        expect(proxy.get(syntheticFlow!.id)).toMatchObject({
+          outcome: "synthetic",
+          response_source: "synthetic",
+          response_modified: false,
+        })
+
+        const droppedPending = request(proxy.url, `${target.url}/dropped`).catch(() => undefined)
+        const droppedFlow = yield* Effect.promise(() => proxy.next("request", 2000))
+        yield* Effect.promise(() => proxy.drop(droppedFlow!.id))
+        yield* Effect.promise(() => droppedPending)
+        expect(proxy.get(droppedFlow!.id)).toMatchObject({
+          outcome: "dropped",
+          response_source: "not_available",
+        })
+
+        const editedPending = request(proxy.url, `${target.url}/edited`, { method: "POST", body: "before" })
+        const editedFlow = yield* Effect.promise(() => proxy.next("request", 2000))
+        yield* Effect.promise(() =>
+          proxy.forward(editedFlow!.id, { request: { headers: [{ name: "x-edit", value: "yes" }] } }),
+        )
+        expect((yield* Effect.promise(() => editedPending)).status).toBe(200)
+        expect(proxy.get(editedFlow!.id)).toMatchObject({
+          request_source: "modified",
+          response_source: "original",
+          request_modified: true,
+          response_modified: false,
+        })
+
+        proxy.setIntercept("both")
+        proxy.rules([
+          {
+            phase: "request",
+            match: { url_prefix: `${target.url}/rules` },
+            set_headers: [{ name: "x-request-rule", value: "yes" }],
+          },
+          {
+            phase: "response",
+            match: { url_prefix: `${target.url}/rules` },
+            set_headers: [{ name: "x-response-rule", value: "yes" }],
+          },
+        ])
+        const rulesPending = request(proxy.url, `${target.url}/rules`)
+        const rulesRequest = yield* Effect.promise(() => proxy.next("request", 2000))
+        yield* Effect.promise(() => proxy.forward(rulesRequest!.id, {}))
+        const rulesResponse = yield* Effect.promise(() => proxy.next("response", 2000))
+        expect(rulesResponse).toMatchObject({
+          response_source: "modified",
+          request_source: "modified",
+          request_rules_applied: [0],
+          response_rules_applied: [1],
+        })
+        yield* Effect.promise(() => proxy.forward(rulesResponse!.id, {}))
+        const rulesReply = yield* Effect.promise(() => rulesPending)
+        expect(rulesReply.headers["x-response-rule"]).toBe("yes")
+        expect(proxy.get(rulesRequest!.id)).toMatchObject({
+          response_source: "modified",
+          response_modified: true,
+          response_rules_applied: [1],
+        })
+      }),
+    ),
+  )
+})
+
+test("the proxy reports unsupported protocol attempts instead of failing silently", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "proxy.sqlite"))
+        const target = yield* lab((_incoming, response) => response.end("ok"))
+        const proxy = yield* open(tmp.path, store)
+        yield* Effect.addFinalizer(() => Effect.tryPromise(() => proxy.stop()).pipe(Effect.orDie))
+        const targetUrl = new URL(target.url)
+        const websocket = yield* Effect.promise(() =>
+          rawExchange(
+            proxy.url,
+            `GET http://127.0.0.1:${targetUrl.port}/ws HTTP/1.1\r\nHost: 127.0.0.1:${targetUrl.port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+          ),
+        )
+        expect(websocket).toContain("501 Not Implemented")
+        expect(websocket).toContain("HTTP/1.1 only")
+        const preface = yield* Effect.promise(() =>
+          rawExchange(proxy.url, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"),
+        )
+        expect(preface).toMatch(/505 HTTP Version Not Supported|400 Bad Request/)
+        const status = proxy.status()
+        expect(status.protocols.unsupported.websocket).toBe(1)
+        expect(status.protocols.unsupported.http2).toBe(1)
+        expect(status.protocols.last_unsupported?.protocol).toBe("http2")
       }),
     ),
   )

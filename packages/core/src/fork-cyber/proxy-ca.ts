@@ -15,7 +15,7 @@ import {
 } from "@peculiar/x509"
 import { createHash, createPublicKey, webcrypto } from "node:crypto"
 import { isIP } from "node:net"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 // The proxy CA is an operator-facing trust anchor. It is intentionally separate from engagement credentials and is
@@ -44,6 +44,10 @@ export async function load(directory: string): Promise<Authority> {
   const keyFile = path.join(directory, "ca-key.pem")
   const certificate = await existing(file, keyFile)
   const current = certificate ?? (await create(file, keyFile))
+  // Tighten permissions on every load, including directories or keys created by an older build or a permissive umask.
+  // POSIX enforces the mode; on Windows chmod is a no-op and the profile directory ACL protects the key.
+  await chmod(directory, 0o700).catch(() => undefined)
+  await chmod(keyFile, 0o600).catch(() => undefined)
   // One leaf key for every host makes Chromium's per-SPKI exception possible. The CA still signs each host cert.
   const leafKeys = (await webcrypto.subtle.generateKey(algorithm, true, ["sign", "verify"])) as Keys
   const leaves = new Map<string, Leaf>()

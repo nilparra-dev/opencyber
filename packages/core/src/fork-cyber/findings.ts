@@ -1,6 +1,7 @@
 export * as ForkCyberFindings from "./findings.js"
 
 import { Schema } from "effect"
+import { ForkCyberAdvice } from "./advice.js"
 import { ForkCyberLanguage } from "./language.js"
 
 const text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000), Schema.isPattern(/\S/)).annotate({
@@ -90,4 +91,131 @@ export type StoredValidation = typeof StoredValidation.Type
 export function stripRecord(value: StoredValidation): Validation {
   const { record: _record, ...validation } = value
   return validation
+}
+
+export type ReviewEvidence = {
+  readonly finding: string
+  readonly subject: string
+  readonly verdict: string
+  readonly reasons: string
+  readonly control: string
+  readonly control_evidence: readonly string[]
+  readonly reviewer_session: string
+  readonly reviewer_agent: string
+  readonly created_at: number
+}
+
+export type MissingRequirement = { readonly code: string; readonly message: string }
+
+// A projection of what still blocks confirmation and which review was evaluated. This mirrors the store gates
+// only to explain them; the store remains the enforcing boundary.
+export function confirmationState(input: {
+  id: string
+  status: "candidate" | "confirmed" | "discarded"
+  revision: number
+  evidence: readonly string[]
+  validation: StoredValidation | null
+  validation_author_session: string | null
+  reviews: readonly ReviewEvidence[]
+}):
+  | {
+      ready: boolean
+      state: "confirmed" | "not_applicable" | "missing_requirements" | "ready"
+      missing: MissingRequirement[]
+      review_subject: string | null
+      reviews: Array<ReviewEvidence & { independent: boolean | null; subject_matches_current: boolean; counts_as_support: boolean }>
+    } {
+  const validation = input.validation ? stripRecord(input.validation) : null
+  const subject =
+    validation === null
+      ? null
+      : ForkCyberAdvice.subject({
+          finding: input.id,
+          revision: input.revision,
+          validation,
+          evidence: input.evidence,
+        })
+  const reviews = input.reviews.map((review) => {
+    const independent =
+      input.validation_author_session === null ? null : review.reviewer_session !== input.validation_author_session
+    const subjectMatches = subject !== null && review.subject === subject
+    return {
+      ...review,
+      independent,
+      subject_matches_current: subjectMatches,
+      counts_as_support: independent === true && subjectMatches && review.verdict === "support",
+    }
+  })
+  if (input.status === "discarded")
+    return { ready: false, state: "not_applicable", missing: [], review_subject: subject, reviews }
+  if (input.status === "confirmed")
+    return { ready: true, state: "confirmed", missing: [], review_subject: subject, reviews }
+  const missing: MissingRequirement[] = []
+  if (input.evidence.length === 0)
+    missing.push({
+      code: "evidence",
+      message: "Link at least one completed output artifact from this engagement to the candidate.",
+    })
+  if (validation === null) {
+    missing.push({
+      code: "validation",
+      message: "Record validation bound to this candidate revision with findings.validate.",
+    })
+  } else {
+    const record = input.validation?.record
+    if (record && record.revision !== input.revision)
+      missing.push({
+        code: "validation_revision",
+        message: `Recorded validation belongs to revision ${record.revision}, not current revision ${input.revision}.`,
+      })
+    const result = record?.result ?? validation.result ?? "supported"
+    if (result !== "supported")
+      missing.push({
+        code: "validation_result",
+        message: `Validation result is ${result}; confirmation requires a supported result.`,
+      })
+    if (!validation.impact)
+      missing.push({
+        code: "impact",
+        message: "Record demonstrated security impact in validation.impact, supported by the linked evidence.",
+      })
+    if (record) {
+      const recorded = [...new Set(record.evidence)].sort()
+      const current = [...new Set(input.evidence)].sort()
+      if (JSON.stringify(recorded) !== JSON.stringify(current))
+        missing.push({
+          code: "validation_evidence",
+          message: "Candidate evidence does not match the evidence recorded by the validation.",
+        })
+      if (
+        validation.executions !== undefined &&
+        JSON.stringify([...new Set(validation.executions)].sort()) !==
+          JSON.stringify([...new Set(record.executions)].sort())
+      )
+        missing.push({
+          code: "validation_executions",
+          message: "Declared validation executions do not match the recorded validation executions.",
+        })
+    }
+    const support = reviews.some((review) => review.counts_as_support)
+    if (!support) {
+      const verdicts = reviews
+        .filter((review) => review.subject_matches_current)
+        .map((review) => `${review.verdict}${review.independent === false ? " (author session)" : ""}`)
+      missing.push({
+        code: "independent_review",
+        message:
+          verdicts.length === 0
+            ? "No review matches the current revision, validation and evidence. Record an independent support review with findings review."
+            : `Evaluated reviews for the current subject do not include an independent support verdict (${verdicts.join(", ")}).`,
+      })
+    }
+  }
+  return {
+    ready: missing.length === 0,
+    state: missing.length === 0 ? "ready" : "missing_requirements",
+    missing,
+    review_subject: subject,
+    reviews,
+  }
 }

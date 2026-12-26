@@ -173,4 +173,24 @@ describe("fork-cyber notes", () => {
     expect(rendered).toContain("y".repeat(1000))
     expect(rendered!.length).toBeLessThanOrEqual(1500)
   })
+
+  it("bounds references and prioritizes pending items and blockers in context", () => {
+    const references = Array.from({ length: 16 }, (_, index) => `${index}`.padEnd(256, "x"))
+    const rendered = ForkCyberNotes.render([
+      { seq: 1, origin: "session:one", content: "old pending item", created_at: 1, kind: "pending", references },
+      { seq: 2, origin: "session:two", content: "old blocker", created_at: 2, kind: "blocker", references },
+      ...Array.from({ length: 40 }, (_, index) => ({
+        seq: index + 3,
+        origin: `session:${index}`,
+        content: `new observation ${index}`,
+        created_at: index + 3,
+        kind: "observation",
+      })),
+    ])!
+    expect(rendered.length).toBeLessThanOrEqual(1500)
+    expect(rendered).toContain("old pending item")
+    expect(rendered).toContain("old blocker")
+    expect(rendered).toContain('"kind":"pending"')
+    expect(rendered).toContain('"references":[')
+  })
 })

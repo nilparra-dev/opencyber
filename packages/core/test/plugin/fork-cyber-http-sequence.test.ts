@@ -324,6 +324,102 @@ test("the sequence bounds step count and per-step time", async () => {
       })
       expect(slow.verdict).toBe("error")
       expect(slow.steps[0]!.error).toContain("timeout")
+      expect(slow.completed_steps).toBe(0)
+      expect(slow.last_completed_step).toBeNull()
+      expect(slow.last_executed_step).toMatchObject({ index: 0, name: "slow", outcome: "error" })
+      yield* lease.release()
+    }),
+  )
+})
+
+test("the sequence reports the last completed step and redacts extracted values from partial results", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const lease = yield* ForkCyberWebSession.lease({
+        provider: session({ cookies: [cookie("sid", "cookie-secret-value")] }),
+        cipher,
+        owner,
+        label,
+        origin,
+      })
+      const observed: Array<{ index: number; outcome: string }> = []
+      const fake = executor([
+        {
+          url: `${origin}/login`,
+          status: 200,
+          headers: ["Set-Cookie", "sid=rotated-secret; Path=/; HttpOnly"],
+          body: JSON.stringify({ csrf: "csrf-secret-value" }),
+          evidence: "ev-login",
+          media_type: "application/json",
+          bytes: 25,
+          sha256: "login-sha",
+          elapsed_ms: 12,
+          response_complete: true,
+        },
+        {
+          url: `${origin}/broken`,
+          status: 500,
+          headers: [],
+          body: "boom",
+          evidence: "ev-broken",
+        },
+        { url: `${origin}/never`, status: 200, headers: [], body: "never", evidence: "ev-never" },
+      ])
+      const result = yield* ForkCyberHttpSequence.run(
+        lease,
+        (request) => {
+          const reply = fake.run(request)
+          if (request.url.endsWith("/broken"))
+            return reply.pipe(
+              Effect.flatMap(() =>
+                Effect.fail(new Error("target echoed cookie-secret-value csrf-secret-value rotated-secret")),
+              ),
+            )
+          return reply
+        },
+        {
+          steps: [
+            {
+              name: "login",
+              url: "/login",
+              method: "POST",
+              extract: [{ name: "csrf", source: "json", selector: "csrf" }],
+            },
+            { name: "broken", url: "/broken" },
+            { name: "never", url: "/never" },
+          ],
+        },
+        { onStep: (step) => observed.push({ index: step.index, outcome: step.outcome }) },
+      )
+      expect(result.verdict).toBe("error")
+      expect(result.stopped_at).toBe(1)
+      expect(result.completed_steps).toBe(1)
+      expect(result.last_completed_step).toEqual({
+        index: 0,
+        name: "login",
+        method: "POST",
+        path: "/login",
+        outcome: "passed",
+        status: 200,
+      })
+      expect(result.last_executed_step).toMatchObject({ index: 1, name: "broken", outcome: "error" })
+      expect(result.steps[0]).toMatchObject({
+        media_type: "application/json",
+        bytes: 25,
+        sha256: "login-sha",
+        elapsed_ms: 12,
+        response_complete: true,
+      })
+      expect(result.steps[2]!.outcome).toBe("skipped")
+      expect(observed).toEqual([
+        { index: 0, outcome: "passed" },
+        { index: 1, outcome: "error" },
+      ])
+      const serialized = JSON.stringify(result)
+      for (const secret of ["cookie-secret-value", "csrf-secret-value", "rotated-secret"])
+        expect(serialized).not.toContain(secret)
+      expect(lease.describe().cookies).toEqual(["sid"])
+      expect(lease.describe()).not.toHaveProperty("headers.sid")
       yield* lease.release()
     }),
   )

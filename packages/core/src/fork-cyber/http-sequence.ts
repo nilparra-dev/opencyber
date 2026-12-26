@@ -111,6 +111,12 @@ export type Reply = {
   headers: ReadonlyArray<string>
   body: string
   evidence: string
+  media_type?: string | null
+  bytes?: number
+  sha256?: string
+  elapsed_ms?: number
+  ttfb_ms?: number | null
+  response_complete?: boolean
 }
 
 export type Executor = (request: ExecutorRequest) => Effect.Effect<Reply, Error>
@@ -134,6 +140,21 @@ export type StepResult = {
   assertions: ReadonlyArray<AssertionResult>
   outcome: "passed" | "assertion_failed" | "error" | "skipped"
   error: string | null
+  elapsed_ms?: number
+  media_type?: string | null
+  bytes?: number
+  sha256?: string
+  ttfb_ms?: number | null
+  response_complete?: boolean
+}
+
+export type StepSummary = {
+  index: number
+  name: string
+  method: Method
+  path: string
+  outcome: StepResult["outcome"]
+  status: number | null
 }
 
 export type Result = {
@@ -144,6 +165,9 @@ export type Result = {
   verdict: "passed" | "failed" | "error"
   stopped_at: number | null
   reason: string | null
+  completed_steps: number
+  last_completed_step: StepSummary | null
+  last_executed_step: StepSummary | null
 }
 
 type PreparedStep = {
@@ -166,6 +190,7 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
   lease: ForkCyberWebSession.Lease,
   execute: Executor,
   input: Sequence,
+  observer?: { onStep?: (result: StepResult) => void },
 ) {
   const origin = yield* Effect.try({
     try: () => ForkCyberWebSession.origin(lease.origin),
@@ -197,6 +222,7 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
       results.push(skipped(step, index))
       continue
     }
+    const stepStarted = Date.now()
     const request = yield* Effect.try({
       try: () => build(lease, step, values),
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
@@ -204,6 +230,7 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
     if (request._tag === "Failure") {
       const failure = failed(step, index, request.failure, lease, values)
       results.push(failure)
+      observer?.onStep?.(failure)
       verdict = "error"
       stoppedAt = index
       reason = failure.error
@@ -219,6 +246,7 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
     if (attempt._tag === "Failure") {
       const failure = failed(step, index, attempt.failure, lease, values)
       results.push(failure)
+      observer?.onStep?.(failure)
       verdict = "error"
       stoppedAt = index
       reason = failure.error
@@ -244,15 +272,16 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     }).pipe(Effect.result)
     if (processed._tag === "Failure") {
-      const failure = failed(step, index, processed.failure, lease, values, reply)
+      const failure = failed(step, index, processed.failure, lease, values, reply, Date.now() - stepStarted)
       results.push(failure)
+      observer?.onStep?.(failure)
       verdict = "error"
       stoppedAt = index
       reason = failure.error
       continue
     }
     const passed = processed.success.assertions.every((assertion) => assertion.passed)
-    results.push({
+    const completed: StepResult = {
       index,
       name: step.step.name,
       method: step.method,
@@ -263,13 +292,23 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
       assertions: processed.success.assertions,
       outcome: passed ? "passed" : "assertion_failed",
       error: null,
-    })
+      elapsed_ms: reply.elapsed_ms ?? Date.now() - stepStarted,
+      ...(reply.media_type === undefined ? {} : { media_type: reply.media_type }),
+      ...(reply.bytes === undefined ? {} : { bytes: reply.bytes }),
+      ...(reply.sha256 === undefined ? {} : { sha256: reply.sha256 }),
+      ...(reply.ttfb_ms === undefined ? {} : { ttfb_ms: reply.ttfb_ms }),
+      ...(reply.response_complete === undefined ? {} : { response_complete: reply.response_complete }),
+    }
+    results.push(completed)
+    observer?.onStep?.(completed)
     if (passed) continue
     verdict = "failed"
     stoppedAt = index
     reason = disclose(assertionReason(step.step, index, processed.success.assertions), lease, values)
   }
 
+  const completed = results.filter((step) => step.outcome === "passed" || step.outcome === "assertion_failed")
+  const executed = results.filter((step) => step.outcome !== "skipped")
   return {
     lease: lease.describe(),
     steps: results,
@@ -278,8 +317,22 @@ export const run = Effect.fn("ForkCyberHttpSequence.run")(function* (
     verdict,
     stopped_at: stoppedAt,
     reason,
+    completed_steps: completed.length,
+    last_completed_step: completed.at(-1) ? stepSummary(completed.at(-1)!) : null,
+    last_executed_step: executed.at(-1) ? stepSummary(executed.at(-1)!) : null,
   } satisfies Result
 })
+
+function stepSummary(step: StepResult): StepSummary {
+  return {
+    index: step.index,
+    name: step.name,
+    method: step.method,
+    path: step.path,
+    outcome: step.outcome,
+    status: step.status,
+  }
+}
 
 function prepare(
   origin: string,
@@ -523,6 +576,7 @@ function failed(
   lease: ForkCyberWebSession.Lease,
   values: ReadonlyMap<string, string>,
   reply?: Reply,
+  elapsed_ms?: number,
 ): StepResult {
   return {
     index,
@@ -535,6 +589,12 @@ function failed(
     assertions: [],
     outcome: "error",
     error: disclose(`Step ${index} (${prepared.step.name}) failed: ${error.message}`, lease, values),
+    ...(elapsed_ms === undefined ? {} : { elapsed_ms: reply?.elapsed_ms ?? elapsed_ms }),
+    ...(reply?.media_type === undefined ? {} : { media_type: reply.media_type }),
+    ...(reply?.bytes === undefined ? {} : { bytes: reply.bytes }),
+    ...(reply?.sha256 === undefined ? {} : { sha256: reply.sha256 }),
+    ...(reply?.ttfb_ms === undefined ? {} : { ttfb_ms: reply.ttfb_ms }),
+    ...(reply?.response_complete === undefined ? {} : { response_complete: reply.response_complete }),
   }
 }
 

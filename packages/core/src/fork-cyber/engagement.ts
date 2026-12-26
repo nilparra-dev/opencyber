@@ -35,6 +35,75 @@ export const Patch = Schema.Struct({
 })
 export type Patch = typeof Patch.Type
 
+export function diff(
+  before: ForkCyberScope.Manifest | undefined,
+  after: ForkCyberScope.Manifest,
+): {
+  added_targets: string[]
+  removed_targets: string[]
+  added_excluded: string[]
+  removed_excluded: string[]
+  added_services: ForkCyberScope.Manifest["scope"]["services"]
+  removed_services: ForkCyberScope.Manifest["scope"]["services"]
+  added_resources: string[]
+  removed_resources: string[]
+  changed: Record<string, { from: unknown; to: unknown }>
+  changed_fields: string[]
+} {
+  const domains = (value?: ForkCyberScope.Manifest) =>
+    new Set([
+      ...(value?.scope.domains ?? []).map(ForkCyberScope.normalize),
+      ...(value?.scope.cidrs ?? []).map(ForkCyberScope.normalize),
+    ])
+  const excluded = (value?: ForkCyberScope.Manifest) =>
+    new Set((value?.scope.excluded ?? []).map(ForkCyberScope.normalize))
+  const services = (value?: ForkCyberScope.Manifest) =>
+    new Map((value?.scope.services ?? []).map((entry) => [JSON.stringify(entry), entry]))
+  const resources = (value?: ForkCyberScope.Manifest) => new Set(value?.scope.resources ?? [])
+  const targetBefore = domains(before)
+  const targetAfter = domains(after)
+  const excludedBefore = excluded(before)
+  const excludedAfter = excluded(after)
+  const servicesBefore = services(before)
+  const servicesAfter = services(after)
+  const resourcesBefore = resources(before)
+  const resourcesAfter = resources(after)
+  const changed: Record<string, { from: unknown; to: unknown }> = {}
+  const fields: Array<[string, unknown, unknown]> = [
+    ["engagement", before?.engagement, after.engagement],
+    ["authorized_by", before?.authorized_by, after.authorized_by],
+    ["authorization_ref", before?.authorization_ref, after.authorization_ref],
+    ["scope.excluded_services", before?.scope.excluded_services ?? [], after.scope.excluded_services ?? []],
+    ["rules_of_engagement.no_dos", before?.rules_of_engagement.no_dos, after.rules_of_engagement.no_dos],
+    ["rules_of_engagement.max_rps", before?.rules_of_engagement.max_rps, after.rules_of_engagement.max_rps],
+    ["rules_of_engagement.window", before?.rules_of_engagement.window, after.rules_of_engagement.window],
+    ["rules_of_engagement.contact", before?.rules_of_engagement.contact, after.rules_of_engagement.contact],
+    ["rules_of_engagement.validation", before?.rules_of_engagement.validation, after.rules_of_engagement.validation],
+    ["rules_of_engagement.network", before?.rules_of_engagement.network, after.rules_of_engagement.network],
+    ["rules_of_engagement.delegation", before?.rules_of_engagement.delegation, after.rules_of_engagement.delegation],
+    ["rules_of_engagement.passive_osint", before?.rules_of_engagement.passive_osint, after.rules_of_engagement.passive_osint],
+    ["rules_of_engagement.web_identities", before?.rules_of_engagement.web_identities, after.rules_of_engagement.web_identities],
+    ["rules_of_engagement.credentials", before?.rules_of_engagement.credentials, after.rules_of_engagement.credentials],
+    ["provenance", before?.provenance, after.provenance],
+  ]
+  for (const [field, from, to] of fields) {
+    if (JSON.stringify(from ?? null) === JSON.stringify(to ?? null)) continue
+    changed[field] = { from: from ?? null, to: to ?? null }
+  }
+  return {
+    added_targets: [...targetAfter].filter((value) => !targetBefore.has(value)).sort(),
+    removed_targets: [...targetBefore].filter((value) => !targetAfter.has(value)).sort(),
+    added_excluded: [...excludedAfter].filter((value) => !excludedBefore.has(value)).sort(),
+    removed_excluded: [...excludedBefore].filter((value) => !excludedAfter.has(value)).sort(),
+    added_services: [...servicesAfter.entries()].filter(([key]) => !servicesBefore.has(key)).map(([, value]) => value),
+    removed_services: [...servicesBefore.entries()].filter(([key]) => !servicesAfter.has(key)).map(([, value]) => value),
+    added_resources: [...resourcesAfter].filter((value) => !resourcesBefore.has(value)).sort(),
+    removed_resources: [...resourcesBefore].filter((value) => !resourcesAfter.has(value)).sort(),
+    changed,
+    changed_fields: Object.keys(changed),
+  }
+}
+
 export function apply(manifest: ForkCyberScope.Manifest, patch: Patch): ForkCyberScope.Manifest {
   const domains = new Set(manifest.scope.domains.map(ForkCyberScope.normalize))
   const cidrs = new Set(manifest.scope.cidrs.map(ForkCyberScope.normalize))

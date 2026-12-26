@@ -3,7 +3,7 @@ export * as ForkCyberRedaction from "./redaction.js"
 import { Option, Schema } from "effect"
 
 const sensitive =
-  /^(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|client[_-]?secret|credential|credentials|token|access[_-]?token|refresh[_-]?token|(?:x-)?api[_-]?key|private[_-]?key|service[_-]?password)$/i
+  /^(?:authorization|proxy[-_]?authorization|cookie|set[-_]?cookie|password|passwd|secret|client[-_]?secret|credential|credentials|token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|private[-_]?key|service[-_]?password|session[-_]?id|x-(?:[a-z0-9]+[-_])*(?:auth|token|secret|key|session|csrf|xsrf)[-_a-z0-9]*|csrf|xsrf|jwt|bearer)$/i
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
 // Structured redaction preserves JSON syntax. Original bytes and hashes stay in private storage.
@@ -15,10 +15,18 @@ export function text(value: string): string {
       /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
       "[PRIVATE KEY REDACTED]",
     )
-    .replace(/([?&](?:token|access_token|api[_-]?key|secret|password)=)[^&#\s]+/gi, "$1[REDACTED]")
+    .replace(/([?&](?:token|access_token|refresh_token|api[_-]?key|key|secret|password|passwd|session|sessionid|csrf|xsrf|jwt|sig|signature|auth|code)=)[^&#\s]*/gi, "$1[REDACTED]")
     .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[REDACTED]@")
     .replace(
-      /("(?:authorization|cookie|set-cookie|password|secret|token|access_token|refresh_token|api[_-]?key)"\s*:\s*")(?:\\.|[^"\\])*"/gi,
+      /(^|\r?\n)((?:proxy-)?authorization|cookie|set-cookie)\s*:\s*[^\r\n]*/gi,
+      "$1$2: [REDACTED]",
+    )
+    .replace(
+      /(^|\r?\n)([A-Za-z0-9-]*(?:token|secret|key|auth|session|cookie|password)[A-Za-z0-9-]*\s*:\s*)[^\r\n]*/gi,
+      "$1$2[REDACTED]",
+    )
+    .replace(
+      /("(?:authorization|cookie|set-cookie|password|passwd|secret|token|access_token|refresh_token|id_token|api[_-]?key|private[_-]?key|session|session_id|csrf|xsrf|jwt|x-[a-z0-9-]*(?:token|key|secret|auth))"\s*:\s*")(?:\\.|[^"\\])*"/gi,
       '$1[REDACTED]"',
     )
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]")
@@ -27,11 +35,11 @@ export function text(value: string): string {
       "[REDACTED]",
     )
     .replace(
-      /((?:password|passwd|secret|token|api[_-]?key|authorization|cookie|set-cookie)\s*[=:]\s*)(["'])([^\r\n]*?)\2/gi,
+      /((?:password|passwd|secret|token|api[_-]?key|authorization|cookie|set-cookie|session_id|session|csrf|xsrf|jwt)\s*[=:]\s*)(["'])([^\r\n]*?)\2/gi,
       "$1$2[REDACTED]$2",
     )
     .replace(
-      /((?:password|passwd|secret|token|api[_-]?key|authorization|cookie|set-cookie)\s*[=:]\s*)(?!["'])[^\s,;}\r\n]+/gi,
+      /((?:password|passwd|secret|token|api[_-]?key|authorization|cookie|set-cookie|session_id|session|csrf|xsrf|jwt)\s*[=:]\s*)(?!["'])[^\s,;}\r\n]+/gi,
       "$1[REDACTED]",
     )
 }
@@ -66,7 +74,8 @@ export function json(value: typeof Schema.Json.Type): typeof Schema.Json.Type {
   }
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => {
-      if (sensitive.test(key)) return [key, "[REDACTED]"]
+      if (sensitive.test(key))
+        return [key, Array.isArray(item) ? item.map(() => "[REDACTED]") : "[REDACTED]"]
       if (
         typeof item === "object" &&
         (/^(?:providerState|providerResultState)$/i.test(key) ||

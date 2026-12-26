@@ -10,7 +10,7 @@ The proxy does not replace the remaining tools. `replay` is still the replay pat
 { "action": "start" }
 ```
 
-The result includes `proxy_url`, `ca_file`, `ca_pem`, `ca_spki`, `leaf_spki`, `pause`, plus the selected interception mode. The listener binds `127.0.0.1` on a random port unless `port` is supplied. A client uses it as an HTTP proxy:
+The result includes `proxy_url`, `bind`, `port`, `loopback_only`, `hold_ms`, `protocols`, `ca_file`, `ca_pem`, `ca_spki`, `leaf_spki`, `pause`, plus the selected interception mode. The listener binds `127.0.0.1` only on a random port unless `port` is supplied; `stop` closes the listener, releases the port and drops pending flows. A client uses it as an HTTP proxy:
 
 ```sh
 curl -x http://127.0.0.1:54321 --noproxy "" --cacert /path/to/ca.pem https://app.example.test/
@@ -20,7 +20,7 @@ Use `--noproxy ""` whenever the target is loopback. Most shells export `NO_PROXY
 
 On Windows, curl commonly uses Schannel. If `--cacert` fails with `CERT_TRUST_REVOCATION_STATUS_UNKNOWN`, add `--ssl-no-revoke`. That disables the revocation lookup only, not chain verification.
 
-For HTTPS, the proxy terminates TLS with a per-host certificate signed by its own CA. The CA is generated once and reused. It is regenerated when it is close to expiry, so a client trust store may need the new `ca.pem` after that. `ca.pem` is public. `ca-key.pem` is the private half and stays in the same directory. On POSIX the key is mode `0600`; on Windows the profile directory ACL protects it. Do not export or share the key.
+For HTTPS, the proxy terminates TLS with a per-host certificate signed by its own CA. The CA is generated once and reused. It is regenerated when it is close to expiry, so a client trust store may need the new `ca.pem` after that. `ca.pem` is public. `ca-key.pem` is the private half and stays in the same directory; every start tightens the directory to `0700` and key to `0600` on POSIX (on Windows the profile directory ACL protects it). The key is never included in evidence archives or returned by `status`. Do not export or share the key.
 
 ### Dedicated Chrome profile
 
@@ -115,7 +115,7 @@ Do not set `Host`, `Content-Length`, `Transfer-Encoding`, `Connection` or `Conte
 { "action": "respond", "flow": "flow-id", "status": 418, "body": "teapot" }
 ```
 
-A paused flow is held for 120 seconds. After that the proxy forwards it unchanged and records `timed_out`. This prevents a forgotten flow from hanging a client forever.
+A paused flow is held for `hold_ms` (120 seconds by default). After that the proxy forwards it unchanged and records `timed_out`; `status` reports `hold_ms` and `pending`.
 
 With `response` or `both`, the same loop runs after the target responds. The response flow carries the upstream status, headers, body preview and evidence ID. `forward` accepts `status`, `headers`, `remove_headers` and `body`. The original upstream response stays in evidence; an edited body is stored as a separate artifact.
 
@@ -130,7 +130,7 @@ With `response` or `both`, the same loop runs after the target responds. The res
 }
 ```
 
-Filters are `url_contains`, `host`, `method`, `status`, `outcome`, `phase` and `edited`. Use `detail: "full"` for headers and the full body preview, or `get` with a flow ID for one full flow. With interception off, every exchange still appears in history with its evidence ID. For an edited request, history shows the final headers and body that were sent, and `edited_artifact` points at the stored request artifact. For an edited response, history shows the final status, headers and body, and `edited_artifact` points at the stored response body. The original upstream response stays in `evidence`. A forwarded flow's `evidence` ID is an HTTP output artifact, so `replay` can repeat it with another account or another body.
+Filters are `url_contains`, `host`, `method`, `status`, `outcome`, `phase` and `edited`. Use `detail: "full"` for headers and the full body preview, or `get` with a flow ID for one full flow. Every flow distinguishes `request_source`/`response_source` (`original`, `modified`, `synthetic` or `not_available`), `request_modified`, `response_modified`, `request_rules_applied` and `response_rules_applied`, so an upstream response, a modified response and a synthetic response are never conflated. With interception off, every exchange still appears in history with its evidence ID. For an edited request, history shows the final headers and body that were sent, and `edited_artifact` points at the stored request artifact. For an edited response, history shows the final status, headers and body, and `edited_artifact` points at the stored response body. The original upstream response stays in `evidence`. A forwarded flow's `evidence` ID is an HTTP output artifact, so `replay` can repeat it with another account or another body.
 
 ## Rules
 
@@ -163,7 +163,7 @@ Rules are ordered. `match` supports a URL prefix, methods, one header (name and 
 
 Every forwarded hop goes through the same `ForkCyberHttp` path as `request`: the destination is checked against the engagement scope, DNS answers are checked and the chosen address is pinned, and the shared `max_rps` budget applies. A CONNECT to an out-of-scope host is refused before the TLS handshake. Changing the URL in a flow is checked again.
 
-The proxy only accepts HTTP/1.1 over HTTP and HTTPS. WebSockets, HTTP/2, protocol upgrades and non-HTTP CONNECT tunnels are rejected. The client must trust the proxy CA for HTTPS. TLS verification to the target remains enabled; there is no insecure switch.
+The proxy only accepts HTTP/1.1 over HTTP and HTTPS. WebSocket upgrades, h2c/HTTP/2, other protocol upgrades and malformed protocol attempts receive an explicit HTTP error instead of a silent close and are counted in `status.protocols.unsupported` (`websocket`, `upgrade`, `http2`, `parse_error`) with `last_unsupported`; `status.protocols.supported` is `["http/1.1"]`. The client must trust the proxy CA for HTTPS. TLS verification to the target remains enabled; there is no insecure switch.
 
 Request bodies are limited to 1 MiB, responses to 4 MiB, and a flow carries at most 64 request headers. GET and HEAD bodies are rejected by the underlying HTTP client; use POST or a form when a body edit is part of the test. At most 64 CONNECT tunnels stay open at once. A truncated response is marked with `x-opencyber-truncated: true`. The response is normalized to identity encoding when the target sends gzip, deflate or br.
 
