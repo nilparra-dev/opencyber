@@ -1,14 +1,17 @@
 export * as ForkCyberHttp from "./http.js"
 
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import { isUtf8 } from "node:buffer"
 import { lookup } from "node:dns/promises"
 import http from "node:http"
 import https from "node:https"
 import { BlockList, isIP } from "node:net"
+import tls from "node:tls"
 import { ForkCyberScope } from "./scope.js"
 import { ForkCyberStore } from "./store.js"
 import { ForkCyberDiagnostics } from "./diagnostics.js"
 import { ForkCyberRoles } from "./roles.js"
+import { ForkCyberRedaction } from "./redaction.js"
 
 const Method = Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
 const base64Body = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
@@ -42,6 +45,21 @@ export const Request = Schema.Struct({
   redirects: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 }))),
 })
 export type Request = typeof Request.Type
+export const Tls = Schema.Struct({
+  protocol: Schema.optional(Schema.NullOr(Schema.String)),
+  cipher: Schema.optional(Schema.NullOr(Schema.String)),
+  cipher_version: Schema.optional(Schema.NullOr(Schema.String)),
+  authorized: Schema.optional(Schema.Boolean),
+  authorization_error: Schema.optional(Schema.NullOr(Schema.String)),
+  servername: Schema.optional(Schema.NullOr(Schema.String)),
+  subject: Schema.optional(Schema.NullOr(Schema.String)),
+  issuer: Schema.optional(Schema.NullOr(Schema.String)),
+  valid_from: Schema.optional(Schema.NullOr(Schema.String)),
+  valid_to: Schema.optional(Schema.NullOr(Schema.String)),
+  san: Schema.optional(Schema.NullOr(Schema.String)),
+  fingerprint256: Schema.optional(Schema.NullOr(Schema.String)),
+})
+export type Tls = typeof Tls.Type
 export const Capture = Schema.Struct({
   format: Schema.Literal("opencyber-http-v1"),
   execution: Schema.String,
@@ -61,6 +79,11 @@ export const Capture = Schema.Struct({
   family: Schema.optional(Schema.Number),
   resolved_addresses: Schema.optional(Schema.Array(Schema.Struct({ address: Schema.String, family: Schema.Number }))),
   capture_truncated: Schema.optional(Schema.Boolean),
+  response_complete: Schema.optional(Schema.Boolean),
+  request_method: Schema.optional(Schema.String),
+  request_bytes: Schema.optional(Schema.Number),
+  ttfb_ms: Schema.optional(Schema.Number),
+  tls: Schema.optional(Tls),
 })
 export type Capture = typeof Capture.Type
 export type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
@@ -232,6 +255,11 @@ export const run = (
             resolved_addresses: addresses,
             media_type: response.type,
             capture_truncated: response.truncated,
+            response_complete: !response.truncated,
+            request_method: current.method ?? "GET",
+            request_bytes: prepared.body?.byteLength ?? 0,
+            ttfb_ms: response.ttfb_ms,
+            ...(response.tls === undefined ? {} : { tls: response.tls }),
             elapsed_ms: Date.now() - started,
             scope: admitted.assessment.manifest,
             admitted_at: admitted.at,
@@ -247,6 +275,8 @@ export const run = (
               id,
               "error",
               {
+                response_complete: false,
+                termination: "interrupted",
                 diagnostic: new ForkCyberDiagnostics.Failure({
                   category: "interruption",
                   operation: tool,
@@ -254,7 +284,7 @@ export const run = (
                   target_started: progress.target_started,
                   effects: progress.target_started ? "unknown" : "not_started",
                   recovery: "Reconcile this execution before repeating a request.",
-                  details: { execution: id },
+                  details: { execution: id, response_complete: false, termination: "interrupted" },
                 }).diagnostic,
               },
               "interrupted",
@@ -264,6 +294,7 @@ export const run = (
         Effect.result,
       )
       if (result._tag === "Failure") {
+        const timeout = isTimeout(result.failure)
         const cause =
           result.failure instanceof Error && result.failure.cause instanceof Error
             ? result.failure.cause
@@ -272,21 +303,35 @@ export const run = (
           result.failure instanceof Error && result.failure.cause instanceof Error
             ? result.failure.cause.message
             : String(result.failure)
+        const termination = timeout ? "timeout" : progress.response_received ? "capture_error" : "transport_error"
         const failure =
           cause instanceof ForkCyberDiagnostics.Failure
             ? cause
             : new ForkCyberDiagnostics.Failure({
                 category: progress.response_received ? "capture" : "transport",
                 operation: tool,
-                message: `HTTP execution ${id} failed: ${message}`,
+                message: timeout
+                  ? `HTTP execution ${id} timed out after ${current.timeout_ms ?? 30000} ms`
+                  : `HTTP execution ${id} failed: ${message}`,
                 target_started: progress.target_started,
                 effects: progress.target_started ? "unknown" : "not_started",
                 recovery: progress.target_started
                   ? "Read evidence for this execution and reconcile possible effects before retrying."
                   : "Inspect the destination, scope, resolver and transport configuration before retrying.",
-                details: { execution: id },
+                details: {
+                  execution: id,
+                  response_complete: false,
+                  termination,
+                  ...(timeout ? { timeout_ms: current.timeout_ms ?? 30000 } : {}),
+                },
               })
-        yield* store.finish(assessment.owner, id, "error", { diagnostic: failure.diagnostic })
+        yield* store.finish(
+          assessment.owner,
+          id,
+          "error",
+          { diagnostic: failure.diagnostic, response_complete: false, termination },
+          timeout ? "timeout" : undefined,
+        )
         return yield* Effect.fail(failure)
       }
       hops.push({ output: result.success.output, capture: result.success.capture })
@@ -350,25 +395,283 @@ export const replay = Effect.fn(function* (
 export const compare = Effect.fn(function* (store: Store, owner: string, left: string, right: string) {
   const first = yield* readCapture(store, owner, left)
   const second = yield* readCapture(store, owner, right)
-  const firstBody = yield* store.readArtifact(owner, first.response_body)
-  const secondBody = yield* store.readArtifact(owner, second.response_body)
-  if (firstBody.sha256 !== first.sha256 || secondBody.sha256 !== second.sha256)
+  const readBody = (capture: Capture) =>
+    store.readArtifact(owner, capture.response_body).pipe(
+      Effect.map((artifact) => ({ ok: true as const, artifact })),
+      Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
+    )
+  const [firstBodyResult, secondBodyResult] = yield* Effect.all([readBody(first), readBody(second)], {
+    concurrency: 2,
+  })
+  for (const result of [firstBodyResult, secondBodyResult])
+    if (!result.ok && /integrity/i.test(String(result.error))) return yield* Effect.fail(result.error)
+  const firstBody = firstBodyResult.ok ? firstBodyResult.artifact : undefined
+  const secondBody = secondBodyResult.ok ? secondBodyResult.artifact : undefined
+  if (firstBody && firstBody.sha256 !== first.sha256)
     return yield* Effect.fail(new Error("HTTP body does not match its captured digest"))
-  const common = Math.min(firstBody.bytes.length, secondBody.bytes.length)
-  const mismatch = firstBody.bytes.subarray(0, common).findIndex((byte, index) => byte !== secondBody.bytes[index])
+  if (secondBody && secondBody.sha256 !== second.sha256)
+    return yield* Effect.fail(new Error("HTTP body does not match its captured digest"))
+
+  const incomplete: Array<{ side: "left" | "right"; reasons: string[] }> = []
+  const leftReasons: string[] = []
+  const rightReasons: string[] = []
+  if (first.capture_truncated) leftReasons.push("capture_truncated")
+  if (second.capture_truncated) rightReasons.push("capture_truncated")
+  if (!firstBody) leftReasons.push("body_artifact_unavailable")
+  if (!secondBody) rightReasons.push("body_artifact_unavailable")
+  if (leftReasons.length > 0) incomplete.push({ side: "left", reasons: leftReasons })
+  if (rightReasons.length > 0) incomplete.push({ side: "right", reasons: rightReasons })
+
+  const leftBytes = firstBody?.bytes
+  const rightBytes = secondBody?.bytes
+  const common = Math.min(leftBytes?.length ?? 0, rightBytes?.length ?? 0)
+  const mismatch =
+    leftBytes && rightBytes
+      ? leftBytes.subarray(0, common).findIndex((byte, index) => byte !== rightBytes[index])
+      : -1
+  const firstDifferentByte =
+    !leftBytes || !rightBytes ? null : mismatch !== -1 ? mismatch : leftBytes.length === rightBytes.length ? null : common
+
+  const headerMap = (headers: readonly string[]) => {
+    const redacted = ForkCyberRedaction.headers(headers)
+    return Object.fromEntries(
+      Object.entries(redacted)
+        .map(([name, values]): [string, string[]] => [name.toLowerCase(), [...values].sort()])
+        .sort(([left], [right]) => left.localeCompare(right)),
+    )
+  }
+  const leftHeaders = headerMap(first.headers)
+  const rightHeaders = headerMap(second.headers)
+  const headerNames = [...new Set([...Object.keys(leftHeaders), ...Object.keys(rightHeaders)])].sort()
+  const headerDifferences = headerNames.flatMap((name) => {
+    const leftValues = leftHeaders[name]
+    const rightValues = rightHeaders[name]
+    return JSON.stringify(leftValues ?? []) === JSON.stringify(rightValues ?? [])
+      ? []
+      : [{ name, left: leftValues ?? null, right: rightValues ?? null }]
+  })
+  const exactHeaders = JSON.stringify(first.headers) === JSON.stringify(second.headers)
+  // Framing headers derived from the body change when formatting changes; they are reported but do not turn a
+  // whitespace-only body edit into a semantic header change.
+  const framingHeaders = new Set(["content-length", "transfer-encoding"])
+  const semanticHeaders = headerDifferences.every((difference) => framingHeaders.has(difference.name))
+  const body = compareBodies(leftBytes, rightBytes, first.media_type, second.media_type)
+  const sameStatus = first.status === second.status
+  const verdict =
+    incomplete.length > 0
+      ? "inconclusive"
+      : sameStatus && exactHeaders && body.byte_equal
+        ? "identical"
+        : sameStatus && semanticHeaders && body.semantic_equal === true
+          ? "format_only_difference"
+          : "different"
+  const captureSummary = (capture: Capture) => ({
+    artifact: capture.execution,
+    execution: capture.execution,
+    url: capture.url,
+    method: capture.request_method ?? null,
+    status: capture.status,
+    http_version: capture.http_version,
+    media_type: capture.media_type ?? null,
+    bytes: capture.bytes,
+    sha256: capture.sha256,
+    address: capture.address,
+    family: capture.family ?? null,
+    resolved_addresses: capture.resolved_addresses ?? [],
+    elapsed_ms: capture.elapsed_ms,
+    ttfb_ms: capture.ttfb_ms ?? null,
+    capture_truncated: capture.capture_truncated === true,
+    response_complete: capture.response_complete ?? capture.capture_truncated !== true,
+    tls: capture.tls ?? null,
+  })
   return {
     left,
     right,
     status: [first.status, second.status],
-    same_status: first.status === second.status,
-    same_body: first.sha256 === second.sha256,
+    same_status: sameStatus,
+    same_body: body.byte_equal,
     bytes: [first.bytes, second.bytes],
-    same_headers: JSON.stringify(first.headers) === JSON.stringify(second.headers),
-    first_different_byte: mismatch !== -1 ? mismatch : first.bytes === second.bytes ? null : common,
+    same_headers: exactHeaders,
+    same_headers_semantic: semanticHeaders,
+    header_differences: headerDifferences,
+    body,
+    format_only_difference: verdict === "format_only_difference",
+    verdict,
+    complete: incomplete.length === 0,
+    incomplete_captures: incomplete,
+    first_different_byte: firstDifferentByte,
+    captures: {
+      left: { ...captureSummary(first), artifact: left },
+      right: { ...captureSummary(second), artifact: right },
+    },
+    local: true,
+    network_used: false,
+    ignored: [
+      "Header order and header name casing are ignored for semantic header comparison; same_headers still compares raw pairs.",
+      "Framing headers content-length and transfer-encoding are reported but ignored for the semantic header verdict because body formatting changes them.",
+      "JSON object key order and whitespace are ignored for semantic body comparison; same_body still compares raw captured bytes.",
+      "Text line endings, trailing whitespace and surrounding whitespace are reported as format differences, not content differences.",
+      "Dynamic header values such as Date or Server are reported as differences and are not interpreted as vulnerability proof.",
+      ...(incomplete.length > 0 ? ["Missing or truncated capture bytes: equality applies only to the captured portion."] : []),
+    ],
     interpretation:
       "Response similarity is evidence to investigate, not proof of an authorization vulnerability. Validate identities, object ownership and negative controls.",
   }
 })
+
+function compareBodies(
+  left: Uint8Array | undefined,
+  right: Uint8Array | undefined,
+  leftType: string | undefined,
+  rightType: string | undefined,
+) {
+  if (!left || !right)
+    return {
+      analysis: "inconclusive" as const,
+      byte_equal: false,
+      semantic_equal: null,
+      format_only_difference: false,
+      differences: ["body_artifact_unavailable"],
+      json_difference_paths: [] as string[],
+    }
+  const byteEqual = Buffer.from(left).equals(Buffer.from(right))
+  const base = { byte_equal: byteEqual, media_type: [leftType ?? null, rightType ?? null] }
+  if (byteEqual)
+    return {
+      ...base,
+      analysis: "bytes_identical" as const,
+      semantic_equal: true,
+      format_only_difference: false,
+      differences: [] as string[],
+      json_difference_paths: [] as string[],
+    }
+  const decode = (bytes: Uint8Array) => (isUtf8(bytes) ? new TextDecoder().decode(bytes) : undefined)
+  const firstText = decode(left)
+  const secondText = decode(right)
+  if (firstText === undefined || secondText === undefined)
+    return {
+      ...base,
+      analysis: "binary_difference" as const,
+      semantic_equal: false,
+      format_only_difference: false,
+      differences: ["binary_bytes_changed"],
+      json_difference_paths: [] as string[],
+    }
+  const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+  const firstJson = decodeJson(firstText)
+  const secondJson = decodeJson(secondText)
+  if (Option.isSome(firstJson) && Option.isSome(secondJson)) {
+    const semanticEqual = canonicalJson(firstJson.value) === canonicalJson(secondJson.value)
+    return {
+      ...base,
+      analysis: semanticEqual ? ("json_format_only" as const) : ("semantic_difference" as const),
+      semantic_equal: semanticEqual,
+      format_only_difference: semanticEqual,
+      differences: semanticEqual
+        ? [
+            ...(JSON.stringify(firstJson.value) === JSON.stringify(secondJson.value) ? [] : ["json_key_order"]),
+            "json_whitespace",
+          ]
+        : ["json_value_changed"],
+      json_difference_paths: semanticEqual ? [] : jsonDifferencePaths(firstJson.value, secondJson.value),
+    }
+  }
+  const leftText = firstText.replace(/\r\n/g, "\n")
+  const rightText = secondText.replace(/\r\n/g, "\n")
+  if (leftText === rightText)
+    return {
+      ...base,
+      analysis: "text_format_only" as const,
+      semantic_equal: true,
+      format_only_difference: true,
+      differences: ["line_endings"],
+      json_difference_paths: [] as string[],
+    }
+  const leftNoTrailing = leftText
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+  const rightNoTrailing = rightText
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+  if (leftNoTrailing === rightNoTrailing)
+    return {
+      ...base,
+      analysis: "text_format_only" as const,
+      semantic_equal: true,
+      format_only_difference: true,
+      differences: ["line_endings", "trailing_whitespace"],
+      json_difference_paths: [] as string[],
+    }
+  if (leftNoTrailing.trim() === rightNoTrailing.trim())
+    return {
+      ...base,
+      analysis: "text_format_only" as const,
+      semantic_equal: true,
+      format_only_difference: true,
+      differences: ["surrounding_whitespace"],
+      json_difference_paths: [] as string[],
+    }
+  if (leftNoTrailing.replace(/\s+/g, " ").trim() === rightNoTrailing.replace(/\s+/g, " ").trim())
+    return {
+      ...base,
+      analysis: "text_format_only" as const,
+      semantic_equal: true,
+      format_only_difference: true,
+      differences: ["whitespace"],
+      json_difference_paths: [] as string[],
+    }
+  return {
+    ...base,
+    analysis: "semantic_difference" as const,
+    semantic_equal: false,
+    format_only_difference: false,
+    differences: ["text_content_changed"],
+    json_difference_paths: [] as string[],
+  }
+}
+
+function canonicalJson(value: typeof Schema.Json.Type): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
+  if (value !== null && typeof value === "object") {
+    const record = value as { readonly [key: string]: typeof Schema.Json.Type }
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key]!)}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value) ?? "null"
+}
+
+function jsonDifferencePaths(
+  left: typeof Schema.Json.Type,
+  right: typeof Schema.Json.Type,
+  path = "$",
+  depth = 0,
+): string[] {
+  if (depth > 8) return [`${path}:depth_limit`]
+  if (left === right) return []
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+    if (JSON.stringify(left) === JSON.stringify(right)) return []
+    return [path]
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return [path]
+  if (Array.isArray(left) && Array.isArray(right)) {
+    const length = Math.max(left.length, right.length)
+    return Array.from({ length }, (_, index) =>
+      jsonDifferencePaths(left[index] ?? null, right[index] ?? null, `${path}[${index}]`, depth + 1),
+    )
+      .flat()
+      .slice(0, 32)
+  }
+  const leftRecord = left as Record<string, typeof Schema.Json.Type>
+  const rightRecord = right as Record<string, typeof Schema.Json.Type>
+  const keys = [...new Set([...Object.keys(leftRecord), ...Object.keys(rightRecord)])].sort()
+  return keys
+    .flatMap((key) => jsonDifferencePaths(leftRecord[key] ?? null, rightRecord[key] ?? null, `${path}.${key}`, depth + 1))
+    .slice(0, 32)
+}
 
 function matches(address: string, cidr: string) {
   if (!isIP(address) || !cidr.includes("/")) return false
@@ -438,8 +741,12 @@ function exchange(
     type: string
     location?: string
     truncated: boolean
+    ttfb_ms: number
+    tls?: Tls
   }>((resolve, reject) => {
     let done = false
+    let began = Date.now()
+    let ttfb = 0
     const finish = (value: {
       status: number
       version: string
@@ -448,6 +755,8 @@ function exchange(
       type: string
       location?: string
       truncated: boolean
+      ttfb_ms: number
+      tls?: Tls
     }) => {
       if (done) return
       done = true
@@ -474,9 +783,11 @@ function exchange(
         },
       },
       (response) => {
+        ttfb = Date.now() - began
         const chunks: Buffer[] = []
         const limit = input.max_bytes ?? 1024 * 1024
         let bytes = 0
+        const tlsMetadata = tlsInfo(response.socket)
         const snapshot = (truncated: boolean) => ({
           status: response.statusCode!,
           version: response.httpVersion,
@@ -485,6 +796,8 @@ function exchange(
           type: response.headers["content-type"] ?? "application/octet-stream",
           location: response.headers.location,
           truncated,
+          ttfb_ms: ttfb,
+          ...(tlsMetadata === undefined ? {} : { tls: tlsMetadata }),
         })
         response.on("data", (chunk: Buffer) => {
           if (done) return
@@ -504,6 +817,7 @@ function exchange(
         response.on("end", () => finish(snapshot(false)))
       },
     )
+    began = Date.now()
     request.on("error", fail)
     request.on("upgrade", (_response, socket) => {
       socket.destroy()
@@ -511,4 +825,33 @@ function exchange(
     })
     request.end(prepared.body)
   })
+}
+
+function tlsInfo(socket: unknown): Tls | undefined {
+  if (!(socket instanceof tls.TLSSocket)) return undefined
+  const peer = socket.getPeerCertificate()
+  const cipher = socket.getCipher()
+  return {
+    protocol: socket.getProtocol() ?? null,
+    cipher: cipher?.name ?? null,
+    cipher_version: cipher?.version ?? null,
+    authorized: socket.authorized,
+    authorization_error: socket.authorizationError ? String(socket.authorizationError) : null,
+    servername: typeof socket.servername === "string" ? socket.servername : null,
+    subject: peer?.subject ? JSON.stringify(peer.subject) : null,
+    issuer: peer?.issuer ? JSON.stringify(peer.issuer) : null,
+    valid_from: peer?.valid_from ?? null,
+    valid_to: peer?.valid_to ?? null,
+    san: peer?.subjectaltname ?? null,
+    fingerprint256: peer?.fingerprint256 ?? null,
+  }
+}
+
+function isTimeout(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "_tag" in error &&
+    (error as { _tag?: unknown })._tag === "TimeoutError"
+  )
 }

@@ -121,6 +121,9 @@ export const HistoryFilter = Schema.Struct({
 })
 export type HistoryFilter = typeof HistoryFilter.Type
 
+export type ResponseSource = "original" | "modified" | "synthetic" | "not_available"
+export type RequestSource = "original" | "modified"
+
 export type FlowSummary = {
   id: string
   phase: Phase
@@ -132,6 +135,12 @@ export type FlowSummary = {
   edited_artifact: string | null
   intercepted: boolean
   edited: boolean
+  request_source: RequestSource
+  response_source: ResponseSource
+  request_modified: boolean
+  response_modified: boolean
+  request_rules_applied: number[]
+  response_rules_applied: number[]
   outcome: string
   error: string | null
   created_at: number
@@ -162,6 +171,12 @@ export type Flow = {
   edited_artifact: string | null
   intercepted: boolean
   edited: boolean
+  request_source: RequestSource
+  response_source: ResponseSource
+  request_modified: boolean
+  response_modified: boolean
+  request_rules_applied: number[]
+  response_rules_applied: number[]
   outcome: string
   error: string | null
   created_at: number
@@ -190,14 +205,23 @@ export type Server = {
   readonly status: () => {
     running: boolean
     url: string
+    bind: string
+    port: number
+    loopback_only: boolean
     ca_file: string
     ca_spki: string
     leaf_spki: string
     intercept: Intercept
     pause: string[]
+    hold_ms: number
     pending: number
     flows: number
     rules: number
+    protocols: {
+      supported: string[]
+      unsupported: { websocket: number; upgrade: number; http2: number; parse_error: number }
+      last_unsupported: { protocol: string; detail: string; at: number } | null
+    }
   }
   readonly next: (phase?: Phase, timeout_ms?: number) => Promise<Flow | null>
   readonly forward: (id: string, input: { request?: RequestEdit; response?: ResponseEdit }) => Promise<void>
@@ -234,6 +258,11 @@ type FlowRecord = {
   outcome: "pending" | "forwarded" | "dropped" | "synthetic" | "timed_out" | "error"
   error: string | null
   edited: boolean
+  request_modified: boolean
+  response_modified: boolean
+  request_rules_applied: number[]
+  response_rules_applied: number[]
+  response_source: ResponseSource
   compressed: boolean
   created_at: number
   settled: boolean
@@ -256,6 +285,17 @@ type IncomingFlow = {
   edited_artifact: string | null
   compressed: boolean
   created_at: number
+  request_modified?: boolean
+  response_modified?: boolean
+  request_rules_applied?: number[]
+  response_rules_applied?: number[]
+  response_source?: ResponseSource
+}
+
+type UnsupportedProtocol = {
+  protocol: "websocket" | "upgrade" | "http2" | "parse_error"
+  detail: string
+  at: number
 }
 
 const reservedRequest = new Set([
@@ -315,6 +355,29 @@ export async function start(options: Options): Promise<Server> {
   let activeTunnels = 0
   let stopped = false
   let port = 0
+  const unsupported = { websocket: 0, upgrade: 0, http2: 0, parse_error: 0 }
+  let lastUnsupported: UnsupportedProtocol | null = null
+  const recordUnsupported = (protocol: UnsupportedProtocol["protocol"], detail: string) => {
+    unsupported[protocol] += 1
+    lastUnsupported = { protocol, detail, at: Date.now() }
+  }
+  const rejectProtocol = (
+    socket: Duplex,
+    protocol: UnsupportedProtocol["protocol"],
+    detail: string,
+    status: 501 | 505 | 400 = 501,
+  ) => {
+    recordUnsupported(protocol, detail)
+    if (!socket.writable) {
+      socket.destroy()
+      return
+    }
+    const body = ForkCyberRedaction.text(detail)
+    const reason = status === 505 ? "HTTP Version Not Supported" : status === 400 ? "Bad Request" : "Not Implemented"
+    socket.end(
+      `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nX-OpenCyber-Protocol: ${protocol}\r\n\r\n${body}`,
+    )
+  }
 
   const wake = () => {
     for (const waiter of [...waiters]) waiter()
@@ -358,6 +421,11 @@ export async function start(options: Options): Promise<Server> {
       outcome: "pending",
       error: null,
       edited: false,
+      request_modified: flow.request_modified ?? false,
+      response_modified: flow.response_modified ?? false,
+      request_rules_applied: flow.request_rules_applied ?? [],
+      response_rules_applied: flow.response_rules_applied ?? [],
+      response_source: flow.response_source ?? "not_available",
       edited_artifact: null,
       settled: false,
       handed: false,
@@ -398,6 +466,11 @@ export async function start(options: Options): Promise<Server> {
       outcome: "forwarded",
       error: null,
       edited: false,
+      request_modified: flow.request_modified ?? false,
+      response_modified: flow.response_modified ?? false,
+      request_rules_applied: flow.request_rules_applied ?? [],
+      response_rules_applied: flow.response_rules_applied ?? [],
+      response_source: flow.response_source ?? "not_available",
       settled: true,
       handed: true,
       timer: undefined,
@@ -427,15 +500,34 @@ export async function start(options: Options): Promise<Server> {
   }
   server.on("connection", track)
   mitm.on("connection", track)
-  server.on("upgrade", (request, socket) => {
-    socket.destroy()
+  const rejectUpgrade = (request: IncomingMessage, socket: Duplex) => {
+    const header = String(request.headers.upgrade ?? "").toLowerCase()
+    const protocol: UnsupportedProtocol["protocol"] = header.includes("websocket")
+      ? "websocket"
+      : header.includes("h2c")
+        ? "http2"
+        : "upgrade"
+    rejectProtocol(
+      socket,
+      protocol,
+      `Protocol upgrade (${header || "unsupported"}) is not supported; this proxy supports HTTP/1.1 only.`,
+      protocol === "http2" ? 505 : 501,
+    )
     void request.resume()
-  })
-  mitm.on("upgrade", (request, socket) => {
-    socket.destroy()
-    void request.resume()
-  })
-  const clientError = (_error: Error, socket: Duplex) => {
+  }
+  server.on("upgrade", rejectUpgrade)
+  mitm.on("upgrade", rejectUpgrade)
+  const clientError = (error: Error, socket: Duplex) => {
+    const rawPacket =
+      typeof error === "object" && error !== null && "rawPacket" in error
+        ? (error as { rawPacket?: unknown }).rawPacket
+        : undefined
+    const prefix = Buffer.isBuffer(rawPacket) ? rawPacket.toString("latin1", 0, 64) : ""
+    if (prefix.startsWith("PRI * HTTP/2.0") || /HTTP\/2(?:\.0)?/i.test(error.message)) {
+      rejectProtocol(socket, "http2", "HTTP/2 is not supported; this proxy supports HTTP/1.1 only.", 505)
+      return
+    }
+    recordUnsupported("parse_error", `Unsupported or malformed HTTP/1.1 request: ${error.message}`)
     if (!socket.writable) return
     socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
   }
@@ -530,10 +622,13 @@ export async function start(options: Options): Promise<Server> {
         edited_artifact: null,
         compressed: false,
         created_at: Date.now(),
+        request_rules_applied: [...requestRules.applied],
+        request_modified: requestRules.applied.length > 0,
       })
       requestFlow = queued.flow
       const decision = await queued.decision
       if (decision.type === "drop") {
+        requestFlow.response_source = "not_available"
         await recordOutcome(requestFlow, "dropped")
         response.destroy()
         return
@@ -541,6 +636,7 @@ export async function start(options: Options): Promise<Server> {
       if (decision.type === "respond") {
         const synthetic = applySynthetic(decision.response)
         requestFlow.status = synthetic.status
+        requestFlow.response_source = "synthetic"
         await recordOutcome(requestFlow, "synthetic", synthetic.body)
         writeResponse(response, method, synthetic.status, synthetic.headers, synthetic.body)
         return
@@ -566,6 +662,8 @@ export async function start(options: Options): Promise<Server> {
         edited_artifact: null,
         compressed: false,
         created_at: Date.now(),
+        request_rules_applied: [...requestRules.applied],
+        request_modified: requestRules.applied.length > 0,
       })
     }
 
@@ -574,12 +672,16 @@ export async function start(options: Options): Promise<Server> {
       requestFlow.url = target.href
       requestFlow.headers = sentRequestHeaders(headers, body, target.host)
       requestFlow.body = body
+      requestFlow.request_rules_applied = [...requestRules.applied]
+      requestFlow.request_modified = requestFlow.edited || requestRules.applied.length > 0
+      if (requestFlow.request_modified) requestFlow.edited = true
     }
 
     if ((method === "GET" || method === "HEAD") && body.byteLength > 0) {
       if (requestFlow) {
         requestFlow.outcome = "error"
         requestFlow.error = "GET and HEAD bodies are not supported"
+        requestFlow.response_source = "not_available"
       }
       writeError(response, 400, "GET and HEAD bodies are not supported")
       return
@@ -616,12 +718,14 @@ export async function start(options: Options): Promise<Server> {
       if (requestFlow) {
         requestFlow.outcome = "error"
         requestFlow.error = message(error)
+        requestFlow.response_source = "not_available"
       }
       writeError(response, 502, message(error))
       return
     }
     const hop = hops[0]
     if (hop === undefined) {
+      if (requestFlow) requestFlow.response_source = "not_available"
       writeError(response, 502, "The target returned no response")
       return
     }
@@ -629,15 +733,17 @@ export async function start(options: Options): Promise<Server> {
       requestFlow.status = hop.capture.status
       requestFlow.evidence = hop.output
       requestFlow.execution = hop.capture.execution
-      if (requestFlow.edited || requestRules.applied.length > 0)
+      if (requestFlow.request_modified || requestRules.applied.length > 0)
         requestFlow.edited_artifact = hop.capture.request_artifact
     }
     const artifact = await Effect.runPromise(store.readArtifact(assessment.owner, hop.capture.response_body))
     const decoded = decodeBody(pairs(hop.capture.headers), artifact.bytes)
+    const decodedHeaders = decoded.headers
     let responseHeaders = decoded.headers
     let responseBody = decoded.body
     let status = hop.capture.status
     if (status === 101) {
+      if (requestFlow) requestFlow.response_source = "not_available"
       writeError(response, 502, "Protocol upgrades are not supported")
       return
     }
@@ -645,6 +751,8 @@ export async function start(options: Options): Promise<Server> {
     responseHeaders = responseRules.headers
     responseBody = responseRules.body
     const rulesEditedBody = !responseBody.equals(decoded.body)
+    const rulesEditedHeaders = JSON.stringify(responseHeaders) !== JSON.stringify(decodedHeaders)
+    const rulesEditedResponse = rulesEditedBody || rulesEditedHeaders
     const compressed = decoded.compressed && !decoded.decoded && !rulesEditedBody
     let responseFlow: FlowRecord | undefined
     let responseBodyEdited = false
@@ -662,11 +770,17 @@ export async function start(options: Options): Promise<Server> {
         edited_artifact: null,
         compressed,
         created_at: Date.now(),
+        request_rules_applied: [...requestRules.applied],
+        request_modified: requestFlow?.request_modified ?? requestRules.applied.length > 0,
+        response_rules_applied: [...responseRules.applied],
+        response_modified: rulesEditedResponse,
+        response_source: rulesEditedResponse ? "modified" : "original",
       })
       responseFlow = queued.flow
       const decision = await queued.decision
       if (decision.type === "drop") {
         responseFlow.outcome = "dropped"
+        responseFlow.response_source = "not_available"
         response.destroy()
         return
       }
@@ -687,10 +801,18 @@ export async function start(options: Options): Promise<Server> {
       if (responseFlow) responseFlow.headers = sentResponseHeaders(responseHeaders, responseBody, status, method)
     }
     const visibleFlow = responseFlow ?? requestFlow
+    const responseModified = responseBodyEdited || rulesEditedResponse
     if (responseFlow) {
       responseFlow.status = status
       responseFlow.evidence = hop.output
       responseFlow.execution = hop.capture.execution
+    }
+    for (const flow of [responseFlow, requestFlow]) {
+      if (!flow) continue
+      flow.response_rules_applied = [...responseRules.applied]
+      flow.response_modified = responseModified
+      flow.response_source = responseModified ? "modified" : "original"
+      if (responseModified) flow.edited = true
     }
     if (responseBodyEdited || rulesEditedBody) {
       const edited = await Effect.runPromise(
@@ -853,14 +975,23 @@ export async function start(options: Options): Promise<Server> {
     status: () => ({
       running: !stopped,
       url: `http://127.0.0.1:${port}`,
+      bind: "127.0.0.1",
+      port,
+      loopback_only: true,
       ca_file: ca.file,
       ca_spki: ca.spki,
       leaf_spki: ca.leaf_spki,
       intercept,
       pause: [...pause],
+      hold_ms: hold,
       pending: pending.size,
       flows: flows.length,
       rules: rules.length,
+      protocols: {
+        supported: ["http/1.1"],
+        unsupported: { ...unsupported },
+        last_unsupported: lastUnsupported,
+      },
     }),
     next,
     forward,
@@ -901,6 +1032,12 @@ function snapshot(flow: FlowRecord, detail: "summary" | "full" = "full"): Flow |
     edited_artifact: flow.edited_artifact,
     intercepted: flow.intercepted,
     edited: flow.edited,
+    request_source: flow.request_modified ? ("modified" as const) : ("original" as const),
+    response_source: flow.response_source,
+    request_modified: flow.request_modified,
+    response_modified: flow.response_modified,
+    request_rules_applied: [...flow.request_rules_applied],
+    response_rules_applied: [...flow.response_rules_applied],
     outcome: flow.outcome,
     error: flow.error === null ? null : ForkCyberRedaction.text(flow.error),
     created_at: flow.created_at,

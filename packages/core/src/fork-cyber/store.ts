@@ -122,6 +122,36 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
 
   const manifest = (owner: string) =>
     sql<{ revision: number; manifest: string }>`SELECT revision, manifest FROM engagement WHERE owner = ${owner}`
+  const approval = (owner: string) =>
+    sql<{
+      revision: number
+      sha256: string
+      approved_at: number
+      source: string
+    }>`SELECT revision, sha256, approved_at, source FROM engagement_approval WHERE owner = ${owner} ORDER BY revision DESC LIMIT 1`
+  const proposal = (owner: string) =>
+    sql<{
+      base_revision: number
+      manifest: string
+      sha256: string
+      created_at: number
+      session: string
+      agent: string
+    }>`SELECT base_revision, manifest, sha256, created_at, session, agent FROM engagement_proposal WHERE owner = ${owner}`
+  const saveProposal = (input: {
+    owner: string
+    manifest: string
+    sha256: string
+    base_revision: number
+    session: string
+    agent: string
+    now?: number
+  }) =>
+    sql`INSERT INTO engagement_proposal(owner, base_revision, manifest, sha256, created_at, session, agent)
+      VALUES (${input.owner}, ${input.base_revision}, ${input.manifest}, ${input.sha256}, ${input.now ?? Date.now()},
+        ${input.session}, ${input.agent})
+      ON CONFLICT(owner) DO UPDATE SET base_revision = excluded.base_revision, manifest = excluded.manifest,
+        sha256 = excluded.sha256, created_at = excluded.created_at, session = excluded.session, agent = excluded.agent`
   const legacyAllowed = (owner: string) =>
     sql`SELECT owner FROM legacy_tombstone WHERE owner = ${owner}`.pipe(Effect.map((rows) => rows.length === 0))
   const saveManifest = Effect.fn(function* (owner: string, value: ForkCyberScope.Manifest, revision: number) {
@@ -141,15 +171,57 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
         }),
       )
   })
-  const append = (owner: string, content: string, origin: string = crypto.randomUUID()) =>
-    sql`INSERT INTO note(owner, origin, content, created_at) VALUES (${owner}, ${origin}, ${content}, ${Date.now()}) ON CONFLICT DO NOTHING`
+  const append = Effect.fnUntraced(function* (
+    owner: string,
+    content: string,
+    origin: string = crypto.randomUUID(),
+    metadata?: { kind?: string; references?: readonly string[] },
+  ) {
+    const inserted = yield* sql<{ seq: number }>`INSERT INTO note(owner, origin, content, created_at)
+      VALUES (${owner}, ${origin}, ${content}, ${Date.now()})
+      ON CONFLICT DO NOTHING RETURNING seq`
+    if (inserted.length > 0 && (metadata?.kind !== undefined || (metadata?.references?.length ?? 0) > 0))
+      yield* sql`INSERT INTO note_metadata(owner, origin, kind, references_json)
+        VALUES (${owner}, ${origin}, ${metadata?.kind ?? "observation"},
+          ${metadata?.references === undefined || metadata.references.length === 0 ? null : JSON.stringify(metadata.references)})
+        ON CONFLICT(owner, origin) DO UPDATE SET kind = excluded.kind, references_json = excluded.references_json`
+    return inserted
+  })
+  type NoteRow = {
+    seq: number
+    origin: string
+    content: string
+    created_at: number
+    kind: string
+    references_json: string | null
+  }
+  const presentNote = (row: NoteRow) => ({
+    seq: row.seq,
+    origin: row.origin,
+    content: row.content,
+    created_at: row.created_at,
+    kind: row.kind,
+    references: Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))(
+      row.references_json ?? "[]",
+    ).pipe(Option.getOrElse(() => [] as string[])),
+  })
   const notes = (owner: string, before = Number.MAX_SAFE_INTEGER, limit = 25) =>
-    sql<{
-      seq: number
-      origin: string
-      content: string
-      created_at: number
-    }>`SELECT seq, origin, content, created_at FROM note WHERE owner = ${owner} AND seq < ${before} ORDER BY seq DESC LIMIT ${limit}`
+    sql<NoteRow>`SELECT n.seq, n.origin, n.content, n.created_at, COALESCE(m.kind, 'observation') AS kind, m.references_json
+      FROM note n LEFT JOIN note_metadata m ON m.owner = n.owner AND m.origin = n.origin
+      WHERE n.owner = ${owner} AND n.seq < ${before} ORDER BY n.seq DESC LIMIT ${limit}`.pipe(
+      Effect.map((rows) => rows.map(presentNote)),
+    )
+  // Context projection: the newest window plus every open pending item or blocker, even older than the window.
+  const notesForContext = Effect.fnUntraced(function* (owner: string, limit = 25) {
+    const recent = yield* notes(owner, Number.MAX_SAFE_INTEGER, limit)
+    const pinned = yield* sql<NoteRow>`SELECT n.seq, n.origin, n.content, n.created_at, m.kind, m.references_json
+      FROM note n JOIN note_metadata m ON m.owner = n.owner AND m.origin = n.origin
+      WHERE n.owner = ${owner} AND m.kind IN ('pending', 'blocker')
+      ORDER BY n.seq DESC LIMIT 100`.pipe(Effect.map((rows) => rows.map(presentNote)))
+    const merged = new Map<number, ReturnType<typeof presentNote>>()
+    for (const row of [...recent, ...pinned]) merged.set(row.seq, row)
+    return [...merged.values()].sort((left, right) => right.seq - left.seq)
+  })
   const notesPage = Effect.fn(function* (owner: string, before?: number) {
     const rows = yield* notes(owner, before, 26)
     return {
@@ -158,6 +230,16 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
       has_more: rows.length > 25,
       next_before: rows.length > 25 ? rows[24]!.seq : null,
     }
+  })
+  const noteReferences = Effect.fnUntraced(function* (owner: string, references: readonly string[]) {
+    const invalid: string[] = []
+    for (const id of [...new Set(references)]) {
+      const rows = yield* sql<{ id: string }>`SELECT id FROM artifact WHERE owner = ${owner} AND id = ${id}
+        UNION SELECT id FROM execution WHERE owner = ${owner} AND id = ${id}
+        UNION SELECT id FROM finding WHERE owner = ${owner} AND id = ${id}`
+      if (rows.length === 0) invalid.push(id)
+    }
+    return invalid
   })
   const artifact = (owner: string, execution: string, kind: string, bytes: Uint8Array, mediaType: string) => {
     const id = crypto.randomUUID()
@@ -178,6 +260,8 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
         yield* saveManifest(owner, value, expectedRevision)
         const manifest = JSON.stringify(value)
         yield* sql`INSERT INTO engagement_approval VALUES (${owner}, ${expectedRevision + 1}, ${manifest}, ${digest(Buffer.from(manifest))}, ${Date.now()}, 'operator-cli')`
+        // An approved revision supersedes any pending model proposal for the previous revision.
+        yield* sql`DELETE FROM engagement_proposal WHERE owner = ${owner}`
       }),
     )
   const start = (input: {
@@ -207,7 +291,7 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     id: string,
     status: "completed" | "error",
     output: unknown,
-    termination?: "interrupted",
+    termination?: "interrupted" | "timeout",
   ) =>
     sql.withTransaction(
       Effect.gen(function* () {
@@ -407,12 +491,17 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     interact,
     webSession,
     manifest,
+    approval,
+    proposal,
+    saveProposal,
     saveManifest,
     approvedManifest,
     approveManifest,
     append,
     notes,
+    notesForContext,
     notesPage,
+    noteReferences,
     start,
     finish,
     executions,
@@ -425,6 +514,9 @@ export const open = Effect.fn("ForkCyberStore.open")(function* (filename: string
     validateFinding: findings.validate,
     findings: findings.findings,
     findingsPage: findings.findingsPage,
+    findingReviews: findings.findingReviews,
+    findingIdentities: findings.findingIdentities,
+    validationAuthor: findings.validationAuthor,
     reviewFinding: advice.reviewCandidate,
     report: findings.report,
     startAttempt,

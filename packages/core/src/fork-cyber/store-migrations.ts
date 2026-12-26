@@ -434,4 +434,20 @@ const steps = (sql: SqlClient.SqlClient, coordination: Coordination): ReadonlyAr
     version: 19,
     up: ForkCyberStoreWebSession.migrate(sql, 19),
   },
+  {
+    // Engagement proposals and structured note metadata. Both are separate additive tables: approved scope lives in
+    // engagement and engagement_approval, and notes keep their original content and origin. Older binaries ignore both.
+    version: 20,
+    up: sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`CREATE TABLE IF NOT EXISTS note_metadata (
+        owner TEXT NOT NULL, origin TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'observation', references_json TEXT,
+        PRIMARY KEY(owner, origin))`
+        yield* sql`CREATE TABLE IF NOT EXISTS engagement_proposal (
+        owner TEXT PRIMARY KEY, base_revision INTEGER NOT NULL, manifest TEXT NOT NULL,
+        sha256 TEXT NOT NULL, created_at INTEGER NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL)`
+        yield* sql`PRAGMA user_version = 20`
+      }),
+    ),
+  },
 ]

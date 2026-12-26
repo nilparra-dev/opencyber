@@ -30,7 +30,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           exported_at: Date.now(),
           engagement: yield* dependencies.manifest(owner),
           approvals: yield* sql`SELECT * FROM engagement_approval WHERE owner = ${owner} ORDER BY revision`,
-          notes: yield* sql`SELECT * FROM note WHERE owner = ${owner} ORDER BY seq`,
+          engagement_proposal: yield* sql`SELECT * FROM engagement_proposal WHERE owner = ${owner}`,
+          notes: yield* sql`SELECT n.seq, n.owner, n.origin, n.content, n.created_at,
+            COALESCE(m.kind, 'observation') AS kind, m.references_json
+            FROM note n LEFT JOIN note_metadata m ON m.owner = n.owner AND m.origin = n.origin
+            WHERE n.owner = ${owner} ORDER BY n.seq`,
+          note_metadata: yield* sql`SELECT * FROM note_metadata WHERE owner = ${owner} ORDER BY origin`,
           executions: yield* sql`SELECT * FROM execution WHERE owner = ${owner} ORDER BY started_at, id`,
           artifacts,
           findings: yield* sql`SELECT * FROM finding WHERE owner = ${owner} ORDER BY id`,
@@ -84,7 +89,12 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
           artifacts,
           artifact_bytes:
             "Original bytes remain in the private archive. evidence returns redacted previews; cyber_artifacts analyzes original bytes by ID without exposing secret values.",
-          notes: yield* sql`SELECT * FROM note WHERE owner = ${owner} ORDER BY seq`,
+          notes: yield* sql`SELECT n.seq, n.owner, n.origin, n.content, n.created_at,
+            COALESCE(m.kind, 'observation') AS kind, m.references_json
+            FROM note n LEFT JOIN note_metadata m ON m.owner = n.owner AND m.origin = n.origin
+            WHERE n.owner = ${owner} ORDER BY n.seq`,
+          note_metadata: yield* sql`SELECT * FROM note_metadata WHERE owner = ${owner} ORDER BY origin`,
+          engagement_proposal: yield* sql`SELECT * FROM engagement_proposal WHERE owner = ${owner}`,
           tasks: yield* sql`SELECT * FROM cyber_task WHERE owner = ${owner}
             AND (${selected} IS NULL OR ${owner} IN (SELECT value FROM json_each(${selected}))
               OR session IN (SELECT value FROM json_each(${selected}))) ORDER BY key`,
@@ -161,7 +171,9 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
         yield* sql`DELETE FROM web_session WHERE owner = ${owner}`
         yield* sql`DELETE FROM artifact WHERE owner = ${owner}`
         yield* sql`DELETE FROM execution WHERE owner = ${owner}`
+        yield* sql`DELETE FROM note_metadata WHERE owner = ${owner}`
         yield* sql`DELETE FROM note WHERE owner = ${owner}`
+        yield* sql`DELETE FROM engagement_proposal WHERE owner = ${owner}`
         yield* sql`DELETE FROM engagement WHERE owner = ${owner}`
         yield* sql`DELETE FROM engagement_approval WHERE owner = ${owner}`
         yield* sql`DELETE FROM engagement_credential WHERE owner = ${owner}`

@@ -114,10 +114,16 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
         })
 
         expect(result.findings_count).toBe(3)
-        expect(result.real_captures_count).toBe(2)
+        // Linked finding screenshot only; the unlinked appendix capture is excluded by default.
+        expect(result.real_captures_count).toBe(1)
         expect(result.rendered_evidence_count).toBe(2)
         expect(existsSync(result.markdown)).toBe(true)
         expect(existsSync(result.html)).toBe(true)
+        expect(result.excluded_defaults.notes).toMatchObject({ count: 1, opt_in_field: "include_notes" })
+        expect(result.excluded_defaults.unlinked_captures).toMatchObject({
+          count: 1,
+          opt_in_field: "include_unlinked_captures",
+        })
 
         const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
         const html = yield* Effect.promise(() => Bun.file(result.html).text())
@@ -127,8 +133,9 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
         expect(md).toContain("Exposed Admin Console")
         expect(md).toContain("Real Surface Capture")
         expect(md).toContain("Rendered from Archived Evidence")
-        expect(md).toContain("Appendix: Surface Captures")
-        expect(md).toContain("Rate limit encountered on /api/login")
+        // Private notes and captures not linked to any finding stay out of shared reports by default.
+        expect(md).not.toContain("Appendix: Surface Captures")
+        expect(md).not.toContain("Rate limit encountered on /api/login")
         expect(md).not.toContain("SECRET_TOKEN_12345")
 
         // Ensure XSS payloads in evidence are strictly HTML-escaped in report.html
@@ -136,6 +143,28 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
         expect(html).toContain("data:image/png;base64,")
         expect(html).toContain("data:image/svg+xml;base64,")
+        expect(html).not.toContain("Rate limit encountered on /api/login")
+
+        const explicit = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: { limitations: ["Production database mutation was out of scope."] },
+          input: {
+            title: "Example App Security Assessment (with private appendices)",
+            output_dir: path.join(tmp.path, "reports", "custom-writeup-explicit"),
+            render_pdf: false,
+            include_notes: true,
+            include_unlinked_captures: true,
+          },
+        })
+        expect(explicit.real_captures_count).toBe(2)
+        expect(explicit.excluded_defaults).toEqual({ notes: null, unlinked_captures: null })
+        const explicitMd = yield* Effect.promise(() => Bun.file(explicit.markdown).text())
+        expect(explicitMd).toContain("Appendix: Surface Captures")
+        expect(explicitMd).toContain("Rate limit encountered on /api/login")
       }),
     ),
   )
@@ -366,6 +395,169 @@ test("an empty audit reports consistent zero counts in JSON, Markdown and HTML",
         expect(html).toContain('<p class="muted">No findings recorded.</p>')
         expect(html).toContain("<tr><td>Imported</td><td>0</td></tr>")
         expect(html).toContain("<tr><td>Rendered evidence representations</td><td>0</td></tr>")
+      }),
+    ),
+  )
+})
+
+test("writeup preview lists included and excluded material without writing or asking approval", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const owner = "ses_preview"
+        yield* store.start({
+          id: "preview-run",
+          owner,
+          session: owner,
+          agent: "build",
+          tool: "request",
+          input: {},
+        })
+        const output = (yield* store.finish(owner, "preview-run", "completed", { ok: true }))[0]!.id
+        yield* store.artifact(owner, "preview-run", "browser.screenshot", PNG_1X1, "image/png")
+        yield* store.finding(owner, {
+          id: "preview-finding",
+          revision: 0,
+          title: "Preview finding",
+          status: "candidate",
+          rationale: "Visible in preview.",
+          evidence: [output],
+        })
+        yield* store.append(owner, "Private operator note that must stay excluded.")
+        const previewDir = path.join(tmp.path, "reports", "preview-only")
+        const preview = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "assessment",
+          report: {},
+          input: {
+            output_dir: previewDir,
+            preview: true,
+            render_pdf: false,
+          },
+        })
+        expect(preview).toMatchObject({
+          status: "preview",
+          written: false,
+          output_dir: previewDir,
+          files: {
+            markdown: path.join(previewDir, "report.md"),
+            html: path.join(previewDir, "report.html"),
+            pdf: null,
+          },
+          findings_count: 1,
+          included: { notes: 0, unlinked_captures: 0 },
+          excluded_defaults: {
+            notes: { count: 1, opt_in_field: "include_notes" },
+            unlinked_captures: { count: 1, opt_in_field: "include_unlinked_captures" },
+          },
+        })
+        expect(preview.findings[0]).toMatchObject({ id: "preview-finding", title: "Preview finding" })
+        expect(existsSync(previewDir)).toBe(false)
+
+        const external = path.join(tmp.path, "external-preview")
+        const externalPreview = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "assessment",
+          report: {},
+          input: { output_dir: external, preview: true, render_pdf: false },
+        })
+        expect(externalPreview).toMatchObject({
+          status: "preview",
+          written: false,
+          output_dir: null,
+          files: null,
+          destination: {
+            status: "requires_approval",
+            requested: external,
+            reason: "approval_required",
+          },
+        })
+        expect(existsSync(external)).toBe(false)
+
+        const optedIn = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: {
+            output_dir: path.join(tmp.path, "reports", "opted-in-preview"),
+            preview: true,
+            include_notes: true,
+            include_unlinked_captures: true,
+            render_pdf: false,
+          },
+        })
+        expect(optedIn.excluded_defaults).toEqual({ notes: null, unlinked_captures: null })
+        expect(optedIn.included).toMatchObject({ notes: 1, unlinked_captures: 1 })
+      }),
+    ),
+  )
+})
+
+test("a failed PDF render preserves Markdown and HTML and reports the failure", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const previous = process.env.OPENCYBER_TEST_BROWSER
+        process.env.OPENCYBER_TEST_BROWSER = process.execPath
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env.OPENCYBER_TEST_BROWSER
+            else process.env.OPENCYBER_TEST_BROWSER = previous
+          }),
+        )
+        yield* store.start({
+          id: "pdf-run",
+          owner: "ses_pdf",
+          session: "ses_pdf",
+          agent: "build",
+          tool: "request",
+          input: {},
+        })
+        const output = (yield* store.finish("ses_pdf", "pdf-run", "completed", { ok: true }))[0]!.id
+        yield* store.finding("ses_pdf", {
+          id: "pdf-finding",
+          revision: 0,
+          title: "PDF failure keeps html and markdown",
+          status: "candidate",
+          rationale: "Fixture",
+          evidence: [output],
+        })
+        const result = yield* ForkCyberWriteup.generate({
+          store,
+          owner: "ses_pdf",
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: {
+            output_dir: path.join(tmp.path, "reports", "pdf-failure"),
+            render_pdf: true,
+          },
+        })
+        expect(result).toMatchObject({
+          pdf: null,
+          pdf_status: "failed",
+          pdf_note: expect.stringContaining("report.html and report.md were preserved"),
+        })
+        expect(result.pdf_error).toBeString()
+        expect(existsSync(result.markdown)).toBe(true)
+        expect(existsSync(result.html)).toBe(true)
+        expect(existsSync(path.join(result.output_dir ?? "", "report.pdf"))).toBe(false)
+        const markdown = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        expect(markdown).toContain("PDF failure keeps html and markdown")
       }),
     ),
   )
