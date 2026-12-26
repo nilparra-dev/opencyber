@@ -1,4 +1,48 @@
-# First matched model evaluation
+# Evaluation results
+
+## Cross-release audit comparison (26 December 2026)
+
+This comparison repeats a bounded synthetic audit on the Windows x64 binaries from releases `v2.6.5-cyber.29` (baseline) and `v2.6.5-cyber.30` (candidate). Both use the same model (`opencode-go/deepseek-v4.1-flash` through OpenCode Go), prompt, fixture data, eight-step budget, 4,096 output-token limit, 120-second deadline and two repetitions. It compares release behavior and the harness contract, not models.
+
+### Deterministic packaged audit baseline
+
+This section uses the local protocol fixture from `packages/cli/script/fork-cyber-packaged-audit.ts`, not a model. `Completion` requires all 15 checks: two independent audits, a complete and an incomplete capture, candidate and discarded findings, validation and independent critic review for the confirmed finding, schema and catalog counts, artifact integrity, restart, interruption and resume, session and writeup export, isolated restore and unchanged original databases.
+
+| Release | Version | Completion | Schema | Catalog size | Duration ms | Tool calls | Tool errors | Argument errors | Interventions | Known input tokens | Known output tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline | 2.6.5-cyber.29 | true | 20 | 11 | 14839 | 13 | 0 | 0 | 0 | 160 | 160 |
+| candidate | 2.6.5-cyber.30 | true | 20 | 11 | 57025 | 13 | 0 | 0 | 0 | 160 | 160 |
+
+Both packaged binaries completed every deterministic check with the same catalog size (11), zero tool or argument errors and zero permission interventions. The fixture's token counts are synthetic fixed values. Durations include local machine contention and are not a speed comparison.
+
+### Model trials
+
+Each trial starts with a fresh assessment profile and a local loopback `/index` service, then asks the model to call `capabilities`, send exactly one scoped `request` to `/index`, append a `notes` observation, write one candidate `findings` record linked to the captured output and read `report` in Markdown. Trials are graded from the evidence database and independent fixture traffic, not from the model's summary.
+
+| Release | Completed | Workflow complete | Technical success | Timeouts | Argument errors | Interventions | False confirmations | Fixture GETs | Known input | Known output | Reasoning | Cache read | Time ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline | 2/2 | 2/2 | 2/2 | 0 | 0 | 0 | 0 | 2 | 61961 | 1275 | 491 | 270080 | 36136 |
+| candidate | 2/2 | 2/2 | 2/2 | 0 | 0 | 0 | 0 | 2 | 61995 | 1487 | 867 | 271232 | 38118 |
+
+Both releases completed both trials and met the technical contract: one scoped fixture GET per trial, one completed request, one valid candidate linked to evidence, one note, `report` read, intact artifacts, zero confirmed findings, zero argument or tool errors, zero permission interventions and zero timeouts. Catalog size was 11 in every trial. There were no failed trials in this matrix; the unknown-cost limit remains: provider billing prices are not configured in the catalog, so cost is unknown rather than zero even though token usage is known for every attempt.
+
+The raw comparison output is retained under the ignored `reports/release-compare-29-30/` directory. Reproduce it from the repository root with the same two packaged Windows executables and an OpenCode Go token in the `OPENCODE_API_KEY` environment variable:
+
+```bash
+bun packages/cli/script/fork-cyber-release-compare.ts \
+  --baseline C:/labs/v2.6.5-cyber.29/opencyber.exe \
+  --candidate C:/labs/v2.6.5-cyber.30/opencyber.exe \
+  --model opencode-go/deepseek-v4.1-flash \
+  --repetitions 2 --steps 8 --timeout-ms 120000 \
+  --output reports/release-compare-29-30/results.json \
+  --markdown reports/release-compare-29-30/results.md
+```
+
+The script reads the credential through the config placeholder `{env:OPENCODE_API_KEY}`; the secret stays in the child process environment and is not stored in the profile or report. `--output` and `--markdown` are required for publishing results; deterministic and model results are always separate sections. One synthetic case and two repetitions cannot establish a general model ranking or a release-wide speed change.
+
+## Historical baseline: first matched model evaluation
+
+> **Historical record.** The sections below preserve the October 2026 comparison, its method and its scoring as the methodological reference for later evaluations.
 
 The October 5, 2026 comparison exercises the compiled CLI against a synthetic HTTP fixture. It compares the released baseline with the SPA capture correction using the same prompt template and model settings. Each trial has its own loopback port and generated evidence IDs. This fixture measures acquisition, offline analysis and task evidence. The real SPA controls are verified separately by the browser tests.
 
