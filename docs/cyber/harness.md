@@ -1,5 +1,7 @@
 # Harness corrections and verification
 
+> **Historical record.** This document preserves the harness corrections, operator workflow and evaluation method. Current evidence, reports and modes are documented in [storage](storage.md), [tool reference](tools.md) and [modes](modes.md); current evaluation results are in [evaluation](evaluation.md).
+
 The `cyber_artifacts` and `cyber_local_validation` tools are retired in Phase 3. `evidence` verifies stored artifact bytes (length and SHA-256) before returning redacted previews, and `findings` keeps historical evidence links readable. The mechanism records below are historical.
 
 The September 2026 harness changes cover nested calls, operator diagnostics, evidence access, offline analysis, scope, technical reporting, isolated assessment and analysis exports. They preserve Session V2 orchestration: one `llm.stream` per physical attempt, existing durable admission and continuation, exclusive task claims and the finding-confirmation gates.

@@ -70,7 +70,7 @@ The import keeps the transcript and its export metadata; it does not copy creden
 
 Configuration is separate too: create `~/.config/opencyber/opencode.json` for non-secret settings, or copy your existing `~/.config/opencode/opencode.json` and review it first. API keys and OAuth credentials are stored per install and must be added again.
 
-If you already used an older `opencyber` build that shared `opencode.db`, export its sessions before upgrading, or export them afterwards with the official `opencode` binary, which still sees that database. Stop the old background service before replacing the binary if it is not managed by the updater.
+If you already used an older `opencyber` build that shared `opencode.db`, export its sessions before upgrading, or export them afterwards with the official `opencode` binary, which still sees that database. Stop the old background service before replacing the binary if it is not managed by the updater. [Opening old audits](opening-old-audits.md) covers backups, forward schema migration and isolated restore for previous profiles and evidence.
 
 ## Check the setup
 

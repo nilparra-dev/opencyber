@@ -1,5 +1,7 @@
 # Audit corrections and controlled modes
 
+> **Historical record.** This document preserves the September harness-audit corrections and the controlled-mode design. Current modes, defaults and migration are in [modes](modes.md) and [free mode](free-mode.md); current tools are in the [tool reference](tools.md).
+
 This delivery implements the reproduced defects from the September 30 harness audit. Model comparisons and additional execution backends remain separate work. The original report stays private under `reports/harness-audit/`.
 
 | Finding | Implementation | Remaining limits |

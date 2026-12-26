@@ -1,5 +1,7 @@
 # Attack surface graph
 
+> **Historical record.** The ASG ingestion and mapping tools are retired; stored graph rows and projections remain readable through `evidence` and `report`. See the [tool reference](tools.md).
+
 The attack surface graph (ASG) is the durable inventory of what an engagement can address: hosts, services, applications, routes, inputs and the relationships between them. It is the A1 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). The graph is built from static artifacts only. A2 reads it with [`cyber_obligations`](obligations.md); `report.obligations` carries the compiled summary and rule-pack hashes when obligations exist. The `cyber_surface_map` tool is retired in Phase 3; historical graph rows and gaps remain readable through stored projections and archive exports, while current analysis reads captured artifacts through `evidence` and `report` limitations.
 
 Historically, the `cyber_surface_map` tool read a specification or capture, wrote assets and inputs with provenance, and recorded explicit gaps for what the artifact could not show. It is retired; current work records captured artifacts and evidence directly, while stored graph rows remain readable through `report` and archive exports.

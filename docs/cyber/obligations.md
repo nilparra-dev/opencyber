@@ -1,5 +1,7 @@
 # Obligations and coverage (A2)
 
+> **Historical record.** Obligation compilation tools are retired; historical projections remain readable through `report`. See the [tool reference](tools.md) and [roadmap](roadmap.md).
+
 This is the A2 deliverable of [coverage and runtime](coverage-runtime.md#track-a-coverage). It turns the recorded attack surface graph (ASG) into deterministic, reviewed test obligations and reports coverage by asset and class. It is the compiler and coverage layer, not a vulnerability scanner: a supported obligation is a validated hypothesis, not a finding.
 
 The `cyber_obligations` tool is retired in Phase 3. Historical `obligation`, `rule_pack`, input, unknown and derived cell rows remain readable through `report.obligation_coverage` and `coverage_gate`; no current tool compiles, claims or completes obligations. A new report with no compiled obligations declares `Coverage not evaluated`.

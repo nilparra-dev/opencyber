@@ -1,5 +1,7 @@
 # CY-10 network controls
 
+> **Historical record.** The Kali-backed network runtime and its budgets are retired; historical records remain readable. Current HTTP scope, pacing, evidence and proxy limits are in [http](http.md), [proxy](proxy.md) and [modes](modes.md).
+
 Cyber phase agents execute commands only through Kali. The execution hook rejects the host `shell` even if later configuration grants it. Recon, enumeration and reporting keep their narrower tool sets. The ordinary primary agent, third-party plugins and operator processes are outside this isolation boundary.
 
 ## Configure scoped jobs

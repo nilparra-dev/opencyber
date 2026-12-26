@@ -1,5 +1,7 @@
 # Exhaustive coverage and managed runtime
 
+> **Historical record.** This document preserves the retired coverage/runtime design and compatibility behavior. See the [roadmap](roadmap.md), [coverage gates](coverage.md) and [tool reference](tools.md) for current behavior.
+
 Phase 3 retired `cyber_surface_map`, `cyber_obligations`, `cyber_critic`, `cyber_variants` and `cyber_chain` from the native catalog; this is a historical design record and the stored rows remain readable through `report`.
 
 Status: A1, A2, A3, A4 and A5 implemented; Track B B2–B6 remain proposed. A2 is verified against a loopback laboratory. A3 is verified against recorded engine reports and an injected runner, and the real Schemathesis/Nuclei binaries are gated to the image lab. A4 is verified with local store and tool tests: variant analysis links compiled obligations, chains validate only matched predicates with endpoint evidence, and confirmation requires an independent critic support review. A5 is verified with local store and tool tests and a committed pass fixture: `report` now carries the compiled unknown register and a pure coverage gate, and CI runs the gate on the fixture. crAPI was not run, R2 state-changing authorization is deferred, no live corpus was run, and A3, A4 and A5 send no target traffic, so no acceptance is claimed on a real application. This document is written for implementation agents and reviewers, not as a capability claim.

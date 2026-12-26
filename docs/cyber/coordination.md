@@ -1,5 +1,7 @@
 # Phase 6: tasks, hypotheses and coverage
 
+> **Historical record.** This document preserves the task, hypothesis and coverage design for historical data compatibility. Current confirmation uses `findings` validation and independent review through `findings`; see [storage](storage.md) and [tool reference](tools.md).
+
 The legacy `cyber_tasks` and `cyber_coverage` tools are retired. Their rows remain in the fork-owned evidence database and are projected through `report` (historical `coverage`, `validation_coverage`, `tasks` and `unattached_executions`), while new recording uses `findings` validation and independent `findings` review. The design record below remains for historical data compatibility; no current tool creates, claims or completes tasks.
 
 ## Work contract
