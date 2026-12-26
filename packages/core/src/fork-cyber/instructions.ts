@@ -34,7 +34,7 @@ const layer = Layer.effect(
               if (!session?.parentID) break
               owner = session.parentID
             }
-            const notes = ForkCyberNotes.render((yield* store.notes(owner)).toReversed())
+            const notes = ForkCyberNotes.render((yield* store.notesForContext(owner)).toReversed())
             return notes ? ForkCyberRedaction.text(notes) : Instructions.removed
           }).pipe(Effect.orElseSucceed(() => Instructions.unavailable)),
           render: {

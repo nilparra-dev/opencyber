@@ -3,7 +3,7 @@ export * as ForkCyberWriteup from "./writeup.js"
 import { Effect, Option, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { existsSync } from "node:fs"
-import { mkdir } from "node:fs/promises"
+import { mkdir, rm } from "node:fs/promises"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { ForkCyberExport } from "./export.js"
@@ -75,6 +75,18 @@ export const Input = Schema.Struct({
   finding_screenshots: Schema.optional(Schema.Array(FindingScreenshot)),
   extra_findings: Schema.optional(Schema.Array(ExtraFinding)),
   render_pdf: Schema.optional(Schema.Boolean),
+  include_notes: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Include private assessment notes in the shared report bundle. Defaults to false: notes stay out of reports shared externally unless explicitly requested.",
+  }),
+  include_unlinked_captures: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Include browser screenshots not linked to any finding in the appendix. Defaults to false: unlinked captures stay out unless explicitly requested.",
+  }),
+  preview: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Return the exact inclusion manifest, excluded defaults, destination and planned files without writing anything or asking for export approval.",
+  }),
 })
 export type Input = typeof Input.Type
 
@@ -85,6 +97,7 @@ type VisualAsset = {
   readonly provenance: "real_capture" | "rendered_evidence"
   readonly sha256: string
   readonly dataUri: string
+  readonly bytes: Uint8Array
 }
 
 type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
@@ -157,28 +170,8 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
 }) {
   const { store, owner, directory, workspace, data, configDir, cyberMode, report, input, permission, context } =
     params
-  const destination = yield* ForkCyberExport.resolve({
-    directory,
-    workspace,
-    data,
-    cyberMode,
-    requested: input.output_dir,
-    permission,
-    context,
-  })
-  if (destination.status === "rejected") return yield* Effect.fail(new ForkCyberExport.RejectedError(destination))
-  const outputDir = destination.output_dir
-  const assetsDir = path.join(outputDir, "assets")
-  const write = (file: string, data: string | Uint8Array) =>
-    Effect.tryPromise({
-      try: () => Bun.write(file, data),
-      catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, file, error)),
-    })
-  yield* Effect.tryPromise({
-    try: () => mkdir(assetsDir, { recursive: true }),
-    catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, assetsDir, error)),
-  })
-
+  const includeNotes = input.include_notes === true
+  const includeUnlinkedCaptures = input.include_unlinked_captures === true
   const storedFindings: Array<typeof StoredFindingRow.Type> = []
   for (let offset = 0; ; offset += 25) {
     const page = yield* store.findings(owner, offset)
@@ -188,7 +181,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     }
     if (page.length < 25) break
   }
-  const storedNotes = yield* store.notes(owner)
+  const storedNotes = yield* store.notes(owner, Number.MAX_SAFE_INTEGER, 10000)
   const allScreenshots = yield* store.artifactsByKind(owner, "browser.screenshot")
   const usedArtifacts = new Set<string>()
 
@@ -212,7 +205,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       usedArtifacts.add(ref.artifact_id)
       const ext = imageExt(loaded.value.media_type)
       const file = `${prefix}-${index}.${ext}`
-      yield* write(path.join(assetsDir, file), loaded.value.bytes)
       return {
         file: `assets/${file}`,
         mime: loaded.value.media_type,
@@ -220,6 +212,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         provenance: "real_capture" as const,
         sha256: loaded.value.sha256,
         dataUri: `data:${loaded.value.media_type};base64,${Buffer.from(loaded.value.bytes).toString("base64")}`,
+        bytes: loaded.value.bytes,
       }
     }
     if (ref.path) {
@@ -236,7 +229,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       const mime = mimeFromPath(resolved)
       const ext = imageExt(mime)
       const file = `${prefix}-${index}.${ext}`
-      yield* write(path.join(assetsDir, file), bytes)
       const sha256 = sha256Hex(bytes)
       return {
         file: `assets/${file}`,
@@ -245,6 +237,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         provenance: "real_capture" as const,
         sha256,
         dataUri: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`,
+        bytes,
       }
     }
     return undefined
@@ -275,7 +268,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         usedArtifacts.add(artifactID)
         const ext = imageExt(loaded.value.media_type)
         const file = `${slug}-${visualIdx}.${ext}`
-        yield* write(path.join(assetsDir, file), loaded.value.bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: loaded.value.media_type,
@@ -283,6 +275,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
           provenance: "real_capture",
           sha256: loaded.value.sha256,
           dataUri: `data:${loaded.value.media_type};base64,${Buffer.from(loaded.value.bytes).toString("base64")}`,
+          bytes: loaded.value.bytes,
         })
         visualIdx++
         continue
@@ -320,7 +313,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         })
         const bytes = Buffer.from(card, "utf8")
         const file = `${slug}-evidence.svg`
-        yield* write(path.join(assetsDir, file), bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: "image/svg+xml",
@@ -328,6 +320,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
           provenance: "rendered_evidence",
           sha256: rawEvidence[0]?.sha256 ?? sha256Hex(bytes),
           dataUri: `data:image/svg+xml;base64,${bytes.toString("base64")}`,
+          bytes,
         })
       }
     }
@@ -385,7 +378,6 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         })
         const bytes = Buffer.from(card, "utf8")
         const file = `${slug}-evidence.svg`
-        yield* write(path.join(assetsDir, file), bytes)
         visuals.push({
           file: `assets/${file}`,
           mime: "image/svg+xml",
@@ -393,6 +385,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
           provenance: "rendered_evidence",
           sha256: sha256Hex(bytes),
           dataUri: `data:image/svg+xml;base64,${bytes.toString("base64")}`,
+          bytes,
         })
       }
     }
@@ -421,24 +414,26 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
 
   normalized.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
 
+  const unlinkedScreenshots = allScreenshots.filter((row) => !usedArtifacts.has(row.id))
   const appendixCaptures: VisualAsset[] = []
-  let appendixIdx = 1
-  for (const row of allScreenshots) {
-    if (usedArtifacts.has(row.id)) continue
-    const loaded = yield* store.readArtifact(owner, row.id).pipe(Effect.option)
-    if (loaded._tag === "None" || !loaded.value.media_type.startsWith("image/")) continue
-    const ext = imageExt(loaded.value.media_type)
-    const file = `appendix-capture-${appendixIdx}.${ext}`
-    yield* write(path.join(assetsDir, file), loaded.value.bytes)
-    appendixCaptures.push({
-      file: `assets/${file}`,
-      mime: loaded.value.media_type,
-      caption: `Surface capture (${row.tool}, ${new Date(row.started_at).toISOString()})`,
-      provenance: "real_capture",
-      sha256: loaded.value.sha256,
-      dataUri: `data:${loaded.value.media_type};base64,${Buffer.from(loaded.value.bytes).toString("base64")}`,
-    })
-    appendixIdx++
+  if (includeUnlinkedCaptures) {
+    let appendixIdx = 1
+    for (const row of unlinkedScreenshots) {
+      const loaded = yield* store.readArtifact(owner, row.id).pipe(Effect.option)
+      if (loaded._tag === "None" || !loaded.value.media_type.startsWith("image/")) continue
+      const ext = imageExt(loaded.value.media_type)
+      const file = `appendix-capture-${appendixIdx}.${ext}`
+      appendixCaptures.push({
+        file: `assets/${file}`,
+        mime: loaded.value.media_type,
+        caption: `Surface capture (${row.tool}, ${new Date(row.started_at).toISOString()})`,
+        provenance: "real_capture",
+        sha256: loaded.value.sha256,
+        dataUri: `data:${loaded.value.media_type};base64,${Buffer.from(loaded.value.bytes).toString("base64")}`,
+        bytes: loaded.value.bytes,
+      })
+      appendixIdx++
+    }
   }
 
   const summary = summarize(normalized, appendixCaptures)
@@ -451,11 +446,13 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     executiveSummary: input.executive_summary?.trim() || buildDefaultSummary(summary),
   }
 
-  const notes = storedNotes.toReversed().map((row) => ({
-    seq: row.seq,
-    created: new Date(row.created_at).toISOString(),
-    text: ForkCyberRedaction.text(row.content),
-  }))
+  const notes = includeNotes
+    ? storedNotes.toReversed().map((row) => ({
+        seq: row.seq,
+        created: new Date(row.created_at).toISOString(),
+        text: ForkCyberRedaction.text(row.content),
+      }))
+    : []
 
   const limitations = Array.isArray(report.limitations)
     ? report.limitations.filter((item): item is string => typeof item === "string")
@@ -480,6 +477,151 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
       "Coverage not evaluated: no compiled obligations are recorded for this engagement. Absence of obligations is not complete coverage.",
     )
 
+  const destination = yield* ForkCyberExport.resolve({
+    directory,
+    workspace,
+    data,
+    cyberMode,
+    requested: input.output_dir,
+    permission: input.preview ? undefined : permission,
+    context: input.preview ? undefined : context,
+  })
+  const destinationSummary =
+    destination.status === "allowed"
+      ? {
+          status: "allowed" as const,
+          output_dir: destination.output_dir,
+          resolved: destination.resolved,
+          requested: destination.requested,
+          alternative: destination.alternative,
+          scope: destination.scope,
+          allowed: destination.allowed,
+          approval_required: destination.approval_required,
+        }
+      : input.preview && destination.reason === "approval_unavailable"
+        ? {
+            status: "requires_approval" as const,
+            requested: destination.requested,
+            resolved: destination.resolved ?? null,
+            alternative: destination.alternative,
+            reason: "approval_required",
+            message: destination.message,
+            allowed: destination.allowed,
+          }
+        : {
+            status: "rejected" as const,
+            requested: destination.requested,
+            resolved: destination.resolved ?? null,
+            alternative: destination.alternative,
+            reason: destination.reason,
+            message: destination.message,
+            allowed: destination.allowed,
+            denied_by: destination.denied_by,
+          }
+  const visualFiles = [
+    ...normalized.flatMap((finding) => finding.visuals.map((visual) => visual.file)),
+    ...appendixCaptures.map((visual) => visual.file),
+  ]
+  const excludedDefaults = {
+    notes:
+      !includeNotes && storedNotes.length > 0
+        ? {
+            count: storedNotes.length,
+            opt_in_field: "include_notes",
+            reason:
+              "Private assessment notes are excluded from shared reports by default. Set writeup.include_notes: true to include them.",
+          }
+        : null,
+    unlinked_captures:
+      !includeUnlinkedCaptures && unlinkedScreenshots.length > 0
+        ? {
+            count: unlinkedScreenshots.length,
+            artifact_ids: unlinkedScreenshots.slice(0, 25).map((row) => row.id),
+            opt_in_field: "include_unlinked_captures",
+            reason:
+              "Captures not linked to any finding are excluded from the appendix by default. Set writeup.include_unlinked_captures: true to include them.",
+          }
+        : null,
+  }
+  const findingManifest = normalized.map((f) => ({
+    id: f.id,
+    code: f.code,
+    title: f.title,
+    severity: f.severity,
+    status: f.status,
+    imported: f.imported,
+    ...(f.sourceStatus === undefined ? {} : { source_status: f.sourceStatus }),
+    asset: f.asset ?? null,
+    cwe: f.cwe ?? null,
+    cvss_score: f.cvssScore ?? null,
+    cvss_vector: f.cvssVector ?? null,
+    rationale: f.rationale,
+    raw_evidence_blocks: f.rawEvidence.length,
+    visuals: f.visuals.map((v) => ({ file: v.file, provenance: v.provenance })),
+  }))
+  if (input.preview) {
+    const outputDir = destination.status === "allowed" ? destination.output_dir : null
+    return {
+      status: "preview" as const,
+      written: false,
+      destination: destinationSummary,
+      output_dir: outputDir,
+      files:
+        outputDir === null
+          ? null
+          : {
+              markdown: path.join(outputDir, "report.md"),
+              html: path.join(outputDir, "report.html"),
+              pdf: input.render_pdf === false ? null : path.join(outputDir, "report.pdf"),
+              assets_dir: path.join(outputDir, "assets"),
+              assets: visualFiles,
+            },
+      markdown: outputDir === null ? "" : path.join(outputDir, "report.md"),
+      html: outputDir === null ? "" : path.join(outputDir, "report.html"),
+      pdf: null,
+      pdf_status: "preview" as const,
+      pdf_error: null,
+      assets_dir: outputDir === null ? "" : path.join(outputDir, "assets"),
+      title: meta.title,
+      target: meta.target,
+      author: meta.author,
+      date: meta.date,
+      summary,
+      findings_by_status: summary.by_status,
+      evidence_summary: summary.evidence,
+      findings_count: summary.findings,
+      real_captures_count: summary.evidence.real_captures,
+      rendered_evidence_count: summary.evidence.rendered_representations,
+      findings: findingManifest,
+      included: {
+        notes: includeNotes ? notes.length : 0,
+        unlinked_captures: includeUnlinkedCaptures ? appendixCaptures.length : 0,
+        visual_assets: visualFiles.length,
+      },
+      excluded_defaults: excludedDefaults,
+      limitations,
+      pdf_note:
+        input.render_pdf === false
+          ? "PDF rendering is disabled for this request."
+          : "PDF rendering will be attempted only when an existing headless Chromium/Chrome/Edge binary is available; Markdown and HTML always export.",
+    }
+  }
+  if (destination.status === "rejected")
+    return yield* Effect.fail(new ForkCyberExport.RejectedError(destination))
+  const outputDir = destination.output_dir
+  const assetsDir = path.join(outputDir, "assets")
+  const write = (file: string, data: string | Uint8Array) =>
+    Effect.tryPromise({
+      try: () => Bun.write(file, data),
+      catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, file, error)),
+    })
+  yield* Effect.tryPromise({
+    try: () => mkdir(assetsDir, { recursive: true }),
+    catch: (error) => new ForkCyberExport.RejectedError(ForkCyberExport.osRejection(destination, assetsDir, error)),
+  })
+  for (const visual of [...normalized.flatMap((finding) => finding.visuals), ...appendixCaptures])
+    yield* write(path.join(outputDir, visual.file), visual.bytes)
+
   const markdownPath = path.join(outputDir, "report.md")
   const htmlPath = path.join(outputDir, "report.html")
   const pdfPath = path.join(outputDir, "report.pdf")
@@ -492,23 +634,36 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
 
   let renderedPdf: string | null = null
   let pdfNote: string | null = null
+  let pdfStatus: "rendered" | "failed" | "skipped_no_browser" | "not_requested" | "preview" =
+    input.render_pdf === false ? "not_requested" : "skipped_no_browser"
+  let pdfError: string | null = null
   if (input.render_pdf !== false) {
     const browser = yield* findBrowserExecutable(configDir)
     if (browser) {
-      const ok = yield* printHtmlToPdf(browser, htmlPath, pdfPath)
-      if (ok) renderedPdf = pdfPath
-      else pdfNote = "Headless browser PDF rendering did not complete; open report.html and print to PDF."
+      const rendered = yield* printHtmlToPdf(browser, htmlPath, pdfPath)
+      if (rendered.ok) {
+        renderedPdf = pdfPath
+        pdfStatus = "rendered"
+      } else {
+        pdfStatus = "failed"
+        pdfError = rendered.error ?? null
+        pdfNote = `Headless browser PDF rendering did not complete${pdfError ? `: ${pdfError}` : ""}; report.html and report.md were preserved. Open report.html and print to PDF.`
+        yield* Effect.promise(() => rm(pdfPath, { force: true })).pipe(Effect.ignore)
+      }
     } else {
       pdfNote = "No headless Chromium/Chrome/Edge binary was detected; open report.html and print to PDF."
     }
   }
 
   return {
+    status: "exported" as const,
     output_dir: outputDir,
     markdown: markdownPath,
     html: htmlPath,
     pdf: renderedPdf,
     pdf_note: pdfNote,
+    pdf_status: pdfStatus,
+    pdf_error: pdfError,
     assets_dir: assetsDir,
     summary,
     findings_by_status: summary.by_status,
@@ -516,15 +671,13 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     findings_count: summary.findings,
     real_captures_count: summary.evidence.real_captures,
     rendered_evidence_count: summary.evidence.rendered_representations,
-    findings: normalized.map((f) => ({
-      code: f.code,
-      title: f.title,
-      severity: f.severity,
-      status: f.status,
-      imported: f.imported,
-      ...(f.sourceStatus === undefined ? {} : { source_status: f.sourceStatus }),
-      visuals: f.visuals.map((v) => ({ file: v.file, provenance: v.provenance })),
-    })),
+    findings: findingManifest,
+    included: {
+      notes: includeNotes ? notes.length : 0,
+      unlinked_captures: includeUnlinkedCaptures ? appendixCaptures.length : 0,
+      visual_assets: visualFiles.length,
+    },
+    excluded_defaults: excludedDefaults,
   }
 })
 
@@ -1075,6 +1228,7 @@ const findBrowserExecutable = Effect.fnUntraced(function* (configDir: string) {
 
 const printHtmlToPdf = (browser: string, htmlPath: string, pdfPath: string) =>
   Effect.tryPromise(async () => {
+    let timedOut = false
     const child = Bun.spawn(
       [
         browser,
@@ -1087,12 +1241,20 @@ const printHtmlToPdf = (browser: string, htmlPath: string, pdfPath: string) =>
       { stdout: "ignore", stderr: "ignore" },
     )
     const timer = setTimeout(() => {
+      timedOut = true
       if (child.exitCode === null) child.kill()
     }, 30_000)
     try {
       const exit = await child.exited
-      return exit === 0 && existsSync(pdfPath)
+      if (timedOut) return { ok: false, error: "browser exceeded the 30000 ms PDF deadline" }
+      if (exit !== 0) return { ok: false, error: `browser exited with code ${exit}` }
+      if (!existsSync(pdfPath)) return { ok: false, error: "browser did not create report.pdf" }
+      return { ok: true }
     } finally {
       clearTimeout(timer)
     }
-  }).pipe(Effect.orElseSucceed(() => false))
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.succeed({ ok: false as const, error: error instanceof Error ? error.message : String(error) }),
+    ),
+  )

@@ -511,6 +511,8 @@ test("interruption aborts the socket and never records a completed exchange", as
           (artifact) => artifact.kind === "error",
         )!
         expect(JSON.parse((yield* store.readArtifact("owner", String(output.id))).bytes.toString())).toMatchObject({
+          response_complete: false,
+          termination: "interrupted",
           diagnostic: {
             category: "tool_failure",
             kind: "interruption",
@@ -521,6 +523,343 @@ test("interruption aborts the socket and never records a completed exchange", as
           },
         })
         expect((yield* store.executionsPage("owner")).items[0]?.termination).toBe("interrupted")
+      }),
+    ),
+  )
+})
+
+test("request captures complete, truncated and timed-out records with full metadata", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        const server = yield* lab((request, response) => {
+          if (request.url === "/slow") return
+          response.setHeader("X-Fixture", "yes")
+          response.end(request.url === "/big" ? "0123456789" : "ok")
+        })
+        const resolve = () =>
+          Effect.succeed({ owner: "owner", session: "session", agent: "build", manifest })
+        const full = (yield* ForkCyberHttp.run(store, resolve, { url: `${server.url}/full` }))[0]!
+        expect(full.capture).toMatchObject({
+          response_complete: true,
+          capture_truncated: false,
+          request_method: "GET",
+          request_bytes: 0,
+          http_version: "1.1",
+          status: 200,
+        })
+        expect(full.capture.ttfb_ms).toBeNumber()
+        expect(full.capture.elapsed_ms).toBeGreaterThanOrEqual(0)
+        expect(full.capture.response_complete).toBe(true)
+
+        const truncated = (yield* ForkCyberHttp.run(store, resolve, {
+          url: `${server.url}/big`,
+          max_bytes: 4,
+        }))[0]!
+        expect(truncated.capture).toMatchObject({
+          response_complete: false,
+          capture_truncated: true,
+          bytes: 4,
+        })
+
+        const timedOut = yield* ForkCyberHttp.run(store, resolve, {
+          url: `${server.url}/slow`,
+          timeout_ms: 120,
+        }).pipe(Effect.exit)
+        expect(Exit.isFailure(timedOut)).toBe(true)
+        const executions = (yield* store.executions("owner")).filter((row) => row.status === "error")
+        expect(executions).toHaveLength(1)
+        const errorArtifact = (yield* store.artifacts("owner", String(executions[0]!.id))).find(
+          (artifact) => artifact.kind === "error",
+        )!
+        const errorRecord = JSON.parse((yield* store.readArtifact("owner", errorArtifact.id)).bytes.toString())
+        expect(errorRecord).toMatchObject({
+          response_complete: false,
+          termination: "timeout",
+          diagnostic: { kind: "transport", details: { response_complete: false, termination: "timeout" } },
+        })
+        expect((yield* store.executionsPage("owner")).items.find((row) => row.status === "error")?.termination).toBe(
+          "timeout",
+        )
+      }),
+    ),
+  )
+})
+
+test("request input limits and GET bodies are refused before any target traffic", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        let hits = 0
+        const server = yield* lab((_request, response) => {
+          hits++
+          response.end("should not be reached")
+        })
+        const resolve = () =>
+          Effect.succeed({ owner: "owner", session: "session", agent: "build", manifest })
+        const tooLarge = yield* ForkCyberHttp.run(store, resolve, {
+          url: server.url,
+          method: "POST",
+          body: "x".repeat(1024 * 1024 + 1),
+        }).pipe(Effect.exit)
+        expect(Exit.isFailure(tooLarge)).toBe(true)
+        const tooManyHeaders = Object.fromEntries(
+          Array.from({ length: 65 }, (_, index) => [`x-header-${index}`, "1"]),
+        )
+        const headers = yield* ForkCyberHttp.run(store, resolve, {
+          url: server.url,
+          headers: tooManyHeaders,
+        }).pipe(Effect.exit)
+        expect(Exit.isFailure(headers)).toBe(true)
+        const getBody = yield* ForkCyberHttp.run(store, resolve, {
+          url: server.url,
+          method: "GET",
+          body: "not allowed",
+        }).pipe(Effect.exit)
+        expect(Exit.isFailure(getBody)).toBe(true)
+        expect(hits).toBe(0)
+      }),
+    ),
+  )
+})
+
+test("an excluded redirect destination receives zero requests", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        let excludedHits = 0
+        const excluded = yield* lab((_request, response) => {
+          excludedHits++
+          response.end("excluded")
+        })
+        const excludedPort = new URL(excluded.url).port
+        let redirectHits = 0
+        const redirect = yield* lab((_request, response) => {
+          redirectHits++
+          response.writeHead(302, { Location: `http://localhost:${excludedPort}/secret` })
+          response.end()
+        })
+        const scoped = {
+          ...manifest,
+          scope: { domains: ["127.0.0.1"], cidrs: [], excluded: ["localhost"] },
+        }
+        const result = yield* ForkCyberHttp.run(
+          store,
+          () => Effect.succeed({ owner: "owner", session: "session", agent: "build", manifest: scoped }),
+          { url: redirect.url },
+        ).pipe(Effect.exit)
+        expect(Exit.isFailure(result)).toBe(true)
+        expect(redirectHits).toBe(1)
+        expect(excludedHits).toBe(0)
+        expect((yield* store.executions("owner")).some((row) => row.status === "error")).toBe(true)
+      }),
+    ),
+  )
+})
+
+test("compare separates byte equality from format differences and marks incomplete captures inconclusive", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        const server = yield* lab((request, response) => {
+          response.sendDate = false
+          response.setHeader("content-type", "application/json")
+          if (request.url === "/json-a") {
+            response.end('{"a":1,"b":2}')
+            return
+          }
+          if (request.url === "/json-b") {
+            response.end('{ "b": 2, "a": 1 }\n')
+            return
+          }
+          if (request.url === "/json-c") {
+            response.end('{"a":9,"b":2}')
+            return
+          }
+          if (request.url === "/text-a") {
+            response.setHeader("content-type", "text/plain")
+            response.end("line one\r\nline two\r\n")
+            return
+          }
+          if (request.url === "/text-b") {
+            response.setHeader("content-type", "text/plain")
+            response.end("line one\nline two\n")
+            return
+          }
+          if (request.url === "/header-order-a") {
+            response.setHeader("content-type", "text/plain")
+            response.setHeader("x-one", "1")
+            response.setHeader("x-two", "2")
+            response.end("same")
+            return
+          }
+          if (request.url === "/header-order-b") {
+            response.setHeader("x-two", "2")
+            response.setHeader("content-type", "text/plain")
+            response.setHeader("x-one", "1")
+            response.end("same")
+            return
+          }
+          if (request.url === "/binary-a") {
+            response.setHeader("content-type", "application/octet-stream")
+            response.end(Buffer.from([0, 255, 1]))
+            return
+          }
+          if (request.url === "/binary-b") {
+            response.setHeader("content-type", "application/octet-stream")
+            response.end(Buffer.from([0, 255, 2]))
+            return
+          }
+          response.setHeader("content-type", "text/plain")
+          response.end("0123456789")
+        })
+        const resolve = () =>
+          Effect.succeed({ owner: "owner", session: "session", agent: "build", manifest })
+        const artifact = (url: string, options: Partial<{ max_bytes: number }> = {}) =>
+          ForkCyberHttp.run(store, resolve, { url: `${server.url}${url}`, ...options }).pipe(
+            Effect.map((hops) => hops[0]!.output),
+          )
+        const jsonA = yield* artifact("/json-a")
+        const jsonB = yield* artifact("/json-b")
+        const jsonC = yield* artifact("/json-c")
+        const jsonFormat = yield* ForkCyberHttp.compare(store, "owner", jsonA, jsonB)
+        expect(jsonFormat).toMatchObject({
+          same_body: false,
+          same_status: true,
+          same_headers_semantic: true,
+          verdict: "format_only_difference",
+          format_only_difference: true,
+          complete: true,
+          local: true,
+          network_used: false,
+        })
+        expect(jsonFormat.body).toMatchObject({
+          analysis: "json_format_only",
+          byte_equal: false,
+          semantic_equal: true,
+          format_only_difference: true,
+        })
+        expect(jsonFormat.body.differences).toContain("json_key_order")
+        expect(jsonFormat.ignored.join(" ")).toContain("JSON object key order")
+
+        const jsonDifferent = yield* ForkCyberHttp.compare(store, "owner", jsonA, jsonC)
+        expect(jsonDifferent).toMatchObject({
+          verdict: "different",
+          format_only_difference: false,
+          same_body: false,
+        })
+        expect(jsonDifferent.body).toMatchObject({ analysis: "semantic_difference", semantic_equal: false })
+        expect(jsonDifferent.body.json_difference_paths).toContain("$.a")
+
+        const textA = yield* artifact("/text-a")
+        const textB = yield* artifact("/text-b")
+        const textFormat = yield* ForkCyberHttp.compare(store, "owner", textA, textB)
+        expect(textFormat).toMatchObject({ verdict: "format_only_difference" })
+        expect(textFormat.body).toMatchObject({ analysis: "text_format_only", differences: ["line_endings"] })
+
+        const headerA = yield* artifact("/header-order-a")
+        const headerB = yield* artifact("/header-order-b")
+        const headerFormat = yield* ForkCyberHttp.compare(store, "owner", headerA, headerB)
+        expect(headerFormat).toMatchObject({
+          same_headers: false,
+          same_headers_semantic: true,
+          header_differences: [],
+          verdict: "format_only_difference",
+        })
+        expect(headerFormat.ignored.join(" ")).toContain("Header order")
+
+        const binaryA = yield* artifact("/binary-a")
+        const binaryB = yield* artifact("/binary-b")
+        const binary = yield* ForkCyberHttp.compare(store, "owner", binaryA, binaryB)
+        expect(binary).toMatchObject({ verdict: "different", same_body: false })
+        expect(binary.body).toMatchObject({ analysis: "binary_difference" })
+
+        const truncated = yield* artifact("/prefix", { max_bytes: 4 })
+        const truncatedCompare = yield* ForkCyberHttp.compare(store, "owner", jsonA, truncated)
+        expect(truncatedCompare).toMatchObject({
+          verdict: "inconclusive",
+          complete: false,
+          format_only_difference: false,
+        })
+        expect(truncatedCompare.incomplete_captures).toEqual([
+          { side: "right", reasons: ["capture_truncated"] },
+        ])
+        expect(truncatedCompare.ignored.join(" ")).toContain("Missing or truncated capture bytes")
+        expect(truncatedCompare.interpretation).toContain("not proof")
+
+        const { Database } = yield* Effect.tryPromise(() => import("bun:sqlite"))
+        using database = new Database(path.join(tmp.path, "http.sqlite"))
+        const jsonBArtifact = (yield* ForkCyberHttp.readCapture(store, "owner", jsonB)).response_body
+        database.run("DELETE FROM artifact WHERE owner = 'owner' AND id = ?", [jsonBArtifact])
+        const missingBody = yield* ForkCyberHttp.compare(store, "owner", jsonA, jsonB)
+        expect(missingBody).toMatchObject({
+          verdict: "inconclusive",
+          complete: false,
+          same_body: false,
+        })
+        expect(missingBody.incomplete_captures).toEqual([
+          { side: "right", reasons: ["body_artifact_unavailable"] },
+        ])
+        expect(missingBody.body.analysis).toBe("inconclusive")
+      }),
+    ),
+  )
+})
+
+test("trusted HTTPS captures negotiated TLS and certificate metadata", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "http.sqlite"))
+        const cert = yield* Effect.promise(() =>
+          Bun.file(path.join(import.meta.dir, "../fixture/fork-cyber-tls-cert.pem")).text(),
+        )
+        const server = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              tls: {
+                key: Bun.file(path.join(import.meta.dir, "../fixture/fork-cyber-tls-key.pem")),
+                cert: Bun.file(path.join(import.meta.dir, "../fixture/fork-cyber-tls-cert.pem")),
+              },
+              fetch: () => new Response("secure"),
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        )
+        const port = new URL(server.url).port
+        const hops = yield* ForkCyberHttp.run(
+          store,
+          () => Effect.succeed({ owner: "owner", session: "session", agent: "build", manifest }),
+          { url: `https://localhost:${port}/tls` },
+          undefined,
+          { ca: cert },
+        )
+        const capture = hops[0]!.capture
+        expect(capture).toMatchObject({
+          status: 200,
+          response_complete: true,
+          request_method: "GET",
+          tls: {
+            authorized: true,
+            authorization_error: null,
+          },
+        })
+        expect(capture.tls?.protocol).toMatch(/^TLSv1\.[23]$/)
+        expect(capture.tls?.cipher).toBeString()
+        expect(capture.tls?.subject).toContain("CN")
+        expect(capture.tls?.valid_to).toBeString()
+        expect(capture.tls?.fingerprint256).toMatch(/^[A-F0-9:]+$/)
       }),
     ),
   )

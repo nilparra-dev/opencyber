@@ -227,7 +227,7 @@ A step can assert on `status`, `header`, `json` or `body`. Operators are `equals
 - `failed`: a step ran, its evidence was captured and an assertion failed. Remaining steps are `skipped`.
 - `error`: a step could not be built, the executor failed, the step timed out, extraction failed or the response left the origin. Remaining steps are `skipped`.
 
-`stopped_at` is the index of the failing step. `reason` is a redacted sentence. Each executed step keeps its evidence ID, status and extracted names; a skipped step has null status and evidence. Response bodies and header values are never in the result.
+`stopped_at` is the index of the failing step. `reason` is a redacted sentence. Each executed step keeps its evidence ID, status, timing, response media type/bytes/hash/completeness and extracted names; a skipped step has null status and evidence. The result also reports `completed_steps`, `last_completed_step` and `last_executed_step` without exposing cookie or header values. A cancelled run persists its redacted partial progress with `termination: "interrupted"` and the remaining steps skipped, so reopening or reading evidence shows the last completed step without executing any step again. Response bodies and header values are never in the result.
 
 ## Enforcement
 
@@ -246,7 +246,7 @@ Error text from a transport or a target can echo a cookie, an extracted token or
 
 ## Integration
 
-Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` (migration 17) and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. `store-web-session.ts` owns the protected key path, loading and read-only availability probe; the tool does not import or expose the credential catalog. Each row is filtered by audit owner and its AES-GCM binding covers owner, label and origin, so an audit cannot read, copy or restore another audit's state. `capabilities` reports only `environment.web_session` availability (`available` or `blocked`) and a block reason when the key file is invalid or unreadable. The rest of this section is the original design record.
+Status: applied. The tool lives in `packages/core/src/fork-cyber/tools/http-sequence.ts`, not in `tools/web.ts`. It uses `store.webSession` and requires the operator to declare the label and origin in `rules_of_engagement.web_identities`. `store-web-session.ts` owns the protected key path, loading and read-only availability probe; the tool does not import or expose the credential catalog. Each row is filtered by audit owner and its AES-GCM binding covers owner, label and origin, so an audit cannot read, copy or restore another audit's, identity's or origin's state. `capabilities` reports only `environment.web_session` availability (`available` or `blocked`) and a block reason when the key file is invalid or unreadable. The rest of this section is the original design record.
 
 ### `http.ts`
 

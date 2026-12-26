@@ -7,6 +7,7 @@ import type { Tool } from "@opencode/schema/tool"
 import type { Global } from "@opencode/util/global"
 import { Cause, Effect, Exit, Option, Schema, Semaphore } from "effect"
 import { parse, type ParseError } from "jsonc-parser"
+import { isUtf8 } from "node:buffer"
 import path from "path"
 import { Agent } from "../../agent.js"
 import type { Permission } from "../../permission.js"
@@ -289,28 +290,71 @@ export function create(options: Options) {
       }
     }).pipe(Effect.mapError((error) => new Error(String(error))))
 
-  const httpSummary = (hops: readonly { output: string; capture: ForkCyberHttp.Capture }[]) => ({
-    content: JSON.stringify(
-      hops.map((hop) => ({
+  const httpSummary = Effect.fnUntraced(function* (
+    owner: string,
+    hops: readonly { output: string; capture: ForkCyberHttp.Capture }[],
+  ) {
+    const previewLimit = 4000
+    const summaries = []
+    for (const hop of hops) {
+      const body = yield* options.store.readArtifact(owner, hop.capture.response_body).pipe(
+        Effect.map((artifact) => ({ ok: true as const, artifact })),
+        Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
+      )
+      let bodyPreview: string | null = null
+      let bodyPreviewTruncated = false
+      let bodyBinary = false
+      if (body.ok) {
+        const decoded = isUtf8(body.artifact.bytes)
+          ? new TextDecoder().decode(body.artifact.bytes)
+          : undefined
+        if (decoded === undefined) bodyBinary = true
+        else {
+          bodyPreview = ForkCyberStore.preview(decoded, 0, "output", previewLimit)
+          bodyPreviewTruncated = decoded.length > previewLimit
+        }
+      }
+      summaries.push({
         evidence: hop.output,
         completion_evidence: [hop.output],
         execution: hop.capture.execution,
         body_artifact: hop.capture.response_body,
         headers_artifact: hop.output,
+        request: {
+          method: hop.capture.request_method ?? null,
+          url: hop.capture.url,
+          body_bytes: hop.capture.request_bytes ?? null,
+        },
         url: hop.capture.url,
         final_url: hops.at(-1)?.capture.url,
-        media_type: hop.capture.media_type,
+        media_type: hop.capture.media_type ?? null,
         capture_truncated: hop.capture.capture_truncated ?? null,
-        preview_truncated: false,
+        response_complete: hop.capture.response_complete ?? hop.capture.capture_truncated !== true,
+        preview_truncated: bodyPreviewTruncated,
         headers: ForkCyberRedaction.headers(hop.capture.headers),
         status: hop.capture.status,
+        http_version: hop.capture.http_version,
         bytes: hop.capture.bytes,
         sha256: hop.capture.sha256,
         address: hop.capture.address,
         family: hop.capture.family,
         resolved_addresses: hop.capture.resolved_addresses,
-      })),
-    ),
+        elapsed_ms: hop.capture.elapsed_ms,
+        ttfb_ms: hop.capture.ttfb_ms ?? null,
+        tls: hop.capture.tls ?? null,
+        body_preview: body.ok ? bodyPreview : null,
+        body_preview_available: body.ok,
+        body_preview_truncated: bodyPreviewTruncated,
+        body_preview_binary: bodyBinary,
+        body_preview_note: bodyPreviewTruncated
+          ? `Preview is limited to ${previewLimit} characters; read body_artifact through evidence for the redacted continuation.`
+          : bodyBinary
+            ? "Binary body; use body_artifact through evidence and inspect bytes there."
+            : null,
+        body_error: body.ok ? null : String(body.error),
+      })
+    }
+    return { content: JSON.stringify(summaries) }
   })
 
   // R2 runs only after an operator approves this action on this target. An active approval for the same action

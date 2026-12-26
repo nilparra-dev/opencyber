@@ -79,7 +79,7 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
       options: { codemode: false },
       input: Action,
       description:
-        'Operate a local intercepting HTTP(S) proxy and review its history. start binds 127.0.0.1, returns proxy_url, ca_file, ca_spki, leaf_spki, a browser setup object and a pause filter. intercept can be off, request, response or both (default request). pause is a list of hosts or URL prefixes; only matching URLs pause, and everything else forwards and is still recorded. Empty pause pauses everything. Use --noproxy "" for loopback because NO_PROXY often bypasses the proxy. Launch the client detached before calling next; in Code Mode the shell tool may not expose background, so use the host detached-process mechanism (for example PowerShell Start-Process with redirected output). Pass Start-Process -ArgumentList as one string so header values with spaces stay quoted. A foreground client blocks the turn and cannot be intercepted. When an external browser integration is already configured, run browser.pair_command first and give the operator the pairing code before running browser.command. Set intercept off while pairing, then restore request; OpenCyber does not install browser components. next waits for a paused exchange and returns its flow ID. forward resumes it; request and response headers are overrides, remove_headers removes names, and body replaces the stored body. Do not set Host, Content-Length, Transfer-Encoding or Connection: the transport owns them and recalculates framing after a body edit. drop closes the client connection. respond sends a synthetic response and never contacts the target. rules applies ordered header/body substitutions before interception, so traffic can flow unattended and be reviewed in history. history returns summaries by default and accepts filter (url_contains, host, method, status, outcome, phase, edited) and detail full; get returns one full flow by ID. Every forwarded hop uses the engagement scope, DNS pinning, shared max_rps and evidence capture. Headers and bodies are previews; sensitive values are redacted and the original bytes remain in evidence. The proxy holds a paused flow for 120s and then forwards it unchanged. It supports HTTP/1.1 over HTTP and HTTPS; WebSockets, HTTP/2, other CONNECT protocols and non-HTTP tunnels are rejected. On Windows Schannel curl, add --ssl-no-revoke if revocation lookup fails; it does not disable chain verification. Bodies are limited to 1 MiB and responses to 4 MiB. It is local-only and lives until stop or plugin shutdown. Example: {"action":"start","pause":["app.example.test"]} then {"action":"next","phase":"request"} then {"action":"forward","flow":"...","request":{"headers":[{"name":"X-Test","value":"1"}]}}.',
+        'Operate a local intercepting HTTP(S) proxy and review its history. start binds 127.0.0.1 only (loopback_only true), returns proxy_url, bind, port, ca_file, ca_spki, leaf_spki, hold_ms, protocols, a browser setup object and a pause filter. The response CA private key stays in the proxy directory and is tightened to 0600 on POSIX; it is never included in evidence archives. intercept can be off, request, response or both (default request). pause is a list of hosts or URL prefixes; only matching URLs pause, and everything else forwards and is still recorded. Empty pause pauses everything. Use --noproxy "" for loopback because NO_PROXY often bypasses the proxy. Launch the client detached before calling next; in Code Mode the shell tool may not expose background, so use the host detached-process mechanism (for example PowerShell Start-Process with redirected output). Pass Start-Process -ArgumentList as one string so header values with spaces stay quoted. A foreground client blocks the turn and cannot be intercepted. When an external browser integration is already configured, run browser.pair_command first and give the operator the pairing code before running browser.command. Set intercept off while pairing, then restore request; OpenCyber does not install browser components. next waits for a paused exchange and returns its flow ID. forward resumes it; request and response headers are overrides, remove_headers removes names, and body replaces the stored body. Do not set Host, Content-Length, Transfer-Encoding or Connection: the transport owns them and recalculates framing after a body edit. drop closes the client connection. respond sends a synthetic response and never contacts the target. rules applies ordered header/body substitutions before interception, so traffic can flow unattended and be reviewed in history. history returns summaries by default and accepts filter (url_contains, host, method, status, outcome, phase, edited) and detail full; every flow reports request_source and response_source (original, modified, synthetic or not_available), request_modified, response_modified and applied rule indexes so an upstream response is distinguished from a modified or synthetic one; get returns one full flow by ID. Every forwarded hop uses the engagement scope, DNS pinning, shared max_rps and evidence capture. Headers and bodies are previews; sensitive values are redacted and the original bytes remain in evidence. A paused flow is held for hold_ms (120000 by default), then forwarded unchanged and recorded timed_out. It supports HTTP/1.1 over HTTP and HTTPS; WebSocket, h2c/HTTP/2 and other upgrade attempts receive an explicit error and are counted with parse errors in status.protocols.unsupported and last_unsupported. stop closes the listener, releases its port and drops pending flows. On Windows Schannel curl, add --ssl-no-revoke if revocation lookup fails; it does not disable chain verification. Bodies are limited to 1 MiB and responses to 4 MiB. It is local-only and lives until stop or plugin shutdown. Example: {"action":"start","pause":["app.example.test"]} then {"action":"next","phase":"request"} then {"action":"forward","flow":"...","request":{"headers":[{"name":"X-Test","value":"1"}]}}.',
       execute: (input, context) =>
         Effect.gen(function* () {
           if (input.action === "start") {
@@ -107,16 +107,22 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
                 : process.platform === "darwin"
                   ? `open -na "Google Chrome" --args ${args} ${extension}`
                   : `google-chrome ${args} ${extension}`
+            const status = server.status()
             return {
               content: JSON.stringify({
                 running: true,
                 proxy_url: server.url,
+                bind: status.bind,
+                port: status.port,
+                loopback_only: status.loopback_only,
+                hold_ms: status.hold_ms,
+                protocols: status.protocols,
                 ca_file: server.ca_file,
                 ca_pem: server.ca_pem,
                 ca_spki: server.ca_spki,
                 leaf_spki: server.leaf_spki,
                 intercept: server.intercept(),
-                pause: server.status().pause,
+                pause: status.pause,
                 browser: {
                   profile,
                   args: [
@@ -213,7 +219,10 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               content: JSON.stringify({
                 flow: input.flow,
                 forwarded: true,
-                note: "The client response may still be in progress. Read history or wait for the client before assuming the upstream result.",
+                edited: input.request !== undefined || input.response !== undefined,
+                request_source: input.request !== undefined ? "modified" : "original",
+                response_source: input.response !== undefined ? "modified" : "original",
+                note: "The client response may still be in progress. Read history or wait for the client before assuming the upstream result. response_source in history distinguishes upstream original, modified and synthetic responses.",
               }),
             }
           }
@@ -228,7 +237,16 @@ export const register = Effect.fnUntraced(function* (runtime: ForkCyberToolRunti
               body: input.body,
             }),
           )
-          return { content: JSON.stringify({ flow: input.flow, synthetic: true, status: input.status }) }
+          return {
+            content: JSON.stringify({
+              flow: input.flow,
+              synthetic: true,
+              response_source: "synthetic",
+              response_modified: false,
+              traffic_sent_to_target: false,
+              status: input.status,
+            }),
+          }
         }).pipe(Effect.mapError((error) => ForkCyberDiagnostics.toolError(error, "proxy"))),
     })
   })

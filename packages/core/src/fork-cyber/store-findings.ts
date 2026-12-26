@@ -1142,5 +1142,44 @@ export function make(sql: SqlClient.SqlClient, dependencies: Dependencies) {
       (SELECT json_group_array(artifact) FROM finding_evidence WHERE owner = f.owner AND finding = f.id) AS evidence
       FROM finding f WHERE f.owner = ${owner} AND f.id = ${id}`
 
-  return { finding, validate, findings, findingsPage, report, recordRetest, retests, findingRecord }
+  const findingReviews = (owner: string) =>
+    sql<{
+      finding: string
+      subject: string
+      verdict: string
+      reasons: string
+      control: string
+      control_evidence: string
+      reviewer_session: string
+      reviewer_agent: string
+      created_at: number
+    }>`SELECT finding, subject, verdict, reasons, control, control_evidence, reviewer_session, reviewer_agent, created_at
+      FROM finding_review WHERE owner = ${owner} ORDER BY finding, created_at, reviewer_session`
+
+  // Lightweight identity projection used to surface duplicate candidates without loading evidence payloads.
+  const findingIdentities = (owner: string) =>
+    sql<{ id: string; title: string; status: string; dedupe_key: string | null }>`SELECT f.id, f.title, f.status, m.dedupe_key
+      FROM finding f LEFT JOIN finding_metadata m ON m.owner = f.owner AND m.finding = f.id
+      WHERE f.owner = ${owner} ORDER BY f.updated_at, f.id`
+
+  const validationAuthor = (owner: string, finding: string) =>
+    sql<{ session: string | null }>`SELECT COALESCE(
+        json_extract(v.details, '$.record.author.session'),
+        (SELECT t.session FROM cyber_task t WHERE t.owner = v.owner AND t.key = json_extract(v.details, '$.task'))
+      ) AS session
+      FROM finding_validation v WHERE v.owner = ${owner} AND v.finding = ${finding}`
+
+  return {
+    finding,
+    validate,
+    findings,
+    findingsPage,
+    findingReviews,
+    findingIdentities,
+    validationAuthor,
+    report,
+    recordRetest,
+    retests,
+    findingRecord,
+  }
 }
