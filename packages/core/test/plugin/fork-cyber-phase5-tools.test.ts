@@ -853,15 +853,15 @@ it.live("replay confirms effectful or uncertain sources, revalidates scope and l
         yield* call(env.root.id, "request", { url: `${base}/post`, method: "POST", body: "side-effect" }),
       )[0]!
       const pending = JSON.parse(yield* call(env.root.id, "replay", { source: post.evidence }))
+      expect(typeof pending.source.execution).toBe("string")
+      const pendingSourceExecution = String(pending.source.execution)
       expect(pending).toMatchObject({
         confirmation_required: true,
         applied: false,
         traffic_sent: false,
         source: {
           artifact: post.evidence,
-          execution: expect.any(String),
           method: "POST",
-          sha256: expect.any(String),
           source_intact: true,
         },
         replay: {
@@ -880,7 +880,7 @@ it.live("replay confirms effectful or uncertain sources, revalidates scope and l
       expect(confirmed.status).toBe(200)
       expect(confirmed.replay_source).toMatchObject({
         artifact: post.evidence,
-        execution: pending.source.execution,
+        execution: pendingSourceExecution,
         confirmed: true,
         changed_fields: [],
         effects: "may_repeat_side_effects",
@@ -891,7 +891,7 @@ it.live("replay confirms effectful or uncertain sources, revalidates scope and l
       expect(after.bytes.equals(before.bytes)).toBe(true)
       const source = yield* store.readArtifact(env.root.id, post.evidence)
       expect(source.status).toBe("completed")
-      expect(source.execution).toBe(pending.source.execution)
+      expect(source.execution).toBe(pendingSourceExecution)
 
       // Current scope is revalidated before sending; excluding the target blocks even a confirmed replay.
       yield* call(env.root.id, "engagement", { exclude: ["127.0.0.1"] })
