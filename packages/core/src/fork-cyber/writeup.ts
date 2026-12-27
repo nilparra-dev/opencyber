@@ -13,7 +13,16 @@ import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberRedaction } from "./redaction.js"
 import type { Permission } from "../permission.js"
 import type { ForkCyberStore } from "./store.js"
-import { escapeHtml, renderHtml } from "./writeup-html.js"
+import {
+  escapeHtml,
+  renderHtml,
+  type FindingStatus,
+  type NormalizedFinding,
+  type RawEvidence,
+  type Severity,
+  type Summary,
+  type VisualAsset,
+} from "./writeup-html.js"
 
 const decodeStringArray = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
 const decodeCapture = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberHttp.Capture))
@@ -37,8 +46,7 @@ const StoredFindingRow = Schema.Struct({
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const decodeStoredFinding = Schema.decodeUnknownOption(StoredFindingRow)
 
-const Severity = Schema.Literals(["critical", "high", "medium", "low", "info"])
-export type Severity = typeof Severity.Type
+const SeverityLevel = Schema.Literals(["critical", "high", "medium", "low", "info"])
 
 const ScreenshotRef = Schema.Struct({
   artifact_id: Schema.optional(Schema.String),
@@ -57,7 +65,7 @@ const ExtraFinding = Schema.Struct({
   id: Schema.optional(Schema.String),
   title: Schema.String,
   status: Schema.optional(Schema.Literals(["confirmed", "candidate", "discarded"])),
-  severity: Schema.optional(Severity),
+  severity: Schema.optional(SeverityLevel),
   cvss_score: Schema.optional(Schema.Number),
   cvss_vector: Schema.optional(Schema.String),
   cwe: Schema.optional(Schema.String),
@@ -94,66 +102,6 @@ export const Input = Schema.Struct({
   }),
 })
 export type Input = typeof Input.Type
-
-export type VisualAsset = {
-  readonly file: string
-  readonly mime: string
-  readonly caption: string
-  readonly provenance: "real_capture" | "rendered_evidence"
-  readonly sha256: string
-  readonly dataUri: string
-  readonly bytes: Uint8Array
-}
-
-export type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
-
-export type Summary = {
-  readonly findings: number
-  readonly by_status: Record<FindingStatus, number>
-  readonly by_severity: Record<Severity, number>
-  readonly evidence: {
-    readonly real_captures: number
-    readonly rendered_representations: number
-  }
-}
-
-export type RawEvidence = {
-  readonly label: string
-  readonly sha256?: string
-  readonly text: string
-  /** Set when the artifact is an HTTP capture, so the report can show both sides instead of the stored record. */
-  readonly exchange?: {
-    readonly sentAt: number
-    readonly summary: string
-    readonly request: string
-    readonly response: string
-  }
-}
-
-export type NormalizedFinding = {
-  readonly id: string
-  readonly code: string
-  readonly title: string
-  readonly status: FindingStatus
-  /** Imported findings are never confirmed by OpenCyber; the source's declared state stays metadata. */
-  readonly imported: boolean
-  readonly sourceStatus?: "confirmed" | "candidate" | "discarded"
-  readonly severity: Severity
-  readonly cvssScore?: number
-  readonly cvssVector?: string
-  readonly cwe?: string
-  readonly asset?: string
-  readonly rationale: string
-  readonly impact?: string
-  readonly expected?: string
-  readonly observed?: string
-  readonly controls?: string
-  readonly reproduction?: string
-  readonly remediation?: string
-  readonly references: readonly string[]
-  readonly rawEvidence: readonly RawEvidence[]
-  readonly visuals: VisualAsset[]
-}
 
 const SEVERITY_ORDER: Record<Severity, number> = {
   critical: 0,

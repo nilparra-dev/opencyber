@@ -1,8 +1,68 @@
-import type { FindingStatus, NormalizedFinding, RawEvidence, Severity, Summary, VisualAsset } from "./writeup.js"
-
 // The report follows the layout consultancies use for their deliverables: cover, contents, numbered chapters, one
 // page per finding, and appendices with the ratings and the evidence index. It has to stay a single offline file,
 // so it only uses fonts the reader already has.
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info"
+
+export type VisualAsset = {
+  readonly file: string
+  readonly mime: string
+  readonly caption: string
+  readonly provenance: "real_capture" | "rendered_evidence"
+  readonly sha256: string
+  readonly dataUri: string
+  readonly bytes: Uint8Array
+}
+
+export type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
+
+export type Summary = {
+  readonly findings: number
+  readonly by_status: Record<FindingStatus, number>
+  readonly by_severity: Record<Severity, number>
+  readonly evidence: {
+    readonly real_captures: number
+    readonly rendered_representations: number
+  }
+}
+
+export type RawEvidence = {
+  readonly label: string
+  readonly sha256?: string
+  readonly text: string
+  /** Set when the artifact is an HTTP capture, so the report can show both sides instead of the stored record. */
+  readonly exchange?: {
+    readonly sentAt: number
+    readonly summary: string
+    readonly request: string
+    readonly response: string
+  }
+}
+
+export type NormalizedFinding = {
+  readonly id: string
+  readonly code: string
+  readonly title: string
+  readonly status: FindingStatus
+  /** Imported findings are never confirmed by OpenCyber; the source's declared state stays metadata. */
+  readonly imported: boolean
+  readonly sourceStatus?: "confirmed" | "candidate" | "discarded"
+  readonly severity: Severity
+  readonly cvssScore?: number
+  readonly cvssVector?: string
+  readonly cwe?: string
+  readonly asset?: string
+  readonly rationale: string
+  readonly impact?: string
+  readonly expected?: string
+  readonly observed?: string
+  readonly controls?: string
+  readonly reproduction?: string
+  readonly remediation?: string
+  readonly references: readonly string[]
+  readonly rawEvidence: readonly RawEvidence[]
+  readonly visuals: VisualAsset[]
+}
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const
 
