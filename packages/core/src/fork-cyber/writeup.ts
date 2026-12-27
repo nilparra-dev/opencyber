@@ -8,12 +8,25 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { ForkCyberExport } from "./export.js"
 import { ForkCyberFindings } from "./findings.js"
+import { ForkCyberHttp } from "./http.js"
 import { ForkCyberPolicy } from "./policy.js"
 import { ForkCyberRedaction } from "./redaction.js"
 import type { Permission } from "../permission.js"
 import type { ForkCyberStore } from "./store.js"
+import {
+  escapeHtml,
+  renderHtml,
+  type FindingStatus,
+  type NormalizedFinding,
+  type RawEvidence,
+  type Severity,
+  type Summary,
+  type VisualAsset,
+} from "./writeup-html.js"
 
 const decodeStringArray = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))
+const decodeCapture = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberHttp.Capture))
+const decodeRequest = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberHttp.Request))
 const decodeValidation = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCyberFindings.Validation))
 
 const StoredFindingRow = Schema.Struct({
@@ -30,10 +43,10 @@ const StoredFindingRow = Schema.Struct({
   validation: Schema.optional(Schema.NullOr(Schema.String)),
   evidence: Schema.optional(Schema.NullOr(Schema.String)),
 })
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const decodeStoredFinding = Schema.decodeUnknownOption(StoredFindingRow)
 
-const Severity = Schema.Literals(["critical", "high", "medium", "low", "info"])
-type Severity = typeof Severity.Type
+const SeverityLevel = Schema.Literals(["critical", "high", "medium", "low", "info"])
 
 const ScreenshotRef = Schema.Struct({
   artifact_id: Schema.optional(Schema.String),
@@ -52,7 +65,7 @@ const ExtraFinding = Schema.Struct({
   id: Schema.optional(Schema.String),
   title: Schema.String,
   status: Schema.optional(Schema.Literals(["confirmed", "candidate", "discarded"])),
-  severity: Schema.optional(Severity),
+  severity: Schema.optional(SeverityLevel),
   cvss_score: Schema.optional(Schema.Number),
   cvss_vector: Schema.optional(Schema.String),
   cwe: Schema.optional(Schema.String),
@@ -90,67 +103,12 @@ export const Input = Schema.Struct({
 })
 export type Input = typeof Input.Type
 
-type VisualAsset = {
-  readonly file: string
-  readonly mime: string
-  readonly caption: string
-  readonly provenance: "real_capture" | "rendered_evidence"
-  readonly sha256: string
-  readonly dataUri: string
-  readonly bytes: Uint8Array
-}
-
-type FindingStatus = "confirmed" | "candidate" | "discarded" | "imported"
-
-type Summary = {
-  readonly findings: number
-  readonly by_status: Record<FindingStatus, number>
-  readonly by_severity: Record<Severity, number>
-  readonly evidence: {
-    readonly real_captures: number
-    readonly rendered_representations: number
-  }
-}
-
-type NormalizedFinding = {
-  readonly id: string
-  readonly code: string
-  readonly title: string
-  readonly status: FindingStatus
-  /** Imported findings are never confirmed by OpenCyber; the source's declared state stays metadata. */
-  readonly imported: boolean
-  readonly sourceStatus?: "confirmed" | "candidate" | "discarded"
-  readonly severity: Severity
-  readonly cvssScore?: number
-  readonly cvssVector?: string
-  readonly cwe?: string
-  readonly asset?: string
-  readonly rationale: string
-  readonly impact?: string
-  readonly expected?: string
-  readonly observed?: string
-  readonly controls?: string
-  readonly reproduction?: string
-  readonly remediation?: string
-  readonly references: readonly string[]
-  readonly rawEvidence: readonly { label: string; sha256?: string; text: string }[]
-  readonly visuals: VisualAsset[]
-}
-
 const SEVERITY_ORDER: Record<Severity, number> = {
   critical: 0,
   high: 1,
   medium: 2,
   low: 3,
   info: 4,
-}
-
-const SEVERITY_COLOR: Record<Severity, { bg: string; fg: string; border: string }> = {
-  critical: { bg: "#fef2f2", fg: "#b91c1c", border: "#fecaca" },
-  high: { bg: "#fff7ed", fg: "#c2410c", border: "#fed7aa" },
-  medium: { bg: "#fffbeb", fg: "#b45309", border: "#fde68a" },
-  low: { bg: "#eff6ff", fg: "#1d4ed8", border: "#bfdbfe" },
-  info: { bg: "#f8fafc", fg: "#475569", border: "#cbd5e1" },
 }
 
 export type Store = Effect.Success<ReturnType<typeof ForkCyberStore.open>>
@@ -181,6 +139,11 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     }
     if (page.length < 25) break
   }
+  // Number the findings in the order the report lists them: worst first, ruled out last.
+  const rank = (row: typeof StoredFindingRow.Type) =>
+    (row.status === "discarded" ? 10 : 0) +
+    SEVERITY_ORDER[normalizeSeverity(row.severity ?? undefined, row.cvss_score ?? undefined)]
+  storedFindings.sort((a, b) => rank(a) - rank(b) || (b.cvss_score ?? 0) - (a.cvss_score ?? 0))
   const storedNotes = yield* store.notes(owner, Number.MAX_SAFE_INTEGER, 10000)
   const allScreenshots = yield* store.artifactsByKind(owner, "browser.screenshot")
   const usedArtifacts = new Set<string>()
@@ -193,6 +156,50 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
   }
 
   const normalized: NormalizedFinding[] = []
+
+  const loadExchange = Effect.fnUntraced(function* (record: string) {
+    const capture = Option.getOrUndefined(decodeCapture(record))
+    if (!capture) return undefined
+    const sent = yield* store.readArtifact(owner, capture.request_artifact).pipe(Effect.option)
+    const received = yield* store.readArtifact(owner, capture.response_body).pipe(Effect.option)
+    const request =
+      sent._tag === "Some"
+        ? Option.getOrUndefined(decodeRequest(Buffer.from(sent.value.bytes).toString("utf8")))
+        : undefined
+    const method = capture.request_method ?? request?.method ?? "GET"
+    const target = new URL(capture.url)
+    const location = ForkCyberRedaction.text(`${target.pathname}${target.search}`)
+    const headerLines = Array.from({ length: Math.floor(capture.headers.length / 2) }, (_, index) =>
+      ForkCyberRedaction.text(`${capture.headers[index * 2]}: ${capture.headers[index * 2 + 1]}`),
+    ).filter((line) => !/^(?:connection|keep-alive|transfer-encoding):/i.test(line))
+    const readable = /json|text|xml|javascript|urlencoded/.test(capture.media_type ?? "")
+    const body =
+      received._tag === "None"
+        ? "[response body not available]"
+        : readable
+          ? readableBody(Buffer.from(received.value.bytes).toString("utf8"))
+          : `[${capture.bytes} bytes, ${capture.media_type ?? "unknown type"}]`
+    return {
+      sentAt: capture.admitted_at,
+      summary: `${method} ${location}, answered ${capture.status}`,
+      request: [
+        `${method} ${location} HTTP/${capture.http_version}`,
+        `Host: ${target.host}`,
+        ...Object.entries(request?.headers ?? {}).map(([name, value]) => ForkCyberRedaction.text(`${name}: ${value}`)),
+        ...(typeof request?.body === "string"
+          ? ["", readableBody(request.body)]
+          : request?.body
+            ? ["", `[${capture.request_bytes ?? "unknown"} bytes, binary]`]
+            : []),
+      ].join("\n"),
+      response: [
+        `HTTP/${capture.http_version} ${capture.status}`,
+        ...headerLines,
+        ...(body ? ["", body] : []),
+        ...(capture.capture_truncated ? ["[response truncated during capture]"] : []),
+      ].join("\n"),
+    }
+  })
 
   const loadImageAsset = Effect.fnUntraced(function* (
     ref: { artifact_id?: string; path?: string; caption?: string },
@@ -247,7 +254,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     const code = `F-${String(idx + 1).padStart(3, "0")}`
     const slug = slugify(`${code}-${item.title}`)
     const visuals: VisualAsset[] = []
-    const rawEvidence: Array<{ label: string; sha256?: string; text: string }> = []
+    const rawEvidence: RawEvidence[] = []
     const evidenceIds = Option.getOrElse(
       item.evidence ? decodeStringArray(item.evidence) : Option.none(),
       () => [] as readonly string[],
@@ -280,15 +287,21 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
         visualIdx++
         continue
       }
-      const decoded = ForkCyberRedaction.text(Buffer.from(loaded.value.bytes).toString("utf8")).trim()
+      const original = Buffer.from(loaded.value.bytes).toString("utf8")
+      const exchange = yield* loadExchange(original)
+      const decoded = exchange ? `${exchange.request}\n\n${exchange.response}` : ForkCyberRedaction.text(original).trim()
       if (decoded) {
         rawEvidence.push({
           label: `${loaded.value.kind} (${artifactID.slice(0, 8)})`,
           sha256: loaded.value.sha256,
           text: decoded.slice(0, 6000),
+          ...(exchange ? { exchange } : {}),
         })
       }
     }
+
+    // The store does not keep the order of the evidence, and a reader follows requests in the order they were sent.
+    rawEvidence.sort((a, b) => (a.exchange?.sentAt ?? 0) - (b.exchange?.sentAt ?? 0))
 
     for (const extraRef of linkedByFinding.get(item.id) ?? []) {
       const asset = yield* loadImageAsset(extraRef, slug, visualIdx)
@@ -443,7 +456,7 @@ export const generate = Effect.fn("ForkCyberWriteup.generate")(function* (params
     author: input.author?.trim() || "OpenCyber",
     date: new Date().toISOString().slice(0, 10),
     owner,
-    executiveSummary: input.executive_summary?.trim() || buildDefaultSummary(summary),
+    executiveSummary: input.executive_summary?.trim() || buildDefaultSummary(normalized, input.target?.trim() || "the target"),
   }
 
   const notes = includeNotes
@@ -722,16 +735,36 @@ function summarize(findings: readonly NormalizedFinding[], appendixCaptures: rea
   return { findings: findings.length, by_status, by_severity, evidence }
 }
 
-function buildDefaultSummary(summary: Summary) {
-  if (summary.findings === 0)
+function readableBody(value: string) {
+  const text = ForkCyberRedaction.text(value).trim()
+  const parsed = Option.getOrUndefined(decodeJson(text))
+  return (parsed === undefined ? text : JSON.stringify(parsed, null, 2)).slice(0, 3000)
+}
+
+function buildDefaultSummary(findings: readonly NormalizedFinding[], target: string) {
+  if (findings.length === 0)
     return "No vulnerability findings were recorded in this engagement. Review the observations and limitations sections for coverage details."
-  const parts = (["critical", "high", "medium", "low", "info"] as const)
-    .filter((sev) => summary.by_severity[sev] > 0)
-    .map((sev) => `${summary.by_severity[sev]} ${sev}`)
-  const counts = statusOrder
-    .filter((status) => summary.by_status[status] > 0)
-    .map((status) => `${summary.by_status[status]} ${status}`)
-  return `This assessment recorded ${summary.findings} finding(s) (${parts.join(", ")}; ${counts.join(", ")}). Each finding below includes its recorded status, evidence and recommended remediation; imported findings remain unverified by OpenCyber.`
+  const having = (status: FindingStatus) => findings.filter((finding) => finding.status === status)
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+  const confirmed = having("confirmed")
+  const severities = (["critical", "high", "medium", "low", "info"] as const)
+    .map((severity) => ({ severity, count: confirmed.filter((finding) => finding.severity === severity).length }))
+    .filter((item) => item.count > 0)
+    .map((item) => `${item.count} ${item.severity === "info" ? "informational" : item.severity}`)
+  return [
+    `OpenCyber tested ${target} and confirmed ${plural(confirmed.length, "finding", "findings")}${severities.length > 0 ? `: ${severities.join(", ")}` : ""}.`,
+    having("candidate").length > 0
+      ? `${plural(having("candidate").length, "candidate still needs", "candidates still need")} validation.`
+      : "",
+    having("discarded").length > 0
+      ? `${plural(having("discarded").length, "hypothesis was", "hypotheses were")} tested and ruled out.`
+      : "",
+    having("imported").length > 0
+      ? `${plural(having("imported").length, "finding was", "findings were")} imported from another source and not verified by OpenCyber.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
 }
 
 function slugify(value: string) {
@@ -763,15 +796,6 @@ function sha256Hex(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex")
 }
 
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
-}
-
 export function renderEvidenceCardSvg(input: {
   title: string
   subtitle: string
@@ -793,31 +817,22 @@ export function renderEvidenceCardSvg(input: {
   if (rawLines.length > 34) wrapped.push("... (truncated; see full raw evidence in report)")
 
   const lineHeight = 18
-  const paddingTop = 74
-  const height = Math.max(180, paddingTop + wrapped.length * lineHeight + 42)
+  const paddingTop = 64
+  const height = paddingTop + wrapped.length * lineHeight + 40
   const width = 920
-  const digestText = input.sha256 ? `SHA-256 ${input.sha256.slice(0, 16)}` : "Archived Evidence"
-
-  const textLines = wrapped
-    .map(
-      (line, index) =>
-        `<text x="24" y="${paddingTop + index * lineHeight}" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve">${escapeHtml(line)}</text>`,
-    )
-    .join("\n")
+  const mono = `font-family="Consolas, Menlo, ui-monospace, monospace"`
+  const sans = `font-family="Helvetica Neue, Helvetica, Arial, sans-serif"`
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    `<rect width="${width}" height="${height}" rx="10" fill="#0f172a"/>`,
-    `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="9" fill="none" stroke="#334155" stroke-width="1"/>`,
-    `<rect x="1" y="1" width="${width - 2}" height="44" rx="9" fill="#1e293b"/>`,
-    `<circle cx="22" cy="23" r="5" fill="#ef4444"/>`,
-    `<circle cx="38" cy="23" r="5" fill="#f59e0b"/>`,
-    `<circle cx="54" cy="23" r="5" fill="#22c55e"/>`,
-    `<text x="76" y="27" fill="#f8fafc" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600">${escapeHtml(input.title.slice(0, 72))}</text>`,
-    `<text x="${width - 20}" y="27" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11">${escapeHtml(input.subtitle.slice(0, 36))}</text>`,
-    textLines,
-    `<line x1="20" y1="${height - 30}" x2="${width - 20}" y2="${height - 30}" stroke="#1e293b" stroke-width="1"/>`,
-    `<text x="24" y="${height - 12}" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="11">Rendered from archived evidence · ${escapeHtml(digestText)}</text>`,
+    `<rect width="${width}" height="${height}" fill="#f6f6f4"/>`,
+    `<text x="24" y="30" fill="#17181a" ${sans} font-size="14" font-weight="700">${escapeHtml(input.title.slice(0, 84))}</text>`,
+    `<text x="${width - 24}" y="30" text-anchor="end" fill="#63666b" ${mono} font-size="11">${escapeHtml(input.subtitle.slice(0, 36))}</text>`,
+    ...wrapped.map(
+      (line, index) =>
+        `<text x="24" y="${paddingTop + index * lineHeight}" fill="#17181a" ${mono} font-size="12.5" xml:space="preserve">${escapeHtml(line)}</text>`,
+    ),
+    `<text x="24" y="${height - 14}" fill="#63666b" ${sans} font-size="11">Rendered from archived evidence${input.sha256 ? `, SHA-256 ${escapeHtml(input.sha256.slice(0, 16))}` : ""}</text>`,
     `</svg>`,
   ].join("\n")
 }
@@ -955,232 +970,6 @@ function renderMarkdown(data: {
   }
 
   return lines.join("\n")
-}
-
-function renderHtml(data: {
-  meta: {
-    title: string
-    target: string
-    author: string
-    date: string
-    owner: string
-    executiveSummary: string
-  }
-  summary: Summary
-  findings: readonly NormalizedFinding[]
-  notes: readonly { seq: number; created: string; text: string }[]
-  limitations: readonly string[]
-  appendixCaptures: readonly VisualAsset[]
-}) {
-  const counts = data.summary.by_severity
-  const kpiCards = (["critical", "high", "medium", "low", "info"] as const)
-    .map((sev) => {
-      const c = SEVERITY_COLOR[sev]
-      return `<div class="kpi" style="background:${c.bg};border-color:${c.border};color:${c.fg}"><div class="kpi-num">${counts[sev]}</div><div class="kpi-label">${sev.toUpperCase()}</div></div>`
-    })
-    .join("")
-  const statusRows = statusOrder
-    .map((status) => `<tr><td>${statusLabels[status]}</td><td>${data.summary.by_status[status]}</td></tr>`)
-    .join("")
-  const evidenceRows = `<tr><td>Real captures</td><td>${data.summary.evidence.real_captures}</td></tr>
-    <tr><td>Rendered evidence representations</td><td>${data.summary.evidence.rendered_representations}</td></tr>`
-
-  const summaryRows = data.findings
-    .map((f) => {
-      const c = SEVERITY_COLOR[f.severity]
-      return `<tr>
-        <td><a href="#${escapeHtml(f.code)}"><strong>${escapeHtml(f.code)}</strong></a></td>
-        <td><a href="#${escapeHtml(f.code)}">${escapeHtml(f.title)}</a></td>
-        <td><span class="badge" style="background:${c.bg};color:${c.fg};border-color:${c.border}">${f.severity.toUpperCase()}</span></td>
-        <td>${escapeHtml(f.status)}</td>
-        <td>${f.cvssScore !== undefined ? f.cvssScore.toFixed(1) : "—"}</td>
-        <td><code>${escapeHtml(f.asset ?? "—")}</code></td>
-      </tr>`
-    })
-    .join("")
-
-  const findingCards = data.findings
-    .map((f) => {
-      const c = SEVERITY_COLOR[f.severity]
-      const visualsHtml = f.visuals
-        .map((v) => {
-          const pill =
-            v.provenance === "real_capture" ? "Real Surface Capture" : "Rendered from Archived Evidence"
-          return `<figure class="evidence-fig">
-            <img src="${v.dataUri}" alt="${escapeHtml(v.caption)}" />
-            <figcaption><span>${escapeHtml(v.caption)}</span><span class="prov">${pill} · ${escapeHtml(v.sha256.slice(0, 12))}</span></figcaption>
-          </figure>`
-        })
-        .join("")
-
-      const rawHtml = f.rawEvidence
-        .map(
-          (ev) => `<div class="raw-block"><div class="raw-head">${escapeHtml(ev.label)}${ev.sha256 ? ` · ${escapeHtml(ev.sha256.slice(0, 12))}` : ""}</div><pre>${escapeHtml(ev.text)}</pre></div>`,
-        )
-        .join("")
-
-      const refsHtml =
-        f.references.length > 0
-          ? `<h4>References</h4><ul>${f.references.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>`
-          : ""
-
-      return `<article class="finding" id="${escapeHtml(f.code)}">
-        <header class="finding-head">
-          <div>
-            <span class="code">${escapeHtml(f.code)}</span>
-            <h3>${escapeHtml(f.title)}</h3>
-          </div>
-          <div class="finding-badges">
-            <span class="badge" style="background:${c.bg};color:${c.fg};border-color:${c.border}">${f.severity.toUpperCase()}</span>
-            ${f.cvssScore !== undefined ? `<span class="meta-pill">CVSS ${f.cvssScore.toFixed(1)}</span>` : ""}
-            ${f.cwe ? `<span class="meta-pill">${escapeHtml(f.cwe)}</span>` : ""}
-            <span class="meta-pill">${escapeHtml(f.status)}</span>
-            ${f.sourceStatus ? `<span class="meta-pill">source: ${escapeHtml(f.sourceStatus)}</span>` : ""}
-          </div>
-        </header>
-        <div class="finding-meta">
-          ${f.asset ? `<div><strong>Asset:</strong> <code>${escapeHtml(f.asset)}</code></div>` : ""}
-          ${f.cvssVector ? `<div><strong>Vector:</strong> <code>${escapeHtml(f.cvssVector)}</code></div>` : ""}
-        </div>
-        ${f.rationale ? `<h4>Description</h4><p class="prose">${escapeHtml(f.rationale)}</p>` : ""}
-        ${f.impact ? `<h4>Security Impact</h4><p class="prose">${escapeHtml(f.impact)}</p>` : ""}
-        ${f.reproduction ? `<h4>Reproduction Steps</h4><p class="prose">${escapeHtml(f.reproduction)}</p>` : ""}
-        ${
-          f.expected || f.observed || f.controls
-            ? `<h4>Validation Details</h4><ul>
-              ${f.expected ? `<li><strong>Expected:</strong> ${escapeHtml(f.expected)}</li>` : ""}
-              ${f.observed ? `<li><strong>Observed:</strong> ${escapeHtml(f.observed)}</li>` : ""}
-              ${f.controls ? `<li><strong>Controls:</strong> ${escapeHtml(f.controls)}</li>` : ""}
-            </ul>`
-            : ""
-        }
-        ${visualsHtml ? `<h4>Visual Evidence</h4>${visualsHtml}` : ""}
-        ${rawHtml ? `<h4>Raw Evidence</h4>${rawHtml}` : ""}
-        ${f.remediation ? `<h4>Remediation</h4><p class="prose">${escapeHtml(f.remediation)}</p>` : ""}
-        ${refsHtml}
-      </article>`
-    })
-    .join("")
-
-  const appendixHtml =
-    data.appendixCaptures.length > 0
-      ? `<section><h2>Appendix: Surface Captures</h2>${data.appendixCaptures
-          .map(
-            (v) => `<figure class="evidence-fig"><img src="${v.dataUri}" alt="${escapeHtml(v.caption)}" /><figcaption><span>${escapeHtml(v.caption)}</span><span class="prov">Real Surface Capture · ${escapeHtml(v.sha256.slice(0, 12))}</span></figcaption></figure>`,
-          )
-          .join("")}</section>`
-      : ""
-
-  const notesHtml =
-    data.notes.length > 0
-      ? `<section><h2>Assessment Log &amp; Blockers</h2><ul class="log-list">${data.notes
-          .map((n) => `<li><code>#${n.seq}</code> <span class="muted">${escapeHtml(n.created)}</span> — ${escapeHtml(n.text)}</li>`)
-          .join("")}</ul></section>`
-      : ""
-
-  const limitsHtml =
-    data.limitations.length > 0
-      ? `<section><h2>Scope &amp; Limitations</h2><ul>${data.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></section>`
-      : ""
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(data.meta.title)}</title>
-<style>
-  :root { --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --bg:#ffffff; --soft:#f8fafc; --code-bg:#0f172a; --code-fg:#e2e8f0; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); line-height:1.58; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 32px 72px; }
-  .cover { border-bottom: 2px solid var(--ink); padding-bottom: 24px; margin-bottom: 32px; }
-  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #b91c1c; margin-bottom: 8px; }
-  h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.15; letter-spacing: -.02em; }
-  h2 { margin: 36px 0 14px; font-size: 20px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
-  h3 { margin: 4px 0 0; font-size: 18px; line-height: 1.25; }
-  h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-  .meta-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-  .meta-item { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
-  .meta-item span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 18px 0 24px; }
-  .kpi { border: 1px solid; border-radius: 10px; padding: 14px 12px; text-align: center; }
-  .kpi-num { font-size: 28px; font-weight: 700; line-height: 1.1; }
-  .kpi-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; margin-top: 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 12px 0 24px; }
-  th, td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
-  th { background: var(--soft); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-  a { color: inherit; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
-  .meta-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); font-size: 11px; color: var(--muted); font-weight: 600; }
-  .finding { border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; margin: 20px 0; background: #fff; break-inside: avoid; }
-  .finding-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
-  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); font-weight: 600; }
-  .finding-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-  .finding-meta { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; font-size: 13px; color: var(--muted); }
-  .prose { margin: 0 0 8px; white-space: pre-wrap; font-size: 14px; }
-  .evidence-fig { margin: 12px 0 18px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--soft); break-inside: avoid; }
-  .evidence-fig img { display: block; width: 100%; height: auto; max-height: 620px; object-fit: contain; background: #0f172a; }
-  .evidence-fig figcaption { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
-  .prov { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; white-space: nowrap; }
-  .raw-block { margin: 10px 0 14px; border: 1px solid #334155; border-radius: 8px; overflow: hidden; break-inside: avoid; }
-  .raw-head { background: #1e293b; color: #cbd5e1; padding: 6px 12px; font-size: 11.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
-  pre { margin: 0; padding: 12px 14px; background: var(--code-bg); color: var(--code-fg); font-size: 12px; line-height: 1.45; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
-  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; }
-  .muted { color: var(--muted); }
-  .log-list li { margin-bottom: 6px; font-size: 13.5px; }
-  @page { size: A4; margin: 14mm; }
-  @media print {
-    .wrap { max-width: none; padding: 0; }
-    .finding { page-break-inside: avoid; }
-    .evidence-fig { page-break-inside: avoid; }
-  }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header class="cover">
-    <div class="eyebrow">OpenCyber Security Assessment Report</div>
-    <h1>${escapeHtml(data.meta.title)}</h1>
-    <div class="meta-grid">
-      <div class="meta-item"><span>Target</span><strong>${escapeHtml(data.meta.target)}</strong></div>
-      <div class="meta-item"><span>Date</span><strong>${escapeHtml(data.meta.date)}</strong></div>
-      <div class="meta-item"><span>Author</span><strong>${escapeHtml(data.meta.author)}</strong></div>
-      <div class="meta-item"><span>Engagement</span><code>${escapeHtml(data.meta.owner)}</code></div>
-    </div>
-  </header>
-
-  <section>
-    <h2>Executive Summary</h2>
-    <p class="prose">${escapeHtml(data.meta.executiveSummary)}</p>
-    <div class="kpis">${kpiCards}</div>
-  </section>
-
-  <section>
-    <h2>Findings Summary</h2>
-    ${
-      data.findings.length === 0
-        ? '<p class="muted">No findings recorded.</p>'
-        : `<table><thead><tr><th>ID</th><th>Title</th><th>Severity</th><th>Status</th><th>CVSS</th><th>Asset</th></tr></thead><tbody>${summaryRows}</tbody></table>`
-    }
-    <h3>Findings by Status</h3>
-    <table><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>${statusRows}</tbody></table>
-    <h3>Evidence Summary</h3>
-    <table><thead><tr><th>Evidence type</th><th>Count</th></tr></thead><tbody>${evidenceRows}</tbody></table>
-  </section>
-
-  <section>
-    <h2>Detailed Findings</h2>
-    ${findingCards || '<p class="muted">No findings recorded.</p>'}
-  </section>
-
-  ${notesHtml}
-  ${limitsHtml}
-  ${appendixHtml}
-</div>
-</body>
-</html>`
 }
 
 const findBrowserExecutable = Effect.fnUntraced(function* (configDir: string) {
