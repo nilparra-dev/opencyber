@@ -142,7 +142,8 @@ test("writeup exports Markdown, HTML, real screenshots, rendered SVG evidence ca
         expect(html).not.toContain("<script>alert(1)</script>")
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
         expect(html).toContain("data:image/png;base64,")
-        expect(html).toContain("data:image/svg+xml;base64,")
+        // Text evidence is printed as text; the rendered card stays in assets/ for Markdown.
+        expect(html).not.toContain("data:image/svg+xml;base64,")
         expect(html).not.toContain("Rate limit encountered on /api/login")
 
         const explicit = yield* ForkCyberWriteup.generate({
@@ -223,8 +224,94 @@ test("imported findings stay unverified and preserve the source-declared status 
         expect(md).toContain("- **Status:** imported")
         expect(md).toContain("source declared confirmed; not independently verified by OpenCyber")
         expect(md).not.toContain("- **Status:** confirmed")
-        expect(html).toContain("<span class=\"meta-pill\">imported</span>")
-        expect(html).toContain("<span class=\"meta-pill\">source: confirmed</span>")
+        expect(html).toContain("<tr><th>Status</th><td>Imported</td></tr>")
+        expect(html).toContain("<tr><th>Declared by source</th><td>Confirmed</td></tr>")
+      }),
+    ),
+  )
+})
+
+test("HTTP evidence reads as a request and its response, in the order they were sent", async () => {
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const store = yield* ForkCyberStore.open(path.join(tmp.path, "evidence.sqlite"))
+        const owner = "ses_http"
+        const capture = Effect.fnUntraced(function* (id: string, route: string, sentAt: number) {
+          const url = `https://app.example.test${route}`
+          yield* store.start({ id, owner, session: owner, agent: "build", tool: "request", input: { url } })
+          const [sent] = yield* store.artifact(
+            owner,
+            id,
+            "http.request",
+            Buffer.from(JSON.stringify({ url, method: "GET", headers: { Authorization: "Bearer SECRET_TOKEN_12345" } })),
+            "application/json",
+          )
+          const [received] = yield* store.artifact(
+            owner,
+            id,
+            "http.response.body",
+            Buffer.from('{"owner":"ana","note":"<b>x</b>"}'),
+            "application/json",
+          )
+          const [output] = yield* store.finish(owner, id, "completed", {
+            format: "opencyber-http-v1",
+            execution: id,
+            request_artifact: sent!.id,
+            response_body: received!.id,
+            url,
+            status: 200,
+            http_version: "1.1",
+            headers: ["Content-Type", "application/json", "Set-Cookie", "sid=SECRET_COOKIE", "Connection", "close"],
+            bytes: 33,
+            sha256: "0".repeat(64),
+            address: "192.0.2.1",
+            elapsed_ms: 3,
+            admitted_at: sentAt,
+            media_type: "application/json",
+            request_method: "GET",
+            scope: {
+              engagement: "http",
+              authorized_by: "operator",
+              authorization_ref: "test",
+              scope: { domains: ["app.example.test"], cidrs: [], excluded: [] },
+              rules_of_engagement: { no_dos: true, max_rps: 1, window: "test", contact: "operator" },
+            },
+          })
+          return output!.id
+        })
+        const later = yield* capture("exec-later", "/api/second", 2000)
+        const earlier = yield* capture("exec-earlier", "/api/first", 1000)
+        yield* store.finding(owner, {
+          id: "f-http",
+          revision: 0,
+          title: "Readable exchange",
+          status: "candidate",
+          rationale: "Two recorded requests",
+          evidence: [later, earlier],
+        })
+        const result = yield* ForkCyberWriteup.generate({
+          store,
+          owner,
+          directory: tmp.path,
+          configDir: tmp.path,
+          cyberMode: "free",
+          report: {},
+          input: { output_dir: path.join(tmp.path, "reports", "http"), render_pdf: false },
+        })
+        const html = yield* Effect.promise(() => Bun.file(result.html).text())
+        const md = yield* Effect.promise(() => Bun.file(result.markdown).text())
+        for (const text of [html, md]) {
+          expect(text).toContain("GET /api/first HTTP/1.1")
+          expect(text.indexOf("GET /api/first HTTP/1.1")).toBeLessThan(text.indexOf("GET /api/second HTTP/1.1"))
+          expect(text).toContain("Authorization: [REDACTED]")
+          expect(text).not.toContain("SECRET")
+          expect(text).not.toContain("opencyber-http-v1")
+          expect(text).not.toContain("Connection: close")
+        }
+        expect(html).toContain("Figure F-001.1. GET /api/first, answered 200.")
+        expect(html).toContain("&lt;b&gt;x&lt;/b&gt;")
       }),
     ),
   )
